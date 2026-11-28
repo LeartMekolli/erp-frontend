@@ -18,9 +18,12 @@ describe("staff navigation", () => {
     expect(visibleNav(staffMe(["order.read", "pricing.read"])).map((link) => link.group)).toEqual(["work", "work", "setup"]);
   });
 
-  it("shows Settings with any settings-type permission", () => {
-    for (const permission of ["settings.read", "user.read", "role.read", "template.read"] as const) {
+  it("shows Settings with user.read or role.read, and not with other settings permissions alone", () => {
+    for (const permission of ["user.read", "role.read"] as const) {
       expect(visibleNav(staffMe([permission])).map((link) => link.label)).toEqual(["Settings"]);
+    }
+    for (const permission of ["settings.read", "template.read"] as const) {
+      expect(visibleNav(staffMe([permission]))).toEqual([]);
     }
   });
 
