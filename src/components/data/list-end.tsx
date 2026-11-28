@@ -18,9 +18,10 @@ interface ListState {
 /**
  * The end of a cursor list: loads the next page as it scrolls into view, with a
  * button that does the same for keyboard and screen-reader users. With `auto`
- * off, only the button loads more: for a list inside a page that goes on below it.
+ * off, only the button loads more: for a list inside a page that goes on below it. With `end`, the
+ * last page always closes with those words, even when there was only one ("That's everyone.").
  */
-export function ListEnd({ list, more = "Show more", auto = true }: { list: ListState; more?: string; auto?: boolean }) {
+export function ListEnd({ list, more = "Show more", auto = true, end }: { list: ListState; more?: string; auto?: boolean; end?: string }) {
   const sentinel = useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list;
   const canLoad = auto && hasNextPage && !isFetchingNextPage && !isFetchNextPageError;
@@ -64,6 +65,7 @@ export function ListEnd({ list, more = "Show more", auto = true }: { list: ListS
     );
   }
 
+  if (end) return <p className="py-4 text-center text-caption text-ink-2">{end}</p>;
   if (list.pageCount > 1) return <p className="py-4 text-center text-sm text-ink-2">That&apos;s everything.</p>;
   return null;
 }
