@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,8 @@ describe("UserMenu", () => {
     const menu = await screen.findByRole("menu");
     expect(menu).toHaveTextContent("Dana");
     expect(menu).toHaveTextContent(STAFF.email);
-    expect(menu).toHaveTextContent("Owner");
+    // erp-api names the system role in lower case; the menu capitalises a built-in role.
+    expect(within(menu).getByText("Owner")).toBeInTheDocument();
   });
 
   it("signs out from the menu", async () => {

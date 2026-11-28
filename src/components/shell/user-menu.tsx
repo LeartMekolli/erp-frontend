@@ -12,13 +12,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { initials } from "@/lib/format/initials";
+import { roleName } from "@/lib/settings/labels";
 import { clientSession } from "@/lib/session/client-session";
 
 /** The account button at the right of the top bar: who you are, and Sign out. */
 export function UserMenu() {
   const { data: me } = useMe();
   if (!me) return null;
-  const roles = me.roles.map((role) => role.name).join(", ");
+  const roles = me.roles.map(roleName).join(", ");
 
   return (
     <DropdownMenu>
