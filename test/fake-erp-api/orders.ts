@@ -38,7 +38,8 @@ export interface FieldError {
  */
 export type Answer<T> =
   | { ok: true; body: T }
-  | { ok: false; status: 400; errors: FieldError[] }
+  // With a `detail`, a plain problem (erp-api's `BadRequestException`, with its `code` when it has one) instead of a failed Zod check.
+  | { ok: false; status: 400; errors: FieldError[]; detail?: string; code?: string; extensions?: Record<string, unknown> }
   | { ok: false; status: 403 | 404 | 409 | 503; detail: string; code?: string; extensions?: Record<string, unknown>; errors?: FieldError[] };
 
 const ORDER_STATES = ["awaiting_payment", "in_production", "ready", "shipped", "delivered", "cancelled"] as const satisfies readonly OrderState[];

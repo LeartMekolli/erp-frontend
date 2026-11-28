@@ -1,6 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { FAKE_API_URL, FAKE_PASSWORD, FLOOR_WORKER, LUNA_ID, MIRA_ID, ORDER_TAKER, SALES_LEAD, STAFF, WORKSPACE } from "./seed";
+import {
+  ACCOUNTANT_ROLE_ID,
+  ARTA_ID,
+  CASTING_SKILL_ID,
+  CLERK,
+  ERA_ID,
+  FAKE_API_URL,
+  FAKE_PASSWORD,
+  FLOOR_WORKER,
+  LEAD_ROLE_ID,
+  LIRA_ID,
+  LUNA_ID,
+  MEMBER_ROLE_ID,
+  MIRA_ID,
+  ORDER_TAKER,
+  OWNER_ROLE_ID,
+  PARTNER,
+  PEOPLE_ADMIN,
+  PEOPLE_READER,
+  SALES_LEAD,
+  SALES_ROLE_ID,
+  STAFF,
+  WORKSPACE,
+} from "./seed";
 import { fakeState } from "./state";
 
 function post(path: string, body: unknown, headers: Record<string, string> = {}) {
@@ -95,5 +118,138 @@ describe("fake erp-api handlers", () => {
     const res = await post("/auth/password-reset/confirm", { token: "x", password: "short" });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "password" }] });
+  });
+});
+
+/** Signs in as `email` and gives a way to call the fake with that person's token. */
+async function signedIn(email: string) {
+  const login = await post("/auth/login", { workspace: WORKSPACE, email, password: FAKE_PASSWORD });
+  const { access_token } = (await login.json()) as { access_token: string };
+  return (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
+    fetch(`${FAKE_API_URL}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${access_token}`, ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+}
+
+describe("fake erp-api people routes", () => {
+  const anInvitation = "1b111111-0000-4000-8000-000000000002";
+  const routes: [method: string, path: string, body?: unknown][] = [
+    ["GET", "/users"],
+    ["GET", "/users/invitations"],
+    ["GET", `/users/${ERA_ID}/skills`],
+    ["GET", "/skills"],
+    ["GET", "/roles"],
+    ["GET", "/permissions"],
+    ["POST", "/users/invitations", { email: "new@demo.example.test", role_id: MEMBER_ROLE_ID }],
+    ["DELETE", `/users/invitations/${anInvitation}`],
+    ["POST", `/users/${ERA_ID}/deactivate`],
+    ["POST", `/users/${ERA_ID}/reactivate`],
+    ["PUT", `/users/${ERA_ID}/roles`, { role_ids: [MEMBER_ROLE_ID] }],
+    ["PUT", `/users/${ERA_ID}/skills`, { skills: [] }],
+  ];
+
+  it("asks every route for a permission", async () => {
+    const call = await signedIn(CLERK.email);
+    for (const [method, path, body] of routes) expect([method, path, (await call(method, path, body)).status]).toEqual([method, path, 403]);
+  });
+
+  it("lets someone with only user.read see people, invitations and skills, and nothing else", async () => {
+    const call = await signedIn(PEOPLE_READER.email);
+    const answers = await Promise.all(routes.map(async ([method, path, body]) => [method, path, (await call(method, path, body)).status] as const));
+    const allowed = new Set(["GET /users", "GET /users/invitations", `GET /users/${ERA_ID}/skills`, "GET /skills"]);
+    for (const [method, path, status] of answers) expect([method, path, status]).toEqual([method, path, allowed.has(`${method} ${path}`) ? 200 : 403]);
+  });
+
+  it("answers /me with the roles and whether the person is an owner", async () => {
+    const owner = await (await (await signedIn(STAFF.email))("GET", "/me")).json();
+    expect(owner).toMatchObject({ roles: [{ id: OWNER_ROLE_ID, name: "owner", is_system: true }], is_owner: true });
+    expect(owner.permissions).toHaveLength(40);
+    const admin = await (await (await signedIn(PEOPLE_ADMIN.email))("GET", "/me")).json();
+    expect(admin).toMatchObject({ roles: [{ id: LEAD_ROLE_ID, name: "Production lead", is_system: false }], is_owner: false });
+    expect(admin.permissions).not.toContain("payment.read");
+    const partner = await (await (await signedIn(PARTNER.email))("GET", "/me")).json();
+    expect(partner).toMatchObject({ roles: [], is_owner: false });
+  });
+
+  it("refuses a key a list doesn't know as a validation problem", async () => {
+    const res = await (await signedIn(STAFF.email))("GET", "/users?colour=red");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "colour" }] });
+  });
+
+  it("lists people, roles, permissions and skills for an owner", async () => {
+    const call = await signedIn(STAFF.email);
+    const users = (await (await call("GET", "/users?status=active&q=morina")).json()) as { data: { id: string }[]; next_cursor: string | null };
+    expect(users.data.map((user) => user.id)).toEqual([ERA_ID]);
+    expect(users.next_cursor).toBeNull();
+    const { data: roles } = (await (await call("GET", "/roles")).json()) as { data: { name: string }[] };
+    expect(roles.map((role) => role.name)).toContain("Finance");
+    const { data: permissions } = (await (await call("GET", "/permissions")).json()) as { data: unknown[] };
+    expect(permissions).toHaveLength(40);
+    const { data: skills } = (await (await call("GET", "/skills?include_archived=true")).json()) as { data: { name: string }[] };
+    expect(skills.map((skill) => skill.name)).toContain("Engraving");
+    expect(((await (await call("GET", "/skills")).json()) as { data: { name: string }[] }).data.map((skill) => skill.name)).not.toContain("Engraving");
+  });
+
+  it("invites with a key, answers 201, and cancels twice with 204", async () => {
+    const call = await signedIn(PEOPLE_ADMIN.email);
+    const res = await call("POST", "/users/invitations", { email: "new.person@demo.example.test", role_id: SALES_ROLE_ID }, { "idempotency-key": "k1" });
+    expect(res.status).toBe(201);
+    const sent = (await res.json()) as { id: string; invited_by: { name: string }; email_status: string };
+    expect(sent).toMatchObject({ invited_by: { name: "Petra" }, email_status: "sent" });
+    expect((await call("DELETE", `/users/invitations/${sent.id}`)).status).toBe(204);
+    expect((await call("DELETE", `/users/invitations/${sent.id}`)).status).toBe(204);
+  });
+
+  it("refuses with erp-api's codes and the permissions it names", async () => {
+    const call = await signedIn(PEOPLE_ADMIN.email);
+    const own = await call("PUT", `/users/${PEOPLE_ADMIN.id}/skills`, { skills: [] });
+    // PEOPLE_ADMIN isn't one of the listed people, so the person is missing; own_skills comes first.
+    expect(own.status).toBe(403);
+    expect(await own.json()).toMatchObject({ code: "own_skills" });
+
+    const held = await call("POST", `/users/${LIRA_ID}/deactivate`);
+    expect(held.status).toBe(403);
+    expect(held.headers.get("content-type")).toContain("application/problem+json");
+    expect(await held.json()).toMatchObject({ status: 403, code: "person_holds_more", permissions: ["payment.read"] });
+
+    const owner = await call("PUT", `/users/${ERA_ID}/roles`, { role_ids: [OWNER_ROLE_ID] });
+    expect(owner.status).toBe(403);
+    expect(await owner.json()).toMatchObject({ code: "owner_only" });
+
+    const exceeds = await call("POST", "/users/invitations", { email: "someone@demo.example.test", role_id: MEMBER_ROLE_ID });
+    expect(exceeds.status).toBe(403);
+    expect(await exceeds.json()).toMatchObject({ code: "exceeds_own_permissions", permissions: expect.arrayContaining(["payment.read"]) as string[] });
+
+    const taken = await call("POST", "/users/invitations", { email: "era@demo.example.test", role_id: SALES_ROLE_ID });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ code: "email_is_staff", user: { id: ERA_ID, name: "Era Morina", status: "active" } });
+  });
+
+  it("answers the owner's changes, and 409 for the last owner", async () => {
+    const call = await signedIn(STAFF.email);
+    expect((await call("POST", `/users/${ERA_ID}/deactivate`)).status).toBe(204);
+    expect((await call("POST", `/users/${ERA_ID}/reactivate`)).status).toBe(204);
+    const roles = await call("PUT", `/users/${ERA_ID}/roles`, { role_ids: [MEMBER_ROLE_ID, ACCOUNTANT_ROLE_ID] });
+    expect(roles.status).toBe(200);
+    expect(await roles.json()).toEqual({ role_ids: [MEMBER_ROLE_ID, ACCOUNTANT_ROLE_ID].sort() });
+    const last = await call("PUT", `/users/${STAFF.id}/roles`, { role_ids: [MEMBER_ROLE_ID] });
+    expect(last.status).toBe(409);
+    expect(await last.json()).toMatchObject({ code: "last_owner" });
+    const own = await call("PUT", `/users/${STAFF.id}/skills`, { skills: [] });
+    expect(own.status).toBe(403);
+    expect(await own.json()).toMatchObject({ code: "own_skills" });
+  });
+
+  it("refuses a last day in the past with its code, and a bad one under its field", async () => {
+    const call = await signedIn(STAFF.email);
+    const past = await call("PUT", `/users/${ARTA_ID}/skills`, { skills: [{ skill_id: CASTING_SKILL_ID, expires_on: "2020-01-01" }] });
+    expect(past.status).toBe(400);
+    expect(await past.json()).toMatchObject({ status: 400, code: "expires_in_past" });
+    const bad = await call("PUT", `/users/${ARTA_ID}/skills`, { skills: [{ skill_id: CASTING_SKILL_ID, expires_on: "soon" }] });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "skills.0.expires_on" }] });
   });
 });

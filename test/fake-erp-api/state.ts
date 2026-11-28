@@ -24,6 +24,7 @@ import { createOrdersStore, type Answer } from "./orders";
 import { createPartnerDashboardStore } from "./partner-dashboard";
 import { createPartnerJobsStore } from "./partner-jobs";
 import { createPartnersStore } from "./partners";
+import { createPeopleStore } from "./people";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
@@ -110,6 +111,10 @@ export function createFakeState(now: () => number = Date.now) {
   const statusOf = (id: string): PartnerStatus => (suspended.has(id) ? "suspended" : settingUp.has(id) ? "setting_up" : "approved");
   const partners = createPartnersStore((id) => earnings.account(id).state, statusOf, (id) => submitted.get(id) ?? null);
   const catalog = createCatalogStore(orders.all);
+  const people = createPeopleStore(
+    now,
+    USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
+  );
 
   /** A file version for quoting: its file's owner and name, and its status as it is (reading it here measures nothing). */
   function fileVersion(versionId: string): QuoteFile | null {
@@ -166,6 +171,7 @@ export function createFakeState(now: () => number = Date.now) {
     partners,
     catalog,
     quotes,
+    people,
 
     /** Suspends a workshop: `/partner-portal/me` says so, and its accept and decline routes answer 403. */
     suspendPartner(id: string): void {
@@ -254,7 +260,7 @@ export function createFakeState(now: () => number = Date.now) {
       if (accounts.has(invitation.email)) return { status: 409 };
       spentTokens.add(token);
       accounts.set(invitation.email, {
-        user: { id: crypto.randomUUID(), email: invitation.email, name, kind: "staff", permissions: ["order.read"], organisations: [] },
+        user: { id: crypto.randomUUID(), email: invitation.email, name, kind: "staff", permissions: ["order.read"], roles: [], isOwner: false, organisations: [] },
         password,
       });
       return { status: 204 };
@@ -273,7 +279,7 @@ export function createFakeState(now: () => number = Date.now) {
       } else {
         if (!name || !password) return { status: 400 };
         accounts.set(invitation.email, {
-          user: { id: crypto.randomUUID(), email: invitation.email, name, kind: "partner", permissions: [], organisations: [invitation.organisationId] },
+          user: { id: crypto.randomUUID(), email: invitation.email, name, kind: "partner", permissions: [], roles: [], isOwner: false, organisations: [invitation.organisationId] },
           password,
         });
       }
@@ -297,7 +303,8 @@ export function createFakeState(now: () => number = Date.now) {
         kind: user.kind,
         user: { id: user.id, email: user.email, name: user.name, status: "active", locale: "en", created_at: "2026-01-05T09:00:00.000Z" },
         workspace: { ...WORKSPACE_INFO, labels_available: orders.labelsAvailable() },
-        roles: user.permissions.length ? [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a80", name: "Owner" }] : [],
+        roles: user.roles.map((role) => ({ ...role })),
+        is_owner: user.isOwner,
         permissions: user.permissions,
         memberships:
           user.kind === "staff"
