@@ -431,7 +431,7 @@ export interface paths {
         };
         /**
          * Customer organisations, newest first, optionally searched by name or narrowed by status, customer group (or none) or priority band.
-         * @description `q` matches any part of the name, in any case. `band` filters by the band in force: an override through its end date, else the computed band. An unknown group or band is a 400.
+         * @description `q` matches any part of the name, in any case. `name` matches the whole name, in any case but not ignoring accents, for checking a new name against those already used. `band` filters by the band in force: an override through its end date, else the computed band. An unknown group or band is a 400.
          *
          *     Access: permission `customer.read`.
          */
@@ -4529,11 +4529,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the staff invitations that are waiting or have expired, newest first.
+         * @description A page of invitations: `data` and `next_cursor`, which goes back as `cursor` for the next page. Only the newest invitation of each email is listed. Accepted and cancelled invitations are left out, and so are those whose email now belongs to a staff member. `status` keeps only the `waiting` or only the `expired` ones. `email_status` is `sending`, `sent`, `failed`, or null when no email was raised.
+         *
+         *     Access: permission `user.read`.
+         */
+        get: operations["InvitationsController_list"];
         put?: never;
         /**
          * Invite someone by email, with the role they get on accepting.
-         * @description Answers the invitation id, email and expiry; the token goes only to the invitee's inbox.
+         * @description Answers the invitation with its role, who invited, expiry and `email_status` (`sending`, `sent`, `failed`, or null when no email was raised); the token goes only to the invitee's inbox. Inviting an email that already has a waiting invitation replaces it, so the caller needs the permissions of both roles. 403 `exceeds_own_permissions` (the role has permissions the caller lacks) and `owner_only` (the owner role, or replacing an owner invitation). 409 `email_is_staff` (answers the `user` with id, name and status) and `email_is_other_kind` (a customer or partner person).
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4541,6 +4547,28 @@ export interface paths {
          */
         post: operations["InvitationsController_create"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel an invitation: its link stops working and it leaves the list.
+         * @description Idempotent: cancelling a cancelled invitation answers 204 and records nothing. Cancelling takes the role back, so only an owner may cancel an owner invitation (403 `owner_only`), and every other role must hold only permissions the caller has (403 `exceeds_own_permissions`). An invitation that was already accepted answers 409 `already_accepted`.
+         *
+         *     Access: permission `user.invite`.
+         */
+        delete: operations["InvitationsController_cancel"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4555,11 +4583,33 @@ export interface paths {
         };
         /**
          * List the tenant's users, newest first.
-         * @description A page of users: `data` and `next_cursor`, which goes back as `cursor` for the next page.
+         * @description A page of users: `data` and `next_cursor`, which goes back as `cursor` for the next page. `q` keeps the people whose name or email contains it, ignoring case. Each person carries their `roles` (by name, with `is_system`) and their `skills` (by name): `expires_on` is the last day, `expired` is set once that day has passed in the workspace's time zone, and `archived` marks a skill that has left the catalogue.
          *
          *     Access: permission `user.read`.
          */
         get: operations["UsersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One staff member, in the same shape as an item of the users list.
+         * @description With their `roles` (by name, with `is_system`) and `skills` (by name), as `GET /users` answers them. Someone outside the workspace, or a customer or partner person, is a 404.
+         *
+         *     Access: permission `user.read`.
+         */
+        get: operations["UsersController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4579,13 +4629,37 @@ export interface paths {
         put?: never;
         /**
          * Deactivate a user: their sessions end and they can no longer log in.
-         * @description The last active owner cannot be deactivated (409).
+         * @description You can't deactivate yourself (409 `own_account`). Only an owner may deactivate an owner (403 `owner_only`), and nobody may deactivate a person who holds permissions they lack (403 `person_holds_more`, listing the missing ones). The last active owner cannot be deactivated (409 `last_owner`).
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `user.deactivate`.
          */
         post: operations["UsersController_deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a deactivated staff member: they sign in again with their old password and keep their roles and skills.
+         * @description Idempotent: an active user answers 204 and nothing is recorded or sent. The same rules as deactivating apply: only an owner may reactivate an owner (403 `owner_only`), and nobody may reactivate a person who holds permissions they lack (403 `person_holds_more`). The person is told by email when their status changed.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `user.deactivate`.
+         */
+        post: operations["UsersController_reactivate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4602,7 +4676,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a user's roles.
-         * @description Answers the role ids the user now has. Ids must not repeat.
+         * @description Answers the role ids the user now has. Ids must not repeat. Only an owner may add or remove the owner role (403 `owner_only`). Every other role added or removed must hold only permissions the caller has (403 `exceeds_own_permissions`, listing the missing ones). Removing the last active owner is refused (409 `last_owner`).
          *
          *     Access: permission `role.assign`.
          */
@@ -4622,13 +4696,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List a staff member's skills, with each one's expiry and whether it has expired.
+         * List a staff member's skills, with each one's expiry and whether it has expired or is archived.
          * @description Access: permission `user.read`.
          */
         get: operations["UserSkillsController_list"];
         /**
          * Replace a staff member's skills, each with an optional last day.
-         * @description Answers the skills the user now holds. An empty list takes every skill away. An archived or unknown skill is a 400 and changes nothing; skills must not repeat.
+         * @description Answers the skills the user now holds. An empty list takes every skill away. Nobody may change their own skills, an owner included (403 `own_skills`). An archived or unknown skill is a 400 and changes nothing, and so is a last day before the workspace's today (400 `expires_in_past`, with `skill_id` of the first such skill and an `errors` entry at `skills.<index>.expires_on` for each); a skill the person already holds, sent with the same last day, is kept even if archived or expired. Skills must not repeat.
          *
          *     Access: permission `role.assign`.
          */
@@ -4677,7 +4751,9 @@ export interface paths {
         };
         /**
          * List the workspace's skills by name, leaving archived ones out unless asked.
-         * @description Access: permission `user.read`.
+         * @description Each skill carries `holders_count` (active staff whose last day is not past), `expiring_soon_count` (of those, last day within the next 30 days), `expired_count` (active staff past their last day) and `required_by` (the steps of each workflow's current version that require it), in the workspace's zone.
+         *
+         *     Access: permission `user.read`.
          */
         get: operations["SkillsController_list"];
         put?: never;
@@ -4727,7 +4803,7 @@ export interface paths {
         };
         /**
          * List the tenant's roles with their permissions.
-         * @description Answers `data`: each role with `id`, `name`, `is_system` and `permissions`.
+         * @description Answers `data`: each role with `id`, `name`, `is_system`, `permissions`, `members_count` (active people) and `invitations_count` (waiting invitations).
          *
          *     Access: permission `role.read`.
          */
@@ -4735,7 +4811,7 @@ export interface paths {
         put?: never;
         /**
          * Create a custom role with a set of tenant permissions.
-         * @description Answers the new role. Names are unique per tenant (409); permissions must not repeat.
+         * @description Answers the new role. Names are unique per tenant (409 `name_taken`); permissions must not repeat. Unless the caller is an owner, every permission must be one they hold (403 `exceeds_own_permissions`).
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4758,7 +4834,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a custom role's permissions.
-         * @description Answers the updated role. System roles cannot be changed (409). Takes effect from the next request.
+         * @description Answers the updated role. System roles cannot be changed (409 `system_role`). Unless the caller is an owner, every permission added or removed must be one they hold (403 `exceeds_own_permissions`). Takes effect from the next request.
          *
          *     Access: permission `role.write`.
          */
@@ -4782,11 +4858,39 @@ export interface paths {
         post?: never;
         /**
          * Delete a custom role.
-         * @description System roles cannot be deleted (409).
+         * @description Its invitations are deleted with it, so they no longer appear in the invitations list. System roles cannot be deleted (409 `system_role`). Refused with 403 `exceeds_own_permissions` when the caller lacks a permission the role holds, and with 409 `only_role` (`people`: `id`, `name`, `status`) when someone, deactivated or not, would be left with no role.
          *
          *     Access: permission `role.write`.
          */
         delete: operations["RolesController_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a custom role.
+         * @description Answers the renamed role. A name another role has is a 409 `name_taken`; system roles cannot be renamed (409 `system_role`). Renaming to the role's own name changes nothing.
+         *
+         *     Access: permission `role.write`.
+         */
+        patch: operations["RolesController_rename"];
+        trace?: never;
+    };
+    "/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Describe every tenant permission in words.
+         * @description Answers `data`: each permission with `key`, its `area` (`key`, `name`), `name`, `description`, `sensitive` and `requires` (the permissions it is useless without), in the order the role editor shows them.
+         *
+         *     Access: permission `role.read`.
+         */
+        get: operations["PermissionsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8064,6 +8168,7 @@ export interface operations {
                 customer_group?: string | "none";
                 band?: string;
                 q?: string;
+                name?: string;
                 status?: "active" | "disabled";
             };
             header?: never;
@@ -30243,6 +30348,81 @@ export interface operations {
             };
         };
     };
+    InvitationsController_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                status?: "waiting" | "expired";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            email: string;
+                            role: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                is_system: boolean;
+                            };
+                            invited_by: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "waiting" | "expired";
+                            created_at: string;
+                            expires_at: string;
+                            /** @enum {string|null} */
+                            email_status: "sending" | "sent" | "failed" | null;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     InvitationsController_create: {
         parameters: {
             query?: never;
@@ -30264,6 +30444,94 @@ export interface operations {
         responses: {
             /** @description Success */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        email: string;
+                        role: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            is_system: boolean;
+                        };
+                        invited_by: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        /** @enum {string} */
+                        status: "waiting" | "expired";
+                        created_at: string;
+                        expires_at: string;
+                        /** @enum {string|null} */
+                        email_status: "sending" | "sent" | "failed" | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    InvitationsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30322,6 +30590,7 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
                 status?: "active" | "deactivated";
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -30331,6 +30600,164 @@ export interface operations {
         responses: {
             /** @description Success */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            email: string;
+                            name: string;
+                            status: string;
+                            locale: string;
+                            created_at: string;
+                            roles: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                is_system: boolean;
+                            }[];
+                            skills: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** Format: date */
+                                expires_on: string | null;
+                                expired: boolean;
+                                archived: boolean;
+                            }[];
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    UsersController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        email: string;
+                        name: string;
+                        status: string;
+                        locale: string;
+                        created_at: string;
+                        roles: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            is_system: boolean;
+                        }[];
+                        skills: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            /** Format: date */
+                            expires_on: string | null;
+                            expired: boolean;
+                            archived: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    UsersController_deactivate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30363,9 +30790,27 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
-    UsersController_deactivate: {
+    UsersController_reactivate: {
         parameters: {
             query?: never;
             header?: {
@@ -30530,6 +30975,7 @@ export interface operations {
                             /** Format: date */
                             expires_on: string | null;
                             expired: boolean;
+                            archived: boolean;
                         }[];
                     };
                 };
@@ -30610,6 +31056,7 @@ export interface operations {
                             /** Format: date */
                             expires_on: string | null;
                             expired: boolean;
+                            archived: boolean;
                         }[];
                     };
                 };
@@ -30692,7 +31139,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             name: string;
+                            is_system: boolean;
                         }[];
+                        is_owner: boolean;
                         permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
                         memberships: {
                             organisation_type: string;
@@ -30768,7 +31217,9 @@ export interface operations {
                             /** Format: uuid */
                             id: string;
                             name: string;
+                            is_system: boolean;
                         }[];
+                        is_owner: boolean;
                         permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
                         memberships: {
                             organisation_type: string;
@@ -30831,6 +31282,21 @@ export interface operations {
                             name: string;
                             archived: boolean;
                             created_at: string;
+                            holders_count: number;
+                            expiring_soon_count: number;
+                            expired_count: number;
+                            required_by: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                            }[];
                         }[];
                     };
                 };
@@ -30893,6 +31359,21 @@ export interface operations {
                         name: string;
                         archived: boolean;
                         created_at: string;
+                        holders_count: number;
+                        expiring_soon_count: number;
+                        expired_count: number;
+                        required_by: {
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            step: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                        }[];
                     };
                 };
             };
@@ -30964,6 +31445,21 @@ export interface operations {
                         name: string;
                         archived: boolean;
                         created_at: string;
+                        holders_count: number;
+                        expiring_soon_count: number;
+                        expired_count: number;
+                        required_by: {
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            step: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                        }[];
                     };
                 };
             };
@@ -31028,7 +31524,19 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            is_system: boolean;
+                            permissions: string[];
+                            members_count: number;
+                            invitations_count: number;
+                        }[];
+                    };
+                };
             };
             /** @description Missing or invalid token */
             401: {
@@ -31073,7 +31581,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        is_system: boolean;
+                        permissions: string[];
+                        members_count: number;
+                        invitations_count: number;
+                    };
+                };
             };
             /** @description Invalid request */
             400: {
@@ -31135,7 +31653,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        is_system: boolean;
+                        permissions: string[];
+                        members_count: number;
+                        invitations_count: number;
+                    };
+                };
             };
             /** @description Invalid request */
             400: {
@@ -31240,6 +31768,137 @@ export interface operations {
             };
             /** @description Conflict with the current state */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    RolesController_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        is_system: boolean;
+                        permissions: string[];
+                        members_count: number;
+                        invitations_count: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PermissionsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            key: string;
+                            area: {
+                                key: string;
+                                name: string;
+                            };
+                            name: string;
+                            description: string;
+                            sensitive: boolean;
+                            requires: string[];
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

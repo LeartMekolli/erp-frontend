@@ -47,7 +47,7 @@ export const NAV: readonly NavLink[] = [
     href: "/settings",
     icon: Settings,
     group: "bottom",
-    allowed: anyOf("settings.read", "user.read", "role.read", "template.read"),
+    allowed: anyOf("user.read", "role.read"),
   },
 ];
 

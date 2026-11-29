@@ -128,9 +128,11 @@ function briefingCaller(request: Request, permission: Permission): FakeUser | Re
 
 /** A store's refusal as erp-api would send it. */
 function refusal(answer: Exclude<Answer<unknown>, { ok: true }>): Response {
-  return answer.status === 400
-    ? validation(answer.errors)
-    : problem(answer.status, answer.detail, answer.code, answer.extensions, answer.errors);
+  if (answer.status === 400)
+    return answer.detail === undefined
+      ? validation(answer.errors)
+      : problem(400, answer.detail, answer.code, answer.extensions, answer.errors.length > 0 ? answer.errors : undefined);
+  return problem(answer.status, answer.detail, answer.code, answer.extensions, answer.errors);
 }
 
 /** The bucket's CORS rules: browsers may PUT with `content-type` (erp-api `README.md`, "File storage"). */
@@ -958,6 +960,103 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       if (!user) return response.untyped(problem(401, "Unauthorized"));
       const answer = fakeState().notifications.markRead(user.id, params.id);
       return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    // The people settings (`users.controller.ts`, `invitations.controller.ts`, `skills.controller.ts`, `roles.controller.ts`,
+    // `permissions.controller.ts`): each route has its own permission. Before `/users/{id}/...`, which would take "invitations" for an id.
+    http.get("/users/invitations", ({ request, response }) => {
+      const caller = staffWith(request, "user.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.listInvitations(Object.fromEntries(new URL(request.url).searchParams));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/users/invitations", async ({ request, response }) => {
+      const caller = staffWith(request, "user.invite");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.invite(caller, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/users/invitations/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "user.invite");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.cancelInvitation(caller, params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.get("/users", ({ request, response }) => {
+      const caller = staffWith(request, "user.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.listUsers(Object.fromEntries(new URL(request.url).searchParams));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    // After `/users/invitations`, so that route isn't read as a person called "invitations" (as in erp-api).
+    http.get("/users/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "user.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.getUser(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/users/{id}/deactivate", ({ request, params, response }) => {
+      const caller = staffWith(request, "user.deactivate");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.deactivate(caller, params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.post("/users/{id}/reactivate", ({ request, params, response }) => {
+      const caller = staffWith(request, "user.deactivate");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.reactivate(caller, params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.put("/users/{id}/roles", async ({ request, params, response }) => {
+      const caller = staffWith(request, "role.assign");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.setRoles(caller, params.id, (await request.json()).role_ids);
+      // erp-api answers `{ role_ids }` without documenting it (backend-todos.md), so the typed helper has no body to check.
+      return answer.ok ? response.untyped(HttpResponse.json(answer.body)) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/users/{id}/skills", ({ request, params, response }) => {
+      const caller = staffWith(request, "user.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.userSkills(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/users/{id}/skills", async ({ request, params, response }) => {
+      const caller = staffWith(request, "role.assign");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.setUserSkills(caller, params.id, (await request.json()).skills);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/roles", ({ request, response }) => {
+      const caller = staffWith(request, "role.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.listRoles();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/permissions", ({ request, response }) => {
+      const caller = staffWith(request, "role.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.permissions();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/skills", ({ request, response }) => {
+      const caller = staffWith(request, "user.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const query = fakeState().people.skillsQuery(Object.fromEntries(new URL(request.url).searchParams));
+      if (!query.ok) return response.untyped(refusal(query));
+      const answer = fakeState().people.listSkills(query.body.includeArchived);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
     // Object storage, where a signed upload link points: not erp-api, so not typed from its document.

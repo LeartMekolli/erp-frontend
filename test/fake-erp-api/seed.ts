@@ -4,7 +4,7 @@
  * and a demo customer person. Every account shares FAKE_PASSWORD.
  */
 
-import type { MeResponse, PartnerRole } from "../../src/lib/api/schema-types";
+import type { MeResponse, PartnerRole, Permission } from "../../src/lib/api/schema-types";
 
 export const FAKE_API_URL = "http://localhost:4010";
 export const WORKSPACE = "demo";
@@ -20,46 +20,173 @@ export const MIRA_ID = "11111111-0000-4000-8000-000000000004";
 /** Not in erp-api's seed: a disabled customer. */
 export const OLD_WORKS_ID = "11111111-0000-4000-8000-000000000010";
 
+/** A role as `GET /me` lists it (`me.controller.ts:27`). */
+export interface FakeRole {
+  id: string;
+  name: string;
+  is_system: boolean;
+}
+
 export interface FakeUser {
   id: string;
   email: string;
   name: string;
   kind: "staff" | "partner" | "customer";
   permissions: MeResponse["permissions"];
+  /** The workspace roles a staff person holds; partner and customer people hold none. */
+  roles: FakeRole[];
+  /** Whether they hold the system owner role (`me.controller.ts:29`). */
+  isOwner: boolean;
   /** Partner ids for a partner person, the customer id for a customer person. */
   organisations: string[];
   /** A partner person's role at each of their workshops; owner when left out. */
   partnerRole?: PartnerRole;
 }
 
+/**
+ * The workspace's roles. The three system roles are created with every workspace and named in lower case
+ * (`identity/permissions.ts:88-109`); the other three are custom.
+ */
+export const OWNER_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a80";
+export const MEMBER_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81";
+export const ACCOUNTANT_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a82";
+export const LEAD_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a83";
+export const SALES_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a84";
+export const FINANCE_ROLE_ID = "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a85";
+
+const OWNER_ROLE: FakeRole = { id: OWNER_ROLE_ID, name: "owner", is_system: true };
+const MEMBER_ROLE: FakeRole = { id: MEMBER_ROLE_ID, name: "member", is_system: true };
+const LEAD_ROLE: FakeRole = { id: LEAD_ROLE_ID, name: "Production lead", is_system: false };
+
+/** Every tenant permission, in erp-api's order (`identity/permissions.ts:5-66`). */
+export const TENANT_PERMISSIONS: readonly Permission[] = [
+  "settings.read",
+  "settings.write",
+  "user.read",
+  "user.invite",
+  "user.deactivate",
+  "role.read",
+  "role.write",
+  "role.assign",
+  "template.read",
+  "template.write",
+  "file.read",
+  "file.write",
+  "catalog.read",
+  "catalog.write",
+  "material.price.override",
+  "pricing.read",
+  "pricing.write",
+  "quote.create",
+  "customer.read",
+  "customer.write",
+  "workflow.read",
+  "workflow.write",
+  "workflow.move",
+  "partner.read",
+  "partner.write",
+  "partner.assign",
+  "order.read",
+  "order.write",
+  "order.ship",
+  "payment.read",
+  "payment.setup",
+  "payment.write",
+  "payment.refund",
+  "payment.payout",
+  "plan.write",
+  "credit.grant",
+  "report.read",
+  "report.export",
+  "ai.use",
+  "knowledge.write",
+];
+
+/** What each fake role allows. The first two copy `SYSTEM_ROLES` (`identity/permissions.ts:88-109`); the others are the fake workspace's own. */
+export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
+  [OWNER_ROLE_ID]: TENANT_PERMISSIONS,
+  [MEMBER_ROLE_ID]: [
+    "settings.read",
+    "user.read",
+    "role.read",
+    "template.read",
+    "file.read",
+    "file.write",
+    "catalog.read",
+    "quote.create",
+    "customer.read",
+    "workflow.read",
+    "workflow.move",
+    "partner.read",
+    "order.read",
+    "order.write",
+    "payment.read",
+  ],
+  [ACCOUNTANT_ROLE_ID]: ["payment.read", "report.read", "report.export"],
+  // Production lead: 16 permissions, none of them about money.
+  [LEAD_ROLE_ID]: [
+    "settings.read",
+    "user.read",
+    "role.read",
+    "file.read",
+    "file.write",
+    "catalog.read",
+    "customer.read",
+    "order.read",
+    "order.write",
+    "order.ship",
+    "workflow.read",
+    "workflow.write",
+    "workflow.move",
+    "partner.read",
+    "partner.assign",
+    "report.read",
+  ],
+  // Sales desk: 11 permissions, quotes, orders and customers.
+  [SALES_ROLE_ID]: [
+    "quote.create",
+    "customer.read",
+    "customer.write",
+    "catalog.read",
+    "pricing.read",
+    "order.read",
+    "order.write",
+    "order.ship",
+    "file.read",
+    "file.write",
+    "partner.read",
+  ],
+  // Finance: 9 permissions, which nobody holds yet.
+  [FINANCE_ROLE_ID]: [
+    "payment.read",
+    "payment.write",
+    "payment.refund",
+    "payment.payout",
+    "plan.write",
+    "credit.grant",
+    "report.read",
+    "report.export",
+    "customer.read",
+  ],
+};
+
+/** A role only one fixture holds, so `/me` has something to list; ids count up from 0x10. */
+let fixtureRoles = 0x10;
+const fixtureRole = (name: string): FakeRole => ({
+  id: `5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a${(fixtureRoles++).toString(16).padStart(2, "0")}`,
+  name,
+  is_system: false,
+});
+
+/** The workspace owner: every tenant permission, through the system owner role. */
 export const STAFF: FakeUser = {
   id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c01",
   email: "owner@demo.example.test",
   name: "Dana",
   kind: "staff",
-  permissions: [
-    "order.read",
-    "order.write",
-    "order.ship",
-    "quote.create",
-    "customer.read",
-    "customer.write",
-    "catalog.read",
-    "partner.read",
-    "partner.write",
-    "payment.read",
-    "payment.write",
-    "payment.refund",
-    "payment.payout",
-    "ai.use",
-    "report.read",
-    "workflow.read",
-    "workflow.move",
-    "partner.assign",
-    "file.read",
-    "file.write",
-    "settings.read",
-  ],
+  permissions: [...TENANT_PERMISSIONS],
+  roles: [OWNER_ROLE],
+  isOwner: true,
   organisations: [],
 };
 
@@ -70,6 +197,8 @@ export const CLERK: FakeUser = {
   name: "Kai",
   kind: "staff",
   permissions: ["order.read"],
+  roles: [fixtureRole("Order clerk")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -80,6 +209,8 @@ export const WORKFLOW_READER: FakeUser = {
   name: "Sam",
   kind: "staff",
   permissions: ["order.read", "workflow.read"],
+  roles: [fixtureRole("Work viewer")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -90,6 +221,8 @@ export const ORDER_WRITER: FakeUser = {
   name: "Noor",
   kind: "staff",
   permissions: ["order.read", "order.write"],
+  roles: [fixtureRole("Order writer")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -100,6 +233,8 @@ export const ORDER_TAKER: FakeUser = {
   name: "Omar",
   kind: "staff",
   permissions: ["order.read", "order.write", "quote.create", "customer.read", "catalog.read"],
+  roles: [fixtureRole("Order taker")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -110,6 +245,8 @@ export const PRODUCTION_LEAD: FakeUser = {
   name: "Tess",
   kind: "staff",
   permissions: ["report.read", "order.read", "workflow.read"],
+  roles: [fixtureRole("Production overview")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -120,6 +257,8 @@ export const FLOOR_WORKER: FakeUser = {
   name: "Remy",
   kind: "staff",
   permissions: ["workflow.read", "workflow.move"],
+  roles: [fixtureRole("Floor")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -130,6 +269,8 @@ export const SALES_LEAD: FakeUser = {
   name: "Jonas",
   kind: "staff",
   permissions: ["report.read", "order.read", "payment.read", "customer.read"],
+  roles: [fixtureRole("Sales overview")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -140,6 +281,8 @@ export const CUSTOMER_READER: FakeUser = {
   name: "Lea",
   kind: "staff",
   permissions: ["customer.read"],
+  roles: [fixtureRole("Customer reader")],
+  isOwner: false,
   organisations: [],
 };
 
@@ -150,6 +293,60 @@ export const CUSTOMER_EDITOR: FakeUser = {
   name: "Ivo",
   kind: "staff",
   permissions: ["customer.read", "customer.write", "payment.read", "order.read"],
+  roles: [fixtureRole("Customer editor")],
+  isOwner: false,
+  organisations: [],
+};
+
+/**
+ * Not in erp-api's seed: runs the people settings without being an owner. Holds every people permission
+ * and the Production lead and Sales desk permissions, with `report.export` and `settings.write`, and nothing
+ * about payments, so Accountant, Member and Finance are roles they can't give.
+ */
+export const PEOPLE_ADMIN: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c32",
+  email: "people@demo.example.test",
+  name: "Petra",
+  kind: "staff",
+  permissions: [
+    ...new Set<Permission>([
+      ...ROLE_PERMISSIONS[LEAD_ROLE_ID]!,
+      ...ROLE_PERMISSIONS[SALES_ROLE_ID]!,
+      "user.invite",
+      "user.deactivate",
+      "role.write",
+      "role.assign",
+      "settings.write",
+      "report.export",
+    ]),
+  ],
+  roles: [LEAD_ROLE],
+  isOwner: false,
+  organisations: [],
+};
+
+/** Not in erp-api's seed: may see the people list and invitations, and can't change anything or read the roles. */
+export const PEOPLE_READER: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c33",
+  email: "people-reader@demo.example.test",
+  name: "Rina",
+  kind: "staff",
+  permissions: ["user.read"],
+  roles: [fixtureRole("People reader")],
+  isOwner: false,
+  organisations: [],
+};
+
+/** Not in erp-api's seed: may read the roles and nothing else, so they see Settings with only its Roles tab. */
+export const ROLE_READER: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c34",
+  email: "role-reader@demo.example.test",
+  name: "Rhea",
+  kind: "staff",
+  permissions: ["role.read"],
+  // Its id is written out, so adding it moves no other fixture role's id.
+  roles: [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a70", name: "Role reader", is_system: false }],
+  isOwner: false,
   organisations: [],
 };
 
@@ -159,6 +356,8 @@ export const PARTNER: FakeUser = {
   name: "Nora",
   kind: "partner",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [NORTHCAST_ID],
 };
 
@@ -168,6 +367,8 @@ export const LAYERLINE_OWNER: FakeUser = {
   name: "Leo",
   kind: "partner",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [LAYERLINE_ID],
 };
 
@@ -178,6 +379,8 @@ export const NORTHCAST_ADMIN: FakeUser = {
   name: "Ines",
   kind: "partner",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [NORTHCAST_ID],
   partnerRole: "admin",
 };
@@ -189,6 +392,8 @@ export const NORTHCAST_MEMBER: FakeUser = {
   name: "Milo",
   kind: "partner",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [NORTHCAST_ID],
   partnerRole: "member",
 };
@@ -200,6 +405,8 @@ export const PARTNER_TWO_SHOPS: FakeUser = {
   name: "Sam",
   kind: "partner",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [NORTHCAST_ID, LAYERLINE_ID],
 };
 
@@ -209,6 +416,8 @@ export const CUSTOMER: FakeUser = {
   name: "Anna",
   kind: "customer",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [LUNA_ID],
 };
 
@@ -219,6 +428,8 @@ export const NO_ACCESS: FakeUser = {
   name: "Noa",
   kind: "staff",
   permissions: [],
+  roles: [],
+  isOwner: false,
   organisations: [],
 };
 
@@ -229,6 +440,8 @@ export const STAFF_MEMBER: FakeUser = {
   name: "Ravi",
   kind: "staff",
   permissions: ["order.read", "partner.read", "payment.read"],
+  roles: [MEMBER_ROLE],
+  isOwner: false,
   organisations: [],
 };
 
@@ -239,10 +452,31 @@ export const PAYER: FakeUser = {
   name: "Pia",
   kind: "staff",
   permissions: ["partner.read", "payment.payout"],
+  roles: [fixtureRole("Partner payer")],
+  isOwner: false,
   organisations: [],
 };
 
-export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
+export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PEOPLE_ADMIN, PEOPLE_READER, ROLE_READER, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
+
+/** The people the settings list, besides the fake accounts above: ids the people tests and screens name. */
+export const DREN_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41";
+export const BEKIM_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c42";
+export const ERA_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c43";
+export const ARTA_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c44";
+export const LIRA_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c45";
+export const GRANIT_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c46";
+
+/** The workspace's skills. */
+export const CASTING_SKILL_ID = "5b111111-0000-4000-8000-000000000001";
+export const FINAL_QC_SKILL_ID = "5b111111-0000-4000-8000-000000000002";
+export const POLISHING_SKILL_ID = "5b111111-0000-4000-8000-000000000003";
+export const PLATING_SKILL_ID = "5b111111-0000-4000-8000-000000000004";
+export const PRINTING_SKILL_ID = "5b111111-0000-4000-8000-000000000005";
+export const ASSEMBLY_SKILL_ID = "5b111111-0000-4000-8000-000000000006";
+export const RESIN_SKILL_ID = "5b111111-0000-4000-8000-000000000007";
+/** Archived: nobody can be given it, and it needs no step. */
+export const ENGRAVING_SKILL_ID = "5b111111-0000-4000-8000-000000000008";
 
 export const PARTNER_NAMES: Record<string, string> = {
   [NORTHCAST_ID]: "Northcast Foundry",

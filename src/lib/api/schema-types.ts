@@ -342,3 +342,36 @@ export type PriceChangedProblem = CodedProblem<"/orders", "post", 409, "price_ch
 
 /** `POST /auth/invitations/preview`: what an invitation link is, before the page shows a form. */
 export type InvitationPreview = JsonOk<"/auth/invitations/preview", "post">;
+
+/** One staff member from `GET /users`, with their roles and the skills they hold. */
+export type StaffUser = JsonOk<"/users", "get">["data"][number];
+
+/** A skill a person holds: its last day, and whether that has passed or the skill was archived. */
+export type HeldSkill = StaffUser["skills"][number];
+
+/** `GET /users`'s query: paging, status and search. */
+export type UserListQuery = NonNullable<paths["/users"]["get"]["parameters"]["query"]>;
+
+/** One staff invitation from `GET /users/invitations`, waiting or expired. */
+export type StaffInvitation = JsonOk<"/users/invitations", "get">["data"][number];
+
+/** `GET /users/invitations`'s query: paging and status. */
+export type InvitationListQuery = NonNullable<paths["/users/invitations"]["get"]["parameters"]["query"]>;
+
+/** `POST /users/invitations`: an email and the one role they get on accepting. */
+export type InviteBody = JsonBody<"/users/invitations", "post">;
+
+/** One role from `GET /roles`, with its permissions and how many people and invitations hold it. */
+export type Role = JsonOk<"/roles", "get">["data"][number];
+
+/** One permission from `GET /permissions`, described in words. */
+export type PermissionInfo = JsonOk<"/permissions", "get">["data"][number];
+
+/** One skill from `GET /skills`, with its counts and the steps that require it. */
+export type Skill = JsonOk<"/skills", "get">["data"][number];
+
+/** A skill one person holds, from `GET /users/{id}/skills`. */
+export type UserSkill = JsonOk<"/users/{id}/skills", "get">["data"][number];
+
+/** `PUT /users/{id}/skills`: every skill the person should hold, each with an optional last day. */
+export type SetSkillsBody = JsonBody<"/users/{id}/skills", "put">;

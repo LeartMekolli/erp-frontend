@@ -9,7 +9,7 @@ import { subjectHref } from "./subject-href";
 
 const everything = createFakeState().me({
   ...STAFF,
-  permissions: ["order.read", "customer.read", "partner.read", "workflow.read", "settings.read", "catalog.read", "payment.read"],
+  permissions: ["order.read", "customer.read", "partner.read", "workflow.read", "settings.read", "user.read", "catalog.read", "payment.read"],
 });
 const ordersOnly: MeResponse = { ...everything, permissions: ["order.read"] };
 
