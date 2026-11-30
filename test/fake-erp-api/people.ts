@@ -6,7 +6,7 @@
  * skill's last day can't be set in the past.
  */
 
-import type { InviteBody, Role, SetSkillsBody, Skill, StaffInvitation, StaffUser, UserSkill } from "../../src/lib/api/schema-types";
+import type { InviteBody, Permission, Role, SetSkillsBody, Skill, StaffInvitation, StaffUser, UserSkill } from "../../src/lib/api/schema-types";
 
 import {
   ACCOUNTANT_ROLE_ID,
@@ -31,6 +31,7 @@ import {
   ROLE_PERMISSIONS,
   SALES_ROLE_ID,
   STAFF,
+  type FakeUser,
 } from "./seed";
 import type { Answer, FieldError, Page } from "./orders";
 import { addDays, uuid } from "./orders-seed";
@@ -283,6 +284,9 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
   ];
 
   const inviteKeys = new Map<string, { input: string; body: StaffInvitation }>();
+  const roleKeys = new Map<string, { input: string; body: Role }>();
+  /** Roles deleted so far, so a fake account that held one stops naming it. */
+  const deletedRoles = new Set<string>();
   let emailStatus: EmailStatus = "sent";
 
   const isOwnerRole = (role: RoleRecord) => role.is_system && role.name === "owner";
@@ -421,7 +425,85 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
     };
   }
 
+  /** A role as erp-api answers it: permissions sorted, with how many active people and waiting invitations hold it (`role-response.ts`). */
+  function roleView(role: RoleRecord): Role {
+    return {
+      id: role.id,
+      name: role.name,
+      is_system: role.is_system,
+      permissions: [...role.permissions].sort(),
+      members_count: [...people.values()].filter((record) => record.status === "active" && record.roleIds.includes(role.id)).length,
+      invitations_count: invitations.filter((invitation) => invitation.role_id === role.id && isWaiting(invitation)).length,
+    };
+  }
+
+  /** The body's `name`: a string, trimmed, 1 to 50 characters (`roles.controller.ts`). */
+  function readRoleName(value: unknown, errors: FieldError[]): string {
+    if (typeof value !== "string") {
+      errors.push({ path: "name", message: "Invalid input: expected string" });
+      return "";
+    }
+    const name = value.trim();
+    if (name.length < 1) errors.push({ path: "name", message: "Too small: expected string to have >=1 characters" });
+    if (name.length > 50) errors.push({ path: "name", message: "Too big: expected string to have <=50 characters" });
+    return name;
+  }
+
+  /** The body's `permissions`: tenant permission keys, none twice. */
+  function readRolePermissions(value: unknown, errors: FieldError[]): string[] {
+    if (!Array.isArray(value)) {
+      errors.push({ path: "permissions", message: "Invalid input: expected array" });
+      return [];
+    }
+    const known = new Set(PERMISSION_CATALOGUE.map((permission) => permission.key));
+    if (value.length > known.size) errors.push({ path: "permissions", message: `Too big: expected array to have <=${known.size} items` });
+    value.forEach((key, index) => {
+      if (typeof key !== "string" || !known.has(key)) errors.push({ path: `permissions.${index}`, message: "Invalid option: expected a tenant permission" });
+    });
+    if (new Set(value).size !== value.length) errors.push({ path: "permissions", message: "permissions must not repeat" });
+    return value as string[];
+  }
+
+  /** `editableRole` (`roles.service.ts`): 404 for an unknown role, 409 `system_role` for a built-in one. */
+  function editableRole(id: string): Answer<never> | RoleRecord {
+    const role = roles.get(id);
+    if (!role) return failure(404, "Role not found");
+    if (role.is_system) return failure(409, "System roles cannot be changed", "system_role");
+    return role;
+  }
+
+  /** Role names are unique as written: "Sales desk" and "sales desk" are two roles (`@@unique([tenantId, name])`). */
+  const nameTaken = (name: string, except?: string) => [...roles.values()].some((role) => role.name === name && role.id !== except);
+  const NAME_TAKEN = (name: string) => failure(409, `A role named ${name} already exists`, "name_taken");
+
   return {
+    /**
+     * A signed-in staff account as erp-api reads it on each request ("Takes effect from the next request",
+     * `roles.controller.ts:71`): someone in the people list holds what their roles hold now, so a saved, renamed or
+     * deleted role changes their routes and `/me` straight away. The other fake accounts keep their fixed permissions,
+     * which tests choose one by one; only their role names follow a rename, and a deleted role drops out.
+     */
+    signedIn(user: FakeUser): FakeUser {
+      if (user.kind !== "staff") return user;
+      const record = people.get(user.id);
+      if (record) {
+        return {
+          ...user,
+          roles: sortedNames(rolesOf(record).map((role) => ({ id: role.id, name: role.name, is_system: role.is_system }))),
+          permissions: permissionsOf(record) as Permission[],
+          isOwner: holdsOwner(record),
+        };
+      }
+      return {
+        ...user,
+        roles: user.roles.flatMap((role) => {
+          if (deletedRoles.has(role.id)) return [];
+          const live = roles.get(role.id);
+          return [live ? { id: live.id, name: live.name, is_system: live.is_system } : role];
+        }),
+      };
+    },
+
     /**
      * `GET /users` (`users.controller.ts:13-50`): staff, newest first, by status and by a search of name and email.
      * Stricter than erp-api, which drops a key it doesn't know instead of refusing it.
@@ -657,17 +739,99 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
 
     /** `GET /roles` (`roles.service.ts:34-43`): by name, with how many active people and waiting invitations hold each. */
     listRoles(): Answer<{ data: Role[] }> {
-      const data = sortedNames([...roles.values()].map((role) => ({ ...role }))).map(
-        (role): Role => ({
-          id: role.id,
-          name: role.name,
-          is_system: role.is_system,
-          permissions: [...role.permissions].sort(),
-          members_count: [...people.values()].filter((record) => record.status === "active" && record.roleIds.includes(role.id)).length,
-          invitations_count: invitations.filter((invitation) => invitation.role_id === role.id && isWaiting(invitation)).length,
-        }),
-      );
+      const data = sortedNames([...roles.values()].map((role) => ({ ...role }))).map(roleView);
       return { ok: true, body: { data } };
+    },
+
+    /**
+     * `POST /roles` (`roles.service.ts:44-71`): a custom role with its permissions. Unless the caller is an owner, each
+     * permission must be one they hold; a name another role has is 409 `name_taken`.
+     */
+    createRole(caller: PeopleCaller, body: { name: unknown; permissions: unknown }, key: string | null = null): Answer<Role> {
+      const input = JSON.stringify(body);
+      const seen = key ? roleKeys.get(key) : undefined;
+      if (seen) {
+        return seen.input === input
+          ? { ok: true, body: structuredClone(seen.body) }
+          : { ok: false, status: 409, code: "idempotency_key_reused", detail: "Idempotency key reused with a different request" };
+      }
+      const errors: FieldError[] = [];
+      const name = readRoleName(body?.name, errors);
+      const permissions = readRolePermissions(body?.permissions, errors);
+      if (errors.length > 0) return invalid(errors);
+
+      const refused = mayGrant(caller, permissions);
+      if (refused) return refused;
+      if (nameTaken(name)) return NAME_TAKEN(name);
+      const role: RoleRecord = { id: crypto.randomUUID(), name, is_system: false, permissions: [...permissions].sort() };
+      roles.set(role.id, role);
+      const view = roleView(role);
+      if (key) roleKeys.set(key, { input, body: structuredClone(view) });
+      return { ok: true, body: view };
+    },
+
+    /**
+     * `PUT /roles/{id}/permissions` (`roles.service.ts:73-102`): the role's permissions as a whole. Not a built-in role; unless
+     * the caller is an owner, each permission added or removed must be one they hold.
+     */
+    setRolePermissions(caller: PeopleCaller, id: string, permissions: unknown): Answer<Role> {
+      const errors: FieldError[] = [];
+      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
+      const wanted = readRolePermissions(permissions, errors);
+      if (errors.length > 0) return invalid(errors);
+
+      const role = editableRole(id);
+      if ("ok" in role) return role;
+      const before = new Set(role.permissions);
+      const after = new Set(wanted);
+      const refused = mayGrant(caller, [...wanted.filter((key) => !before.has(key)), ...role.permissions.filter((key) => !after.has(key))]);
+      if (refused) return refused;
+      role.permissions = [...wanted].sort();
+      return { ok: true, body: roleView(role) };
+    },
+
+    /** `PATCH /roles/{id}` (`roles.service.ts:105-132`): a new name; another role's name is 409 `name_taken`, the role's own changes nothing. */
+    renameRole(_caller: PeopleCaller, id: string, name: unknown): Answer<Role> {
+      const errors: FieldError[] = [];
+      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
+      const next = readRoleName(name, errors);
+      if (errors.length > 0) return invalid(errors);
+
+      const role = editableRole(id);
+      if ("ok" in role) return role;
+      if (role.name !== next) {
+        if (nameTaken(next, role.id)) return NAME_TAKEN(next);
+        role.name = next;
+      }
+      return { ok: true, body: roleView(role) };
+    },
+
+    /**
+     * `DELETE /roles/{id}` (`roles.service.ts:134-181`): not a built-in role; unless the caller is an owner, they must hold each
+     * of its permissions; nobody, active or deactivated, may be left with no role (409 `only_role`, naming them). The role,
+     * its assignments and its invitations go.
+     */
+    deleteRole(caller: PeopleCaller, id: string): Answer<null> {
+      if (!UUID.test(id)) return invalid([{ path: "id", message: "Invalid UUID" }]);
+      const role = editableRole(id);
+      if ("ok" in role) return role;
+      const refused = mayGrant(caller, role.permissions);
+      if (refused) return refused;
+
+      const holders = [...people.values()].filter((record) => record.roleIds.includes(id));
+      const stranded = holders.filter((record) => record.roleIds.length === 1);
+      if (stranded.length > 0) {
+        return failure(409, "Some people have no other role. Give them another role first", "only_role", {
+          people: sortedNames(stranded.map((record) => ({ id: record.id, name: record.name, status: record.status }))),
+        });
+      }
+      for (const record of holders) record.roleIds = record.roleIds.filter((roleId) => roleId !== id);
+      for (let index = invitations.length - 1; index >= 0; index--) {
+        if (invitations[index]!.role_id === id) invitations.splice(index, 1);
+      }
+      roles.delete(id);
+      deletedRoles.add(id);
+      return { ok: true, body: null };
     },
 
     /** `GET /permissions` (`permissions.controller.ts`): every tenant permission in words, in display order. */

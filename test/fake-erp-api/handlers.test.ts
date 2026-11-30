@@ -5,9 +5,11 @@ import {
   ARTA_ID,
   CASTING_SKILL_ID,
   CLERK,
+  DREN_ID,
   ERA_ID,
   FAKE_API_URL,
   FAKE_PASSWORD,
+  FINANCE_ROLE_ID,
   FLOOR_WORKER,
   LEAD_ROLE_ID,
   LIRA_ID,
@@ -19,6 +21,7 @@ import {
   PARTNER,
   PEOPLE_ADMIN,
   PEOPLE_READER,
+  ROLE_READER,
   SALES_LEAD,
   SALES_ROLE_ID,
   STAFF,
@@ -241,6 +244,61 @@ describe("fake erp-api people routes", () => {
     const own = await call("PUT", `/users/${STAFF.id}/skills`, { skills: [] });
     expect(own.status).toBe(403);
     expect(await own.json()).toMatchObject({ code: "own_skills" });
+  });
+
+  it("asks the role writes for role.write", async () => {
+    const call = await signedIn(ROLE_READER.email);
+    const writes: [string, string, unknown?][] = [
+      ["POST", "/roles", { name: "Packers", permissions: [] }],
+      ["PUT", `/roles/${FINANCE_ROLE_ID}/permissions`, { permissions: [] }],
+      ["PATCH", `/roles/${FINANCE_ROLE_ID}`, { name: "Money" }],
+      ["DELETE", `/roles/${FINANCE_ROLE_ID}`],
+    ];
+    for (const [method, path, body] of writes) expect([method, path, (await call(method, path, body)).status]).toEqual([method, path, 403]);
+  });
+
+  it("makes, changes, renames and deletes a role with erp-api's answers", async () => {
+    const call = await signedIn(STAFF.email);
+    const made = await call("POST", "/roles", { name: "Packers", permissions: ["order.read", "file.read"] }, { "idempotency-key": "r1" });
+    expect(made.status).toBe(201);
+    const role = (await made.json()) as { id: string };
+    expect(role).toMatchObject({ name: "Packers", is_system: false, permissions: ["file.read", "order.read"], members_count: 0, invitations_count: 0 });
+
+    const dup = await call("POST", "/roles", { name: " Packers ", permissions: [] });
+    expect(dup.status).toBe(409);
+    expect(await dup.json()).toMatchObject({ code: "name_taken" });
+    expect((await call("POST", "/roles", { name: "packers", permissions: [] })).status).toBe(201);
+
+    const long = await call("POST", "/roles", { name: "x".repeat(51), permissions: [] });
+    expect(long.status).toBe(400);
+    expect(await long.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "name" }] });
+
+    const set = await call("PUT", `/roles/${role.id}/permissions`, { permissions: ["order.write"] });
+    expect(set.status).toBe(200);
+    expect(await set.json()).toMatchObject({ id: role.id, permissions: ["order.write"] });
+
+    const renamed = await call("PATCH", `/roles/${role.id}`, { name: "Dispatch" });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({ id: role.id, name: "Dispatch" });
+
+    expect((await call("DELETE", `/roles/${role.id}`)).status).toBe(204);
+    expect((await call("DELETE", `/roles/${role.id}`)).status).toBe(404);
+  });
+
+  it("refuses role writes with erp-api's codes and the people it names", async () => {
+    const owner = await signedIn(STAFF.email);
+    const system = await owner("PUT", `/roles/${MEMBER_ROLE_ID}/permissions`, { permissions: [] });
+    expect(system.status).toBe(409);
+    expect(await system.json()).toMatchObject({ code: "system_role" });
+
+    const only = await owner("DELETE", `/roles/${LEAD_ROLE_ID}`);
+    expect(only.status).toBe(409);
+    expect(await only.json()).toMatchObject({ code: "only_role", people: [{ id: DREN_ID, name: "Dren Krasniqi", status: "active" }] });
+
+    const admin = await signedIn(PEOPLE_ADMIN.email);
+    const exceeds = await admin("POST", "/roles", { name: "Refunder", permissions: ["payment.refund"] });
+    expect(exceeds.status).toBe(403);
+    expect(await exceeds.json()).toMatchObject({ code: "exceeds_own_permissions", permissions: ["payment.refund"] });
   });
 
   it("refuses a last day in the past with its code, and a bad one under its field", async () => {
