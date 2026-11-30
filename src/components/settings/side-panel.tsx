@@ -21,7 +21,8 @@ const LAYERED = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="li
  * thing focused outside it (the row that opened it, or the row it was switched to).
  *
  * `label` names the panel for screen readers. Children are a `SidePanelHead` and a `SidePanelBody`;
- * `footer` sits under the body and stays put while the body scrolls.
+ * `footer` sits under the body and stays put while the body scrolls. `fallbackFocus` says where focus goes on
+ * close when that element has gone (its row was deleted), so a keyboard user doesn't land on the page's start.
  */
 export function SidePanel({
   open,
@@ -30,6 +31,7 @@ export function SidePanel({
   onClose,
   children,
   footer,
+  fallbackFocus,
 }: {
   open: boolean;
   width: "narrow" | "wide";
@@ -37,6 +39,7 @@ export function SidePanel({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  fallbackFocus?: () => HTMLElement | null | undefined;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -73,6 +76,7 @@ export function SidePanel({
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (opener.current?.isConnected) opener.current.focus();
+          else fallbackFocus?.()?.focus();
         }}
         className={cn(
           "gap-0 overflow-hidden bg-card p-0 text-ink",
@@ -109,19 +113,20 @@ export function SidePanelHead({
   className?: string;
 }) {
   const close = useContext(CloseContext);
+  // Every button here is `type="button"`: the head sits inside an editor's form, where a plain button would submit it.
   return (
     <div className={cn("flex shrink-0 items-center gap-2.5 border-b border-line px-5 pt-[max(16px,env(safe-area-inset-top))] pb-3.5 md:pt-4.5", className)}>
       {onBack ? (
-        <Button variant="ghost" size="icon-sm" aria-label={backLabel} onClick={onBack} className="-ml-2 text-ink">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={backLabel} onClick={onBack} className="-ml-2 text-ink">
           <ArrowLeft aria-hidden />
         </Button>
       ) : (
-        <Button variant="ghost" size="icon-sm" aria-label="Back to the list" onClick={close} className="-ml-2 text-ink md:hidden">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Back to the list" onClick={close} className="-ml-2 text-ink md:hidden">
           <ArrowLeft aria-hidden />
         </Button>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-2.5">{children}</div>
-      <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close} className="-mr-2 self-start max-md:hidden">
+      <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={close} className="-mr-2 self-start max-md:hidden">
         <X aria-hidden />
       </Button>
     </div>

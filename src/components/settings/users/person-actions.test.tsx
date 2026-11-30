@@ -80,6 +80,13 @@ async function openEditor(panel: HTMLElement, button: "Change roles" | "Change s
   return screen.findByRole("dialog", { name: label });
 }
 
+/** Answers "Leave without saving?" with Discard changes, and waits for it to go. */
+async function discardChanges() {
+  const asking = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+  await userEvent.click(within(asking).getByRole("button", { name: "Discard changes" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+}
+
 describe("Change roles", () => {
   it("greys what a non-owner can't give, says why, and saves the ticked roles", async () => {
     const panel = await openPerson(PEOPLE_ADMIN, "Era Morina");
@@ -147,6 +154,86 @@ describe("Change roles", () => {
 
     expect(await within(editor).findByRole("alert")).toHaveTextContent("This gives or takes away Refund payments, which you don't hold.");
     expect(screen.getByRole("dialog", { name: "Change Dren Krasniqi's roles" })).toBeInTheDocument();
+  });
+});
+
+describe("Leaving Change roles or Change skills with changes", () => {
+  it("asks before another row; Keep editing keeps the ticks, Discard switches", async () => {
+    const panel = await openPerson(STAFF, "Dren Krasniqi");
+    const editor = await openEditor(panel, "Change roles", "Change Dren Krasniqi's roles");
+    await userEvent.click(await within(editor).findByRole("checkbox", { name: "Sales desk" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Era Morina" }));
+    let asking = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(asking).toHaveAccessibleDescription("You changed Dren's roles. They'll be lost.");
+    await userEvent.click(within(asking).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    const kept = screen.getByRole("dialog", { name: "Change Dren Krasniqi's roles" });
+    expect(within(kept).getByRole("checkbox", { name: "Sales desk" })).toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: "Era Morina" }));
+    asking = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await userEvent.click(within(asking).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("dialog", { name: "Era Morina" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+
+    // Back on Dren, his details show, not the editor that was left.
+    await userEvent.click(screen.getByRole("button", { name: "Dren Krasniqi" }));
+    const dren = await screen.findByRole("dialog", { name: "Dren Krasniqi" });
+    expect(within(dren).getByRole("button", { name: "Change roles" })).toBeInTheDocument();
+  });
+
+  it("asks on Esc with changed skills, and on Back too", async () => {
+    const panel = await openPerson(STAFF, "Dren Krasniqi");
+    const editor = await openEditor(panel, "Change skills", "Change Dren Krasniqi's skills");
+    await userEvent.click(await within(editor).findByRole("checkbox", { name: "Plating" }));
+
+    await userEvent.keyboard("{Escape}");
+    const asking = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(asking).toHaveAccessibleDescription("You changed Dren's skills. They'll be lost.");
+    await userEvent.click(within(asking).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(within(screen.getByRole("dialog", { name: "Change Dren Krasniqi's skills" })).getByRole("checkbox", { name: "Plating" })).toBeChecked();
+
+    await userEvent.click(within(editor).getByRole("button", { name: "Back to Dren Krasniqi" }));
+    await discardChanges();
+    expect(await screen.findByRole("dialog", { name: "Dren Krasniqi" })).toBeInTheDocument();
+    expect(puts).toHaveLength(0);
+  });
+
+  it("asks before Invite someone opens another person's panel", async () => {
+    const panel = await openPerson(STAFF, "Dren Krasniqi");
+    const editor = await openEditor(panel, "Change roles", "Change Dren Krasniqi's roles");
+    await userEvent.click(await within(editor).findByRole("checkbox", { name: "Sales desk" }));
+
+    // From 768px the panel leaves the title button usable; Granit was deactivated, so the dialog offers his panel.
+    await userEvent.click(screen.getByRole("button", { name: "Invite someone" }));
+    const invite = await screen.findByRole("dialog", { name: "Invite someone" });
+    await within(invite).findByRole("radio", { name: "Member" });
+    const email = within(invite).getByLabelText("Email");
+    await userEvent.type(email, "granit@demo.example.test");
+    await userEvent.click(within(invite).getByRole("button", { name: "Send invitation" }));
+    await userEvent.click(await within(invite).findByRole("button", { name: "Open Granit's panel" }));
+
+    const asking = await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    expect(asking).toHaveAccessibleDescription("You changed Dren's roles. They'll be lost.");
+    expect(screen.queryByRole("dialog", { name: "Invite someone" })).not.toBeInTheDocument();
+    await userEvent.click(within(asking).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(within(screen.getByRole("dialog", { name: "Change Dren Krasniqi's roles" })).getByRole("checkbox", { name: "Sales desk" })).toBeChecked();
+    expect(puts).toHaveLength(0);
+  });
+
+  it("doesn't ask once the ticks are back as they were", async () => {
+    const panel = await openPerson(STAFF, "Dren Krasniqi");
+    const editor = await openEditor(panel, "Change roles", "Change Dren Krasniqi's roles");
+    const sales = await within(editor).findByRole("checkbox", { name: "Sales desk" });
+    await userEvent.click(sales);
+    await userEvent.click(sales);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });
 
@@ -339,12 +426,15 @@ describe("Who sees which action", () => {
       expect(within(editor).getByRole("button", { name: "Save roles" })).toBeDisabled();
       expect(within(editor).getByText("You're offline.")).toBeInTheDocument();
 
+      // Back with a tick changed asks first.
       await userEvent.click(within(editor).getByRole("button", { name: "Back to Dren Krasniqi" }));
+      await discardChanges();
       editor = await openEditor(panel, "Change skills", "Change Dren Krasniqi's skills");
       await userEvent.click(await within(editor).findByRole("checkbox", { name: "Plating" }));
       expect(within(editor).getByRole("button", { name: "Save skills" })).toBeDisabled();
 
       await userEvent.click(within(editor).getByRole("button", { name: "Back to Dren Krasniqi" }));
+      await discardChanges();
       await userEvent.click(within(await screen.findByRole("dialog", { name: "Dren Krasniqi" })).getByRole("button", { name: "Deactivate" }));
       const asking = await screen.findByRole("alertdialog", { name: "Deactivate Dren Krasniqi?" });
       expect(within(asking).getByRole("button", { name: "Deactivate" })).toBeDisabled();

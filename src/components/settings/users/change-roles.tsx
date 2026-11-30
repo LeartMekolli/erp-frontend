@@ -18,6 +18,7 @@ import { useIsOwner, usePermissions, useRoles, useSetRoles } from "@/lib/setting
 
 import { roleLines } from "../role-lines";
 import { SidePanelBody, SidePanelFoot, SidePanelHead } from "../side-panel";
+import { useReportUnsaved } from "../unsaved-dialog";
 
 import { refusalText } from "./refusal";
 
@@ -76,6 +77,7 @@ function RolesForm({ user, own, roles, catalogue, onBack, onSaved }: EditorProps
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(held));
   const [refused, setRefused] = useState<unknown>(null);
   const first = firstName(user.name);
+  const report = useReportUnsaved();
 
   const chosen = roles.filter((role) => ticked.has(role.id));
   const changed = ticked.size !== held.size || [...ticked].some((roleId) => !held.has(roleId));
@@ -84,12 +86,12 @@ function RolesForm({ user, own, roles, catalogue, onBack, onSaved }: EditorProps
 
   function toggle(roleId: string, on: boolean) {
     setRefused(null);
-    setTicked((current) => {
-      const next = new Set(current);
-      if (on) next.add(roleId);
-      else next.delete(roleId);
-      return next;
-    });
+    const next = new Set(ticked);
+    if (on) next.add(roleId);
+    else next.delete(roleId);
+    setTicked(next);
+    const differs = next.size !== held.size || [...next].some((nextId) => !held.has(nextId));
+    report(differs ? `You changed ${first}'s roles. They'll be lost.` : null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -102,6 +104,7 @@ function RolesForm({ user, own, roles, catalogue, onBack, onSaved }: EditorProps
       setRefused(error);
       return;
     }
+    report(null);
     onSaved({ ...user, roles: chosen.map((role) => ({ id: role.id, name: role.name, is_system: role.is_system })) });
   }
 
@@ -120,7 +123,8 @@ function RolesForm({ user, own, roles, catalogue, onBack, onSaved }: EditorProps
                   disabled={!grant.ok || save.isPending}
                   onCheckedChange={(checked) => toggle(role.id, checked === true)}
                   aria-describedby={`${box}-about`}
-                  className="mt-0.5"
+                  // 44px on a touch screen, inside the row's 12px padding.
+                  className="mt-0.5 pointer-coarse:after:-inset-x-3.5 pointer-coarse:after:-inset-y-3.5"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

@@ -9,6 +9,7 @@ import { problemFrom } from "@/lib/api/problem";
 import type {
   InvitationListQuery,
   InviteBody,
+  Permission,
   PermissionInfo,
   Role,
   SetSkillsBody,
@@ -225,6 +226,73 @@ export function useInvite() {
       return data;
     },
     { onSettled: () => client.invalidateQueries({ queryKey: settingsKeys.all }) },
+  );
+}
+
+/** What a role's permissions are sent as: the catalogue's keys (`Permission`), as `Role.permissions` holds them. */
+const asPermissions = (keys: readonly string[]) => keys as Permission[];
+
+/**
+ * Makes a custom role (`POST /roles`), answering it with its counts. A retry of the same input reuses the
+ * `Idempotency-Key`. Failures: 409 `name_taken`, 403 `exceeds_own_permissions` (with `permissions`), 400 per field.
+ */
+export function useCreateRole() {
+  const client = useQueryClient();
+  return useApiMutation<{ name: string; permissions: string[] }, Role>(
+    async ({ name, permissions }, key) => {
+      const { data, error, response } = await api.POST("/roles", {
+        body: { name, permissions: asPermissions(permissions) },
+        params: { header: idempotencyHeader(key) },
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => client.invalidateQueries({ queryKey: settingsKeys.all }) },
+  );
+}
+
+/**
+ * Replaces a custom role's permissions as a whole. Failures: 409 `system_role`, 403 `exceeds_own_permissions`
+ * (each permission added or removed must be held, unless an owner). It may change the caller's own
+ * permissions, so `/me` is read again too.
+ */
+export function useSetRolePermissions() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; permissions: string[] }, Role>(
+    async ({ id, permissions }) => {
+      const { data, error, response } = await api.PUT("/roles/{id}/permissions", { params: { path: { id } }, body: { permissions: asPermissions(permissions) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => Promise.all([client.invalidateQueries({ queryKey: settingsKeys.all }), client.invalidateQueries({ queryKey: ["me"] })]) },
+  );
+}
+
+/** Renames a custom role. Failures: 409 `name_taken`, 409 `system_role`, 400 on `name`. */
+export function useRenameRole() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; name: string }, Role>(
+    async ({ id, name }) => {
+      const { data, error, response } = await api.PATCH("/roles/{id}", { params: { path: { id } }, body: { name } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => Promise.all([client.invalidateQueries({ queryKey: settingsKeys.all }), client.invalidateQueries({ queryKey: ["me"] })]) },
+  );
+}
+
+/**
+ * Deletes a custom role with its waiting invitations. Failures: 409 `system_role`, 403 `exceeds_own_permissions`,
+ * 409 `only_role` (with `people: [{ id, name, status }]`, everyone it would leave with no role).
+ */
+export function useDeleteRole() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string }, void>(
+    async ({ id }) => {
+      const { error, response } = await api.DELETE("/roles/{id}", { params: { path: { id } } });
+      if (!response.ok) throw problemFrom(error, response);
+    },
+    { onSettled: () => Promise.all([client.invalidateQueries({ queryKey: settingsKeys.all }), client.invalidateQueries({ queryKey: ["me"] })]) },
   );
 }
 

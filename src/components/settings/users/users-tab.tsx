@@ -15,6 +15,8 @@ import { workspaceToday } from "@/lib/orders/labels";
 import { useUser, useUsers, type UsersStatus, type UsersView } from "@/lib/settings/queries";
 import { useMediaQuery } from "@/lib/use-media-query";
 
+import { useLeaveGuard } from "../unsaved-dialog";
+
 import { PersonPanel } from "./person-panel";
 import { UsersTable } from "./users-table";
 
@@ -53,6 +55,12 @@ export function UsersTab({ openPersonId = null }: { openPersonId?: string | null
   // The open person as the list has them now; if a new view left them out, as they were when opened.
   const open = selected ? (list.items.find((user) => user.id === selected.id) ?? selected) : null;
   const change = (patch: Partial<UsersView>) => setView((current) => ({ ...current, ...patch }));
+  // Another row, while Change roles or Change skills has changes, asks first; the same row keeps the editor.
+  const { leave } = useLeaveGuard();
+  const openUser = (user: StaffUser) => {
+    if (user.id === open?.id) setSelected(user);
+    else leave(() => setSelected(user));
+  };
 
   return (
     <>
@@ -81,7 +89,7 @@ export function UsersTab({ openPersonId = null }: { openPersonId?: string | null
             meId={me?.user.id ?? ""}
             today={today}
             selectedId={open?.id ?? null}
-            onOpen={setSelected}
+            onOpen={openUser}
             busy={list.isPlaceholderData}
           />
           <ListEnd list={list} end="That's everyone." />
