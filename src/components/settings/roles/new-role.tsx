@@ -23,7 +23,7 @@ import { useReportUnsaved } from "../unsaved-dialog";
 
 import { ROLE_NAME_LIMIT, roleNameSchema } from "./rename-role-dialog";
 import { PermissionsBody, RoleHeading, useGrantablePermission, WithCatalogue } from "./role-parts";
-import { changedCount, nameTakenText, permissionsLine, roleRefusal, UNSAVED_NEW_ROLE } from "./role-words";
+import { changedCount, permissionsLine, roleClashText, roleRefusal, UNSAVED_NEW_ROLE } from "./role-words";
 
 const schema = z.object({ name: roleNameSchema, from: z.string() });
 type Values = z.infer<typeof schema>;
@@ -93,7 +93,7 @@ export function NewRole({ from, onCreated, onCancel }: { from: Role | null; onCr
     try {
       made = await create.mutateAsync({ name: values.name, permissions: [...ticked].sort() });
     } catch (error) {
-      if (isApiProblem(error) && error.code === "name_taken") setError("name", { type: "server", message: nameTakenText(values.name) });
+      if (isApiProblem(error) && error.code === "name_taken") setError("name", { type: "server", message: roleClashText(values.name, roles.data) });
       else if (isApiProblem(error) && error.status === 400 && error.errors?.length) setMessage(applyFieldErrors(error, setError, ["name"]));
       else setMessage(roleRefusal(error, catalogue.data, "save"));
       return;
