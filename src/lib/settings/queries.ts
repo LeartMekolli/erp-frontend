@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useMe } from "@/components/session/session-gate";
 import { api } from "@/lib/api/client";
@@ -105,10 +105,14 @@ export function usePermissions(enabled: boolean) {
   });
 }
 
-/** The workspace's skills by name; archived ones too only when asked (`include_archived=true`). */
+/**
+ * The workspace's skills by name; archived ones too only when asked (`include_archived=true`). Turning archived
+ * ones on or off keeps the rows shown until the other list comes.
+ */
 export function useSkills(includeArchived: boolean) {
   return useQuery({
     queryKey: settingsKeys.skills(includeArchived),
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<Skill[]> => {
       const { data, error, response } = await api.GET("/skills", { params: { query: includeArchived ? { include_archived: "true" } : {} } });
       if (!data) throw problemFrom(error, response);
@@ -182,8 +186,7 @@ export function useReactivate() {
 /**
  * Replaces all of a person's roles (1 to 20). Failures: 403 `owner_only`, 403 `exceeds_own_permissions`
  * (with `permissions`), 409 `last_owner`. It may change the caller's own roles, so `/me` is read again too.
- * erp-api answers `{ role_ids }` but doesn't document it (backend-todos.md), so only success is read; the
- * lists read again show the new roles.
+ * erp-api answers `{ role_ids }`; only success is read, and the lists read again show the new roles.
  */
 export function useSetRoles() {
   const client = useQueryClient();
@@ -293,6 +296,38 @@ export function useDeleteRole() {
       if (!response.ok) throw problemFrom(error, response);
     },
     { onSettled: () => Promise.all([client.invalidateQueries({ queryKey: settingsKeys.all }), client.invalidateQueries({ queryKey: ["me"] })]) },
+  );
+}
+
+/**
+ * Adds a skill (`POST /skills`, `settings.write`), answering it with zero counts. A retry of the same input
+ * reuses the `Idempotency-Key`. Failures: 409 `name_taken` for a name taken in any case, 400 on `name`.
+ */
+export function useAddSkill() {
+  const client = useQueryClient();
+  return useApiMutation<{ name: string }, Skill>(
+    async ({ name }, key) => {
+      const { data, error, response } = await api.POST("/skills", { body: { name }, params: { header: idempotencyHeader(key) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => client.invalidateQueries({ queryKey: settingsKeys.all }) },
+  );
+}
+
+/**
+ * Renames a skill, archives it or restores it (`PATCH /skills/:id`, `settings.write`); give `name`, `archived`
+ * or both. Failures: 409 `name_taken` for a name taken in any case, 400 on `name`.
+ */
+export function useUpdateSkill() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; name?: string; archived?: boolean }, Skill>(
+    async ({ id, ...body }) => {
+      const { data, error, response } = await api.PATCH("/skills/{id}", { params: { path: { id } }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => client.invalidateQueries({ queryKey: settingsKeys.all }) },
   );
 }
 

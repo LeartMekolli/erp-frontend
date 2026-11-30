@@ -15,13 +15,15 @@ import { InviteDialog } from "./invitations/invite-dialog";
 import type { SettingsNoticeValue, SettingsPageApi, TabProps, TitleDialogProps } from "./page-api";
 import { RolesTab } from "./roles/roles-tab";
 import { SettingsNotice } from "./settings-notice";
+import { AddSkillDialog } from "./skills/skill-name-dialog";
+import { SkillsTab } from "./skills/skills-tab";
 import { LeaveGuardContext, UnsavedDialog, type LeaveGuard } from "./unsaved-dialog";
 import { UsersTab } from "./users/users-tab";
 
 /**
  * What each tab shows. Tasks fill their entry in as they build a tab; a tab with no entry is empty.
  */
-const TAB_CONTENT: Partial<Record<SettingsTab, ComponentType<TabProps>>> = { users: UsersTab, invitations: InvitationsTab, roles: RolesTab };
+const TAB_CONTENT: Partial<Record<SettingsTab, ComponentType<TabProps>>> = { users: UsersTab, invitations: InvitationsTab, roles: RolesTab, skills: SkillsTab };
 
 /**
  * What the tab's title action opens (Invite someone, Add skill). The page keeps `open`; the dialog calls
@@ -29,7 +31,7 @@ const TAB_CONTENT: Partial<Record<SettingsTab, ComponentType<TabProps>>> = { use
  * `titleClicks` instead: Roles opens New role in its own side panel (Roles mock shot 7), the panel a role
  * opens in, so that one panel holds either and its unsaved ticks are guarded the same way.
  */
-const TITLE_DIALOG: Partial<Record<SettingsTab, ComponentType<TitleDialogProps>>> = { users: InviteDialog, invitations: InviteDialog };
+const TITLE_DIALOG: Partial<Record<SettingsTab, ComponentType<TitleDialogProps>>> = { users: InviteDialog, invitations: InviteDialog, skills: AddSkillDialog };
 
 /**
  * `/settings`: people and roles, a tab for each. The chosen tab, the notice above the tabs and the person
@@ -99,7 +101,7 @@ export function SettingsPage() {
       <div className="flex items-center gap-3 pt-1">
         <h1 className="text-title font-semibold">Settings</h1>
         {action.allowed(me) && (
-          <Button className="ml-auto max-md:size-11 max-md:p-0" onClick={titleAction}>
+          <Button className="ml-auto max-md:size-11 max-md:p-0" onClick={titleAction} data-settings-title-action>
             <Plus aria-hidden />
             {/* On a phone the button is the plus alone (Invitations mock shot 6); its name stays the same. */}
             <span className="max-md:sr-only">{action.label}</span>

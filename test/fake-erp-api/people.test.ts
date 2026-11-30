@@ -24,6 +24,7 @@ import {
   OWNER_ROLE_ID,
   PARTNER,
   PEOPLE_ADMIN,
+  PLATING_SKILL_ID,
   POLISHING_SKILL_ID,
   SALES_ROLE_ID,
   STAFF,
@@ -506,12 +507,13 @@ describe("fake erp-api people", () => {
       expect(failed(s.createRole(STAFF, { ...body, name: "Other" }, "k1"))).toMatchObject({ status: 409, code: "idempotency_key_reused" });
     });
 
-    it("takes a role name only as written: trimmed, and case-sensitive like erp-api's unique index", () => {
+    it("takes a role name trimmed and whatever its case, like erp-api's unique index on lower(name)", () => {
       const s = store();
       expect(failed(s.createRole(STAFF, { name: "Sales desk", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
       expect(failed(s.createRole(STAFF, { name: " Sales desk ", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
-      // erp-api's unique index is case-sensitive, so this is a second role.
-      expect(ok(s.createRole(STAFF, { name: "sales desk", permissions: [] })).name).toBe("sales desk");
+      expect(failed(s.createRole(STAFF, { name: "sales desk", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
+      // A built-in role's name is taken too.
+      expect(failed(s.createRole(STAFF, { name: "owner", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
     });
 
     it("refuses a name over 50 characters, an empty one, an unknown permission and a repeat as 400s on their fields", () => {
@@ -583,7 +585,10 @@ describe("fake erp-api people", () => {
       expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "  Money  "))).toMatchObject({ id: FINANCE_ROLE_ID, name: "Money", permissions: expect.any(Array) as string[] });
       expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "Money")).name).toBe("Money");
       expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "Sales desk"))).toMatchObject({ status: 409, code: "name_taken" });
-      expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "sales desk")).name).toBe("sales desk");
+      expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "sales desk"))).toMatchObject({ status: 409, code: "name_taken" });
+      expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "owner"))).toMatchObject({ status: 409, code: "name_taken" });
+      // Its own name in another case is no clash with itself: erp-api's update touches the same row.
+      expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "MONEY")).name).toBe("MONEY");
       expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "x".repeat(51)))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
       expect(ok(s.renameRole(PEOPLE_ADMIN, SALES_ROLE_ID, "Sales")).name).toBe("Sales");
       // Someone's roles show the new name.
@@ -702,6 +707,79 @@ describe("fake erp-api people", () => {
       expect(named(skills(s), "Assembly").holders_count).toBe(1);
       ok(s.deactivate(STAFF, LIRA_ID));
       expect(named(skills(s), "Assembly").holders_count).toBe(0);
+    });
+
+    describe("writes", () => {
+      const failed = <T>(answer: Answer<T>) => {
+        if (answer.ok) throw new Error("expected a refusal");
+        return answer;
+      };
+
+      it("makes a skill nobody holds, with a trimmed name", () => {
+        const s = store();
+        const made = ok(s.createSkill(STAFF, { name: "  Engineering  " }));
+        expect(made).toMatchObject({ name: "Engineering", archived: false, holders_count: 0, expiring_soon_count: 0, expired_count: 0, required_by: [] });
+        expect(named(skills(s), "Engineering").id).toBe(made.id);
+      });
+
+      it("replays the same key and body, and refuses the key with another body", () => {
+        const s = store();
+        const first = ok(s.createSkill(STAFF, { name: "Welding" }, "k1"));
+        expect(ok(s.createSkill(STAFF, { name: "Welding" }, "k1"))).toEqual(first);
+        expect(skills(s).filter((skill) => skill.name === "Welding")).toHaveLength(1);
+        expect(failed(s.createSkill(STAFF, { name: "Other" }, "k1"))).toMatchObject({ status: 409, code: "idempotency_key_reused" });
+      });
+
+      it("refuses a name any skill has, in any case, archived ones included, as 409 name_taken", () => {
+        const s = store();
+        expect(failed(s.createSkill(STAFF, { name: "final qc" }))).toMatchObject({ status: 409, code: "name_taken", detail: "A skill named final qc already exists" });
+        expect(failed(s.createSkill(STAFF, { name: " ENGRAVING " }))).toMatchObject({ status: 409, code: "name_taken" });
+      });
+
+      it("takes a name of 1 to 100 characters", () => {
+        const s = store();
+        expect(failed(s.createSkill(STAFF, { name: "   " }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+        expect(failed(s.createSkill(STAFF, { name: "x".repeat(101) }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+        expect(failed(s.createSkill(STAFF, { name: 7 }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+        expect(ok(s.createSkill(STAFF, { name: "x".repeat(100) })).name).toHaveLength(100);
+      });
+
+      it("archives a skill out of the default list and restores it", () => {
+        const s = store();
+        const archived = ok(s.updateSkill(STAFF, CASTING_SKILL_ID, { archived: true }));
+        expect(archived).toMatchObject({ id: CASTING_SKILL_ID, name: "Casting", archived: true });
+        expect(skills(s).map((skill) => skill.name)).not.toContain("Casting");
+        expect(named(skills(s, true), "Casting")).toMatchObject({ archived: true });
+
+        expect(ok(s.updateSkill(STAFF, CASTING_SKILL_ID, { archived: false })).archived).toBe(false);
+        expect(skills(s).map((skill) => skill.name)).toContain("Casting");
+      });
+
+      it("renames a skill, and renames and archives in one go", () => {
+        const s = store();
+        expect(ok(s.updateSkill(STAFF, CASTING_SKILL_ID, { name: "  Lost-wax casting  " }))).toMatchObject({ name: "Lost-wax casting", archived: false });
+        expect(ok(s.updateSkill(STAFF, PLATING_SKILL_ID, { name: "Finishing", archived: true }))).toMatchObject({ name: "Finishing", archived: true });
+        // Its own name, in another case, is a rename and not a clash.
+        expect(ok(s.updateSkill(STAFF, CASTING_SKILL_ID, { name: "lost-wax CASTING" })).name).toBe("lost-wax CASTING");
+      });
+
+      it("refuses another skill's name as 409 name_taken, and 400 or 404 for a bad request", () => {
+        const s = store();
+        expect(failed(s.updateSkill(STAFF, CASTING_SKILL_ID, { name: "final qc" }))).toMatchObject({ status: 409, code: "name_taken", detail: "A skill named final qc already exists" });
+        expect(failed(s.updateSkill(STAFF, CASTING_SKILL_ID, { name: "engraving" }))).toMatchObject({ status: 409, code: "name_taken" });
+        expect(failed(s.updateSkill(STAFF, CASTING_SKILL_ID, {}))).toMatchObject({ status: 400 });
+        expect(failed(s.updateSkill(STAFF, CASTING_SKILL_ID, { name: "" }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+        expect(failed(s.updateSkill(STAFF, "not-an-id", { archived: true }))).toMatchObject({ status: 400, errors: [{ path: "id" }] });
+        expect(failed(s.updateSkill(STAFF, "5a5a5a5a-0000-4000-8000-000000000999", { archived: true }))).toMatchObject({ status: 404 });
+      });
+
+      it("won't give an archived skill to a person, and gives it again once restored", () => {
+        const s = store();
+        ok(s.updateSkill(STAFF, ASSEMBLY_SKILL_ID, { archived: true }));
+        expect(failed(s.setUserSkills(STAFF, LIRA_ID, [...held(s, LIRA_ID), { skill_id: ASSEMBLY_SKILL_ID, expires_on: null }]))).toMatchObject({ status: 400 });
+        ok(s.updateSkill(STAFF, ASSEMBLY_SKILL_ID, { archived: false }));
+        expect(ok(s.setUserSkills(STAFF, LIRA_ID, [...held(s, LIRA_ID), { skill_id: ASSEMBLY_SKILL_ID, expires_on: null }])).data.map((skill) => skill.skill.name)).toContain("Assembly");
+      });
     });
 
     it("reads include_archived as erp-api does", () => {

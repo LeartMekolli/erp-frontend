@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -14,9 +15,9 @@ import { applyFieldErrors, isApiProblem } from "@/lib/api/problem";
 import type { Role } from "@/lib/api/schema-types";
 import { useOnline } from "@/lib/query/use-online";
 import { roleName } from "@/lib/settings/labels";
-import { useRenameRole } from "@/lib/settings/queries";
+import { settingsKeys, useRenameRole } from "@/lib/settings/queries";
 
-import { nameTakenText, roleRefusal } from "./role-words";
+import { roleClashText, roleRefusal } from "./role-words";
 
 /** erp-api's role name: trimmed, 1 to 50 characters (`roles.controller.ts`). */
 export const ROLE_NAME_LIMIT = 50;
@@ -32,7 +33,8 @@ type Values = z.infer<typeof schema>;
 
 /**
  * Rename (Roles mock shot 8), from a custom role's ⋯ menu. `role` is the one being renamed, or null while closed.
- * A name another role has, exactly as written, is erp-api's 409 `name_taken`, said under Name.
+ * A name another role has, in any case, is erp-api's 409 `name_taken`, said under Name with the
+ * clashing role's name as written. Its own name in another case is allowed.
  */
 export function RenameRoleDialog({
   role,
@@ -81,6 +83,7 @@ function RenameForm({ role, onCancel, onRenamed }: { role: Role; onCancel: () =>
   const id = useId();
   const online = useOnline();
   const rename = useRenameRole();
+  const client = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
   const {
     register,
@@ -95,7 +98,7 @@ function RenameForm({ role, onCancel, onRenamed }: { role: Role; onCancel: () =>
     try {
       renamed = await rename.mutateAsync({ id: role.id, name: values.name });
     } catch (error) {
-      if (isApiProblem(error) && error.code === "name_taken") setError("name", { type: "server", message: nameTakenText(values.name) });
+      if (isApiProblem(error) && error.code === "name_taken") setError("name", { type: "server", message: roleClashText(values.name, client.getQueryData<Role[]>(settingsKeys.roles)) });
       else if (isApiProblem(error) && error.status === 400 && error.errors?.length) setMessage(applyFieldErrors(error, setError, ["name"]));
       else setMessage(roleRefusal(error, undefined, "save"));
       return;

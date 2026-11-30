@@ -230,6 +230,17 @@ describe("New role", () => {
     expect(screen.getByRole("dialog", { name: "New role" })).toBeInTheDocument();
   });
 
+  it("treats a name in another case as taken, and names the clashing role as written", async () => {
+    await renderRoles();
+    const panel = await openNewRole();
+    const name = within(panel).getByRole("textbox", { name: "Name" });
+    await userEvent.type(name, "sales desk");
+    await userEvent.click(within(panel).getByRole("button", { name: "Create role" }));
+
+    expect(await within(panel).findByText("There's already a role called Sales desk.")).toBeInTheDocument();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+  });
+
   it("opens from Make a copy with the role's ticks and an empty name", async () => {
     await renderRoles();
     const member = await openRole("Member");
@@ -259,6 +270,12 @@ describe("Rename and Delete", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     expect(await within(dialog).findByText("There's already a role called Sales desk.")).toBeInTheDocument();
 
+    // Another case of the same name clashes too, and the message names the role as written.
+    await userEvent.clear(name);
+    await userEvent.type(name, "sales desk");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await within(dialog).findByText("There's already a role called Sales desk.")).toBeInTheDocument();
+
     await userEvent.clear(name);
     await userEvent.type(name, "Money");
     await userEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
@@ -268,6 +285,7 @@ describe("Rename and Delete", () => {
     expect(await screen.findByRole("dialog", { name: "Money" })).toBeInTheDocument();
     expect(writes.map((write) => [write.method, write.path, write.body])).toEqual([
       ["PATCH", `/roles/${FINANCE_ROLE_ID}`, { name: "Sales desk" }],
+      ["PATCH", `/roles/${FINANCE_ROLE_ID}`, { name: "sales desk" }],
       ["PATCH", `/roles/${FINANCE_ROLE_ID}`, { name: "Money" }],
     ]);
   });

@@ -25,6 +25,15 @@ export const UNSAVED_NEW_ROLE = "This role isn't created yet. Its name and ticks
 export const nameTakenText = (name: string) => `There's already a role called ${name}.`;
 
 /**
+ * The 409 `name_taken` in words. Role names are unique in any case, so the clashing role is named as written, found
+ * among the roles AMI holds ("sales desk" says "Sales desk"); a name AMI doesn't hold is said as typed.
+ */
+export function roleClashText(typed: string, roles: readonly Pick<Role, "name">[] | undefined): string {
+  const same = roles?.find((role) => role.name.toLowerCase() === typed.toLowerCase());
+  return nameTakenText(same?.name ?? typed);
+}
+
+/**
  * What deleting a role does, from erp-api's counts (Roles mock shot 8): "3 people and 1 invitation have this
  * role. They lose its permissions on their next click; the invitation is cancelled.", or for nobody "Nobody
  * has this role and no invitation uses it. This can't be undone."

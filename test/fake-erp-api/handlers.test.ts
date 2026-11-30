@@ -151,6 +151,8 @@ describe("fake erp-api people routes", () => {
     ["POST", `/users/${ERA_ID}/reactivate`],
     ["PUT", `/users/${ERA_ID}/roles`, { role_ids: [MEMBER_ROLE_ID] }],
     ["PUT", `/users/${ERA_ID}/skills`, { skills: [] }],
+    ["POST", "/skills", { name: "Welding" }],
+    ["PATCH", `/skills/${CASTING_SKILL_ID}`, { archived: true }],
   ];
 
   it("asks every route for a permission", async () => {
@@ -267,7 +269,9 @@ describe("fake erp-api people routes", () => {
     const dup = await call("POST", "/roles", { name: " Packers ", permissions: [] });
     expect(dup.status).toBe(409);
     expect(await dup.json()).toMatchObject({ code: "name_taken" });
-    expect((await call("POST", "/roles", { name: "packers", permissions: [] })).status).toBe(201);
+    const otherCase = await call("POST", "/roles", { name: "packers", permissions: [] });
+    expect(otherCase.status).toBe(409);
+    expect(await otherCase.json()).toMatchObject({ code: "name_taken" });
 
     const long = await call("POST", "/roles", { name: "x".repeat(51), permissions: [] });
     expect(long.status).toBe(400);
@@ -283,6 +287,48 @@ describe("fake erp-api people routes", () => {
 
     expect((await call("DELETE", `/roles/${role.id}`)).status).toBe(204);
     expect((await call("DELETE", `/roles/${role.id}`)).status).toBe(404);
+  });
+
+  it("asks the skill writes for settings.write", async () => {
+    const call = await signedIn(PEOPLE_READER.email);
+    const writes: [string, string, unknown][] = [
+      ["POST", "/skills", { name: "Welding" }],
+      ["PATCH", `/skills/${CASTING_SKILL_ID}`, { archived: true }],
+    ];
+    for (const [method, path, body] of writes) expect([method, path, (await call(method, path, body)).status]).toEqual([method, path, 403]);
+  });
+
+  it("makes, renames, archives and restores a skill with erp-api's answers", async () => {
+    const call = await signedIn(STAFF.email);
+    const made = await call("POST", "/skills", { name: "  Welding  " }, { "idempotency-key": "s1" });
+    expect(made.status).toBe(201);
+    const skill = (await made.json()) as { id: string };
+    expect(skill).toMatchObject({ name: "Welding", archived: false, holders_count: 0, required_by: [] });
+    const replay = await call("POST", "/skills", { name: "  Welding  " }, { "idempotency-key": "s1" });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(skill);
+
+    const clash = await call("POST", "/skills", { name: "final qc" });
+    expect(clash.status).toBe(409);
+    expect(await clash.json()).toMatchObject({ code: "name_taken", detail: "A skill named final qc already exists" });
+    expect(await (await call("POST", "/skills", { name: "x".repeat(101) })).json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "name" }] });
+
+    const renamed = await call("PATCH", `/skills/${skill.id}`, { name: "Soldering" });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({ id: skill.id, name: "Soldering" });
+    const archived = await call("PATCH", `/skills/${skill.id}`, { archived: true });
+    expect(await archived.json()).toMatchObject({ archived: true });
+    const list = async (path: string) => ((await (await call("GET", path)).json()) as { data: { name: string }[] }).data.map((item) => item.name);
+    expect(await list("/skills")).not.toContain("Soldering");
+    expect(await list("/skills?include_archived=true")).toContain("Soldering");
+    expect(await (await call("PATCH", `/skills/${skill.id}`, { archived: false })).json()).toMatchObject({ archived: false });
+    expect(await list("/skills")).toContain("Soldering");
+
+    expect((await call("PATCH", `/skills/${skill.id}`, {})).status).toBe(400);
+    const renameClash = await call("PATCH", `/skills/${skill.id}`, { name: "casting" });
+    expect(renameClash.status).toBe(409);
+    expect(await renameClash.json()).toMatchObject({ code: "name_taken" });
+    expect((await call("PATCH", "/skills/5a5a5a5a-0000-4000-8000-000000000999", { archived: true })).status).toBe(404);
   });
 
   it("refuses role writes with erp-api's codes and the people it names", async () => {

@@ -4751,7 +4751,7 @@ export interface paths {
         };
         /**
          * List the workspace's skills by name, leaving archived ones out unless asked.
-         * @description Each skill carries `holders_count` (active staff whose last day is not past), `expiring_soon_count` (of those, last day within the next 30 days), `expired_count` (active staff past their last day) and `required_by` (the steps of each workflow's current version that require it), in the workspace's zone.
+         * @description Each skill carries `holders_count` (active staff whose last day is not past), `expiring_soon_count` (of those, last day within the next 30 days), `expired_count` (active staff past their last day) and `required_by` (the steps of each workflow's current version that require it), in the workspace's zone. An archived skill keeps its counts: they are who would hold it again on restore, though nobody may use it now.
          *
          *     Access: permission `user.read`.
          */
@@ -4759,7 +4759,7 @@ export interface paths {
         put?: never;
         /**
          * Add a skill a workflow step may require.
-         * @description Names are unique per workspace regardless of case (409).
+         * @description Names are unique per workspace regardless of case (409 `name_taken`).
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4787,7 +4787,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a skill, or archive or restore it.
-         * @description An archived skill can no longer be given or required, and staff who hold it count as not holding it, so a step that requires it is open only to the owner until it is restored or the step requires another. Names are unique per workspace regardless of case (409).
+         * @description An archived skill can no longer be given or required, and staff who hold it count as not holding it, so a step that requires it is open only to the owner until it is restored or the step requires another. Names are unique per workspace regardless of case (409 `name_taken`).
          *
          *     Access: permission `settings.write`.
          */
@@ -4811,7 +4811,7 @@ export interface paths {
         put?: never;
         /**
          * Create a custom role with a set of tenant permissions.
-         * @description Answers the new role. Names are unique per tenant (409 `name_taken`); permissions must not repeat. Unless the caller is an owner, every permission must be one they hold (403 `exceeds_own_permissions`).
+         * @description Answers the new role. Names are unique per tenant regardless of case (409 `name_taken`); permissions must not repeat. Unless the caller is an owner, every permission must be one they hold (403 `exceeds_own_permissions`).
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4867,7 +4867,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a custom role.
-         * @description Answers the renamed role. A name another role has is a 409 `name_taken`; system roles cannot be renamed (409 `system_role`). Renaming to the role's own name changes nothing.
+         * @description Answers the renamed role. A name another role has, in any case, is a 409 `name_taken`; system roles cannot be renamed (409 `system_role`). Renaming to the role's own name changes nothing.
          *
          *     Access: permission `role.write`.
          */
@@ -30899,7 +30899,11 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        role_ids: string[];
+                    };
+                };
             };
             /** @description Invalid request */
             400: {

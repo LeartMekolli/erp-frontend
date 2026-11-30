@@ -1018,8 +1018,7 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const caller = staffWith(request, "role.assign");
       if (caller instanceof Response) return response.untyped(caller);
       const answer = fakeState().people.setRoles(caller, params.id, (await request.json()).role_ids);
-      // erp-api answers `{ role_ids }` without documenting it (backend-todos.md), so the typed helper has no body to check.
-      return answer.ok ? response.untyped(HttpResponse.json(answer.body)) : response.untyped(refusal(answer));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
     http.get("/users/{id}/skills", ({ request, params, response }) => {
@@ -1084,6 +1083,20 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const query = fakeState().people.skillsQuery(Object.fromEntries(new URL(request.url).searchParams));
       if (!query.ok) return response.untyped(refusal(query));
       const answer = fakeState().people.listSkills(query.body.includeArchived);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/skills", async ({ request, response }) => {
+      const caller = staffWith(request, "settings.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.createSkill(caller, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/skills/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "settings.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.updateSkill(caller, params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
