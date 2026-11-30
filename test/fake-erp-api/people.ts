@@ -285,6 +285,7 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
 
   const inviteKeys = new Map<string, { input: string; body: StaffInvitation }>();
   const roleKeys = new Map<string, { input: string; body: Role }>();
+  const skillKeys = new Map<string, { input: string; body: Skill }>();
   /** Roles deleted so far, so a fake account that held one stops naming it. */
   const deletedRoles = new Set<string>();
   let emailStatus: EmailStatus = "sent";
@@ -472,9 +473,32 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
     return role;
   }
 
-  /** Role names are unique as written: "Sales desk" and "sales desk" are two roles (`@@unique([tenantId, name])`). */
-  const nameTaken = (name: string, except?: string) => [...roles.values()].some((role) => role.name === name && role.id !== except);
+  /**
+   * Role names are unique whatever their case, system roles included: "Sales desk" and "sales desk" clash, as do "owner" and
+   * "Owner" (a unique index on `lower(name)`). A role never clashes with itself, so `except` lets a role change only the case
+   * of its own name: erp-api's update then touches the same row, and the index is happy.
+   */
+  const nameTaken = (name: string, except?: string) =>
+    [...roles.values()].some((role) => role.id !== except && role.name.toLowerCase() === name.toLowerCase());
   const NAME_TAKEN = (name: string) => failure(409, `A role named ${name} already exists`, "name_taken");
+
+  /** The body's `name` for a skill: a string, trimmed, 1 to 100 characters (`skills.controller.ts`). */
+  function readSkillName(value: unknown, errors: FieldError[]): string {
+    if (typeof value !== "string") {
+      errors.push({ path: "name", message: "Invalid input: expected string" });
+      return "";
+    }
+    const name = value.trim();
+    if (name.length < 1) errors.push({ path: "name", message: "Too small: expected string to have >=1 characters" });
+    if (name.length > 100) errors.push({ path: "name", message: "Too big: expected string to have <=100 characters" });
+    return name;
+  }
+
+  /** Skill names are unique whatever their case, archived skills included (`skills.service.ts`). */
+  const skillNameTaken = (name: string, except?: string) =>
+    [...skills.values()].some((skill) => skill.id !== except && skill.name.toLowerCase() === name.toLowerCase());
+  /** erp-api's `nameTaken` (`skills.service.ts`): the same 409 `name_taken` roles give. */
+  const SKILL_NAME_TAKEN = (name: string) => failure(409, `A skill named ${name} already exists`, "name_taken");
 
   return {
     /**
@@ -790,7 +814,7 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
       return { ok: true, body: roleView(role) };
     },
 
-    /** `PATCH /roles/{id}` (`roles.service.ts:105-132`): a new name; another role's name is 409 `name_taken`, the role's own changes nothing. */
+    /** `PATCH /roles/{id}` (`roles.service.ts:105-132`): a new name; another role's name, in any case, is 409 `name_taken`; the role's own name changes nothing, and its own name in another case is a rename. */
     renameRole(_caller: PeopleCaller, id: string, name: unknown): Answer<Role> {
       const errors: FieldError[] = [];
       if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
@@ -854,6 +878,53 @@ export function createPeopleStore(now: () => number, directory: readonly Directo
     listSkills(includeArchived: boolean): Answer<{ data: Skill[] }> {
       const data = sortedNames([...skills.values()].filter((skill) => includeArchived || !skill.archived)).map(skillView);
       return { ok: true, body: { data } };
+    },
+
+    /**
+     * `POST /skills` (`skills.controller.ts`, `skills.service.ts`): a skill with a name of 1 to 100 characters, no one holding
+     * it and no step requiring it. A name any skill has, archived or not and in any case, is 409 `name_taken`. The same
+     * key and body replays the first answer.
+     */
+    createSkill(_caller: PeopleCaller, body: { name: unknown }, key: string | null = null): Answer<Skill> {
+      const input = JSON.stringify(body);
+      const seen = key ? skillKeys.get(key) : undefined;
+      if (seen) {
+        return seen.input === input
+          ? { ok: true, body: structuredClone(seen.body) }
+          : { ok: false, status: 409, code: "idempotency_key_reused", detail: "Idempotency key reused with a different request" };
+      }
+      const errors: FieldError[] = [];
+      const name = readSkillName(body?.name, errors);
+      if (errors.length > 0) return invalid(errors);
+      if (skillNameTaken(name)) return SKILL_NAME_TAKEN(name);
+
+      const skill: SkillRecord = { id: crypto.randomUUID(), name, archived: false, created_at: stamp(now()) };
+      skills.set(skill.id, skill);
+      const view = skillView(skill);
+      if (key) skillKeys.set(key, { input, body: structuredClone(view) });
+      return { ok: true, body: view };
+    },
+
+    /**
+     * `PATCH /skills/{id}` (`skills.controller.ts`, `skills.service.ts`): a new name, archived or restored, or both; at least one.
+     * Another skill's name in any case is 409 `name_taken`; the skill's own name changes nothing.
+     */
+    updateSkill(_caller: PeopleCaller, id: string, body: { name?: unknown; archived?: unknown }): Answer<Skill> {
+      const errors: FieldError[] = [];
+      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
+      const name = body?.name === undefined ? undefined : readSkillName(body.name, errors);
+      if (body?.archived !== undefined && typeof body.archived !== "boolean") errors.push({ path: "archived", message: "Invalid input: expected boolean" });
+      if (body?.name === undefined && body?.archived === undefined) errors.push({ path: "", message: "Give name, archived or both" });
+      if (errors.length > 0) return invalid(errors);
+
+      const skill = skills.get(id);
+      if (!skill) return failure(404, "Skill not found");
+      if (name !== undefined && name !== skill.name) {
+        if (skillNameTaken(name, skill.id)) return SKILL_NAME_TAKEN(name);
+        skill.name = name;
+      }
+      if (typeof body.archived === "boolean") skill.archived = body.archived;
+      return { ok: true, body: skillView(skill) };
     },
 
     /** What the next invitations' emails turn out as (`email_status`); "sent" until a test says otherwise. */
