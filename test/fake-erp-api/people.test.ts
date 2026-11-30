@@ -484,6 +484,189 @@ describe("fake erp-api people", () => {
     });
   });
 
+  describe("role writes", () => {
+    const failed = <T>(answer: Answer<T>) => {
+      if (answer.ok) throw new Error("expected a refusal");
+      return answer;
+    };
+
+    it("makes a role with sorted permissions and no members", () => {
+      const s = store();
+      const made = ok(s.createRole(STAFF, { name: "  Packers  ", permissions: ["order.read", "file.read"] }));
+      expect(made).toMatchObject({ name: "Packers", is_system: false, permissions: ["file.read", "order.read"], members_count: 0, invitations_count: 0 });
+      expect(named(roles(s), "Packers").id).toBe(made.id);
+    });
+
+    it("replays a create with the same key and body, and refuses the key with another body", () => {
+      const s = store();
+      const body = { name: "Packers", permissions: ["order.read"] };
+      const first = ok(s.createRole(STAFF, body, "k1"));
+      expect(ok(s.createRole(STAFF, body, "k1"))).toEqual(first);
+      expect(roles(s).filter((role) => role.name === "Packers")).toHaveLength(1);
+      expect(failed(s.createRole(STAFF, { ...body, name: "Other" }, "k1"))).toMatchObject({ status: 409, code: "idempotency_key_reused" });
+    });
+
+    it("takes a role name only as written: trimmed, and case-sensitive like erp-api's unique index", () => {
+      const s = store();
+      expect(failed(s.createRole(STAFF, { name: "Sales desk", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
+      expect(failed(s.createRole(STAFF, { name: " Sales desk ", permissions: [] }))).toMatchObject({ status: 409, code: "name_taken" });
+      // erp-api's unique index is case-sensitive, so this is a second role.
+      expect(ok(s.createRole(STAFF, { name: "sales desk", permissions: [] })).name).toBe("sales desk");
+    });
+
+    it("refuses a name over 50 characters, an empty one, an unknown permission and a repeat as 400s on their fields", () => {
+      const s = store();
+      expect(failed(s.createRole(STAFF, { name: "x".repeat(51), permissions: [] }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+      expect(ok(s.createRole(STAFF, { name: "x".repeat(50), permissions: [] })).name).toHaveLength(50);
+      expect(failed(s.createRole(STAFF, { name: "   ", permissions: [] }))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+      expect(failed(s.createRole(STAFF, { name: "A", permissions: ["order.read", "nope.read"] }))).toMatchObject({
+        status: 400,
+        errors: [{ path: "permissions.1" }],
+      });
+      expect(failed(s.createRole(STAFF, { name: "A", permissions: ["order.read", "order.read"] }))).toMatchObject({
+        status: 400,
+        errors: [{ path: "permissions" }],
+      });
+    });
+
+    it("refuses someone creating a role with a permission they don't hold, and names it", () => {
+      const s = store();
+      const refused = failed(s.createRole(PEOPLE_ADMIN, { name: "Refunder", permissions: ["order.read", "payment.refund"] }));
+      expect(refused).toMatchObject({ status: 403, code: "exceeds_own_permissions", extensions: { permissions: ["payment.refund"] } });
+      expect(roles(s).map((role) => role.name)).not.toContain("Refunder");
+      expect(ok(s.createRole(PEOPLE_ADMIN, { name: "Reader", permissions: ["order.read"] })).permissions).toEqual(["order.read"]);
+    });
+
+    it("replaces a role's permissions, and checks only the ones added or removed", () => {
+      const s = store();
+      const lead = named(roles(s), "Production lead");
+      const saved = ok(s.setRolePermissions(STAFF, LEAD_ROLE_ID, ["order.read", "payment.refund"]));
+      expect(saved).toMatchObject({ id: LEAD_ROLE_ID, permissions: ["order.read", "payment.refund"], members_count: lead.members_count, invitations_count: lead.invitations_count });
+      // Petra doesn't hold payment.refund, which is in the role: leaving it alone is fine, taking it off or adding another isn't.
+      expect(ok(s.setRolePermissions(PEOPLE_ADMIN, LEAD_ROLE_ID, ["order.read", "payment.refund", "file.read"])).permissions).toEqual(["file.read", "order.read", "payment.refund"]);
+      expect(failed(s.setRolePermissions(PEOPLE_ADMIN, LEAD_ROLE_ID, ["order.read", "file.read"]))).toMatchObject({
+        status: 403,
+        code: "exceeds_own_permissions",
+        extensions: { permissions: ["payment.refund"] },
+      });
+      expect(failed(s.setRolePermissions(PEOPLE_ADMIN, LEAD_ROLE_ID, ["order.read", "file.read", "payment.refund", "payment.read"]))).toMatchObject({
+        status: 403,
+        extensions: { permissions: ["payment.read"] },
+      });
+    });
+
+    it("refuses PEOPLE_ADMIN removing permissions they lack from Finance", () => {
+      const refused = failed(store().setRolePermissions(PEOPLE_ADMIN, FINANCE_ROLE_ID, []));
+      expect(refused).toMatchObject({ status: 403, code: "exceeds_own_permissions" });
+      expect(refused.status === 403 && refused.extensions?.permissions).toEqual(expect.arrayContaining(["payment.read", "payment.refund"]));
+    });
+
+    it("leaves the built-in roles alone, for an owner too", () => {
+      const s = store();
+      expect(failed(s.setRolePermissions(STAFF, MEMBER_ROLE_ID, []))).toMatchObject({ status: 409, code: "system_role" });
+      expect(failed(s.renameRole(STAFF, MEMBER_ROLE_ID, "Staff"))).toMatchObject({ status: 409, code: "system_role" });
+      expect(failed(s.deleteRole(STAFF, OWNER_ROLE_ID))).toMatchObject({ status: 409, code: "system_role" });
+      expect(named(roles(s), "member").permissions).toHaveLength(15);
+    });
+
+    it("answers 404 for a role that isn't there and 400 for an id that isn't one", () => {
+      const s = store();
+      const missing = "5a111111-0000-4000-8000-0000000000ff";
+      expect(failed(s.setRolePermissions(STAFF, missing, []))).toMatchObject({ status: 404 });
+      expect(failed(s.renameRole(STAFF, missing, "Anything"))).toMatchObject({ status: 404 });
+      expect(failed(s.deleteRole(STAFF, missing))).toMatchObject({ status: 404 });
+      expect(failed(s.deleteRole(STAFF, "nope"))).toMatchObject({ status: 400, errors: [{ path: "id" }] });
+    });
+
+    it("renames a role, keeps its own name, and refuses another role's", () => {
+      const s = store();
+      expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "  Money  "))).toMatchObject({ id: FINANCE_ROLE_ID, name: "Money", permissions: expect.any(Array) as string[] });
+      expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "Money")).name).toBe("Money");
+      expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "Sales desk"))).toMatchObject({ status: 409, code: "name_taken" });
+      expect(ok(s.renameRole(STAFF, FINANCE_ROLE_ID, "sales desk")).name).toBe("sales desk");
+      expect(failed(s.renameRole(STAFF, FINANCE_ROLE_ID, "x".repeat(51)))).toMatchObject({ status: 400, errors: [{ path: "name" }] });
+      expect(ok(s.renameRole(PEOPLE_ADMIN, SALES_ROLE_ID, "Sales")).name).toBe("Sales");
+      // Someone's roles show the new name.
+      expect(users(s).data.find((user) => user.id === ARTA_ID)!.roles.map((role) => role.name)).toEqual(["Sales"]);
+    });
+
+    it("refuses deleting a role someone holds as their only one, naming them", () => {
+      const s = store();
+      expect(failed(s.deleteRole(STAFF, LEAD_ROLE_ID))).toMatchObject({
+        status: 409,
+        code: "only_role",
+        extensions: { people: [{ id: DREN_ID, name: "Dren Krasniqi", status: "active" }] },
+      });
+      expect(roles(s).map((role) => role.name)).toContain("Production lead");
+    });
+
+    it("counts a deactivated holder and sorts the people by name", () => {
+      const s = store();
+      ok(s.setRoles(STAFF, GRANIT_ID, [FINANCE_ROLE_ID]));
+      ok(s.setRoles(STAFF, ERA_ID, [FINANCE_ROLE_ID]));
+      ok(s.deactivate(STAFF, GRANIT_ID));
+      expect(failed(s.deleteRole(STAFF, FINANCE_ROLE_ID))).toMatchObject({
+        status: 409,
+        code: "only_role",
+        extensions: {
+          people: [
+            { id: ERA_ID, name: "Era Morina", status: "active" },
+            { id: GRANIT_ID, name: "Granit Thaqi", status: "deactivated" },
+          ],
+        },
+      });
+    });
+
+    it("refuses deleting a role whose permissions the caller doesn't all hold, before looking at who holds it", () => {
+      const s = store();
+      expect(failed(s.deleteRole(PEOPLE_ADMIN, FINANCE_ROLE_ID))).toMatchObject({ status: 403, code: "exceeds_own_permissions" });
+      expect(roles(s).map((role) => role.name)).toContain("Finance");
+    });
+
+    it("deletes a role nobody holds, with its invitations and its place in every list", () => {
+      const s = store();
+      // Sales desk: Bekim also has Member; Arta holds only Sales desk, so give her another role first.
+      ok(s.setRoles(STAFF, ARTA_ID, [MEMBER_ROLE_ID]));
+      expect(emailsOf(invitations(s))).toContain(INVITED_EMAILS.sent);
+      expect(ok(s.deleteRole(STAFF, SALES_ROLE_ID))).toBeNull();
+      expect(roles(s).map((role) => role.name)).not.toContain("Sales desk");
+      expect(emailsOf(invitations(s))).not.toContain(INVITED_EMAILS.sent);
+      expect(emailsOf(invitations(s))).not.toContain(INVITED_EMAILS.expired);
+      const bekim = users(s).data.find((user) => user.id === BEKIM_ID)!;
+      expect(bekim.roles.map((role) => role.name)).toEqual(["member"]);
+      expect(named(roles(s), "member").members_count).toBe(3);
+    });
+
+    it("deletes an unused role for someone holding all its permissions", () => {
+      const s = store();
+      expect(ok(s.deleteRole(STAFF, FINANCE_ROLE_ID))).toBeNull();
+      expect(roles(s).map((role) => role.name)).not.toContain("Finance");
+      const made = ok(s.createRole(PEOPLE_ADMIN, { name: "Reader", permissions: ["order.read"] }));
+      expect(ok(s.deleteRole(PEOPLE_ADMIN, made.id))).toBeNull();
+    });
+
+    it("reads a signed-in person's roles and permissions from the roles as they are now", () => {
+      const s = store();
+      const owner = s.signedIn(STAFF);
+      expect(owner.roles.map((role) => role.name)).toEqual(["owner"]);
+      expect(owner.isOwner).toBe(true);
+      expect(new Set(owner.permissions)).toEqual(new Set(STAFF.permissions));
+    });
+
+    it("keeps a fake account's own permissions, with its role names following a rename and a delete", () => {
+      const s = store();
+      ok(s.renameRole(STAFF, LEAD_ROLE_ID, "Floor lead"));
+      expect(s.signedIn(PEOPLE_ADMIN).roles.map((role) => role.name)).toEqual(["Floor lead"]);
+      // Dren holds only this role, so give him another before it can go.
+      ok(s.setRoles(STAFF, DREN_ID, [LEAD_ROLE_ID, MEMBER_ROLE_ID]));
+      ok(s.deleteRole(STAFF, LEAD_ROLE_ID));
+      const after = s.signedIn(PEOPLE_ADMIN);
+      expect(after.roles).toEqual([]);
+      expect(after.permissions).toEqual(PEOPLE_ADMIN.permissions);
+      expect(s.signedIn(CUSTOMER)).toBe(CUSTOMER);
+    });
+  });
+
   describe("skills", () => {
     it("lists them by name, leaving the archived one out", () => {
       const list = skills(store());

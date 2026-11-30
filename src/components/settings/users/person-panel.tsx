@@ -14,6 +14,7 @@ import { heldSkillText } from "@/lib/settings/labels";
 import { useIsOwner, useRoles } from "@/lib/settings/queries";
 
 import { SidePanel, SidePanelBody, SidePanelHead } from "../side-panel";
+import { useLeaveGuard } from "../unsaved-dialog";
 
 import { ChangeRoles } from "./change-roles";
 import { ChangeSkills } from "./change-skills";
@@ -42,22 +43,27 @@ export function PersonPanel({ user, onClose, onChange }: { user: StaffUser | nul
   const [editing, setEditing] = useState<{ id: string; what: Editing } | null>(null);
   // The Change button to focus when an editor closes, since the editor's Back is gone.
   const [returnTo, setReturnTo] = useState<Editing | null>(null);
+  // Another person shows their details: an editor left open for someone else doesn't come back with them.
+  if (user && editing && editing.id !== user.id) setEditing(null);
   const mode = person && editing?.id === person.id ? editing.what : null;
   const own = me?.user.id === person?.id;
+  // Back, Esc and Close with changes in Change roles or Change skills ask first ("Leave without saving?").
+  const { leave } = useLeaveGuard();
 
-  const leave = () => {
+  const back = () => {
     setReturnTo(mode);
     setEditing(null);
   };
   const saved = (next: StaffUser) => {
-    leave();
+    back();
     onChange(next);
   };
-  const close = () => {
-    setEditing(null);
-    setReturnTo(null);
-    onClose();
-  };
+  const close = () =>
+    leave(() => {
+      setEditing(null);
+      setReturnTo(null);
+      onClose();
+    });
 
   const mayAssign = can(me, "role.assign");
   const iAmOwner = useIsOwner();
@@ -76,9 +82,9 @@ export function PersonPanel({ user, onClose, onChange }: { user: StaffUser | nul
     >
       {person &&
         (mode === "roles" ? (
-          <ChangeRoles user={person} own={own} onBack={leave} onSaved={saved} />
+          <ChangeRoles user={person} own={own} onBack={() => leave(back)} onSaved={saved} />
         ) : mode === "skills" ? (
-          <ChangeSkills user={person} onBack={leave} onSaved={saved} />
+          <ChangeSkills user={person} onBack={() => leave(back)} onSaved={saved} />
         ) : (
           <PersonDetails
             user={person}

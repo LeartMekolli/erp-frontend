@@ -1043,6 +1043,34 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
+    http.post("/roles", async ({ request, response }) => {
+      const caller = staffWith(request, "role.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.createRole(caller, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/roles/{id}/permissions", async ({ request, params, response }) => {
+      const caller = staffWith(request, "role.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.setRolePermissions(caller, params.id, (await request.json()).permissions);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/roles/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "role.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.renameRole(caller, params.id, (await request.json()).name);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/roles/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "role.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().people.deleteRole(caller, params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
     http.get("/permissions", ({ request, response }) => {
       const caller = staffWith(request, "role.read");
       if (caller instanceof Response) return response.untyped(caller);

@@ -11,7 +11,8 @@ export function LoadFailure({ error, fallback, onRetry }: { error: unknown; fall
   return (
     <div className="flex flex-wrap items-center gap-3 py-2">
       <p className="text-sm text-ink">{message}</p>
-      <Button variant="secondary" onClick={onRetry}>
+      {/* It can sit inside a form (a role editor's permissions), where a plain button would submit it. */}
+      <Button type="button" variant="secondary" onClick={onRetry}>
         Try again
       </Button>
     </div>

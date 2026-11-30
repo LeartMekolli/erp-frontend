@@ -154,7 +154,9 @@ export function createFakeState(now: () => number = Date.now) {
   function authenticate(accessToken: string): FakeUser | null {
     const entry = accessTokens.get(accessToken);
     if (!entry || entry.denied || now() >= entry.expiresAt) return null;
-    return accounts.get(entry.email)?.user ?? null;
+    const user = accounts.get(entry.email)?.user;
+    // Read afresh each time, as erp-api does: a role edit applies from the next request.
+    return user ? people.signedIn(user) : null;
   }
 
   return {

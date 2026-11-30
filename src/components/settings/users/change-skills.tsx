@@ -20,6 +20,7 @@ import { useSetUserSkills, useSkills, useUserSkills } from "@/lib/settings/queri
 import { minLastDay, skillsBody, skillTicks, type SkillTick } from "@/lib/settings/skills-form";
 
 import { SidePanelBody, SidePanelFoot, SidePanelHead } from "../side-panel";
+import { useReportUnsaved } from "../unsaved-dialog";
 
 import { refusalText } from "./refusal";
 
@@ -104,6 +105,7 @@ function SkillsForm({ user, all, held, onBack, onSaved }: EditorProps & { all: S
   const { control, getValues, setError, clearErrors } = useForm<Values>({ defaultValues: defaults });
   const ticks = useWatch({ control, name: "ticks" });
   const first = firstName(user.name);
+  const report = useReportUnsaved();
 
   const names = new Map<string, string>([...held.map((entry): [string, string] => [entry.skill.id, entry.skill.name]), ...all.map((skill): [string, string] => [skill.id, skill.name])]);
   const archived = new Set([...held.filter((entry) => entry.archived).map((entry) => entry.skill.id), ...all.filter((skill) => skill.archived).map((skill) => skill.id)]);
@@ -148,6 +150,7 @@ function SkillsForm({ user, all, held, onBack, onSaved }: EditorProps & { all: S
       setRefused(error);
       return;
     }
+    report(null);
     onSaved({
       ...user,
       skills: saved.map((entry) => ({ id: entry.skill.id, name: entry.skill.name, expires_on: entry.expires_on, expired: entry.expired, archived: entry.archived })),
@@ -181,6 +184,7 @@ function SkillsForm({ user, all, held, onBack, onSaved }: EditorProps & { all: S
               onEdit={() => {
                 setMessage(null);
                 clearErrors(lastDay(index));
+                report(getValues("ticks").some(isChanged) ? `You changed ${first}'s skills. They'll be lost.` : null);
               }}
             />
           ))}
@@ -222,7 +226,7 @@ function SkillRow({
   archived: boolean;
   today: string;
   disabled: boolean;
-  /** A tick or a day changed: the last submit's error on this skill no longer stands. */
+  /** A tick or a day changed (called once the form holds it): the last submit's error on this skill no longer stands. */
   onEdit: () => void;
 }) {
   const id = useId();
@@ -240,11 +244,12 @@ function SkillRow({
         checked={ticked.field.value}
         disabled={disabled}
         onCheckedChange={(checked) => {
-          onEdit();
           ticked.field.onChange(checked === true);
+          onEdit();
         }}
         onBlur={ticked.field.onBlur}
-        className="mt-0.5"
+        // 44px on a touch screen, inside the row's 12px padding.
+        className="mt-0.5 pointer-coarse:after:-inset-x-3.5 pointer-coarse:after:-inset-y-3.5"
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2">
@@ -267,8 +272,8 @@ function SkillRow({
               min={minLastDay(tick, today)}
               disabled={disabled || archived}
               onChange={(event) => {
-                onEdit();
                 day.field.onChange(event.target.value === "" ? null : event.target.value);
+                onEdit();
               }}
               onBlur={day.field.onBlur}
               aria-labelledby={`${id}-name ${id}-day-label`}

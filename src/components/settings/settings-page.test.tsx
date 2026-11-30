@@ -83,7 +83,10 @@ describe("SettingsPage", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(tabNames()).toEqual(["Roles"]);
     expect(screen.getByRole("tab", { name: "Roles" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // The roles' names are buttons that open them; nothing else is.
+    await screen.findByRole("button", { name: "Accountant" });
+    const names = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(names).toEqual(["Accountant", "Finance", "Member", "Owner", "Production lead", "Sales desk"]);
   });
 
   it("is not found for someone with neither permission", async () => {
