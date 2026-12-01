@@ -223,6 +223,10 @@ describe("ProductionPage", () => {
 
   it("says when no piece is in progress", async () => {
     server.use(
+      // One product type only: with every count at zero, the fake's second workflow would be just as "busiest".
+      http.get(`${FAKE_API_URL}/workflow/workflows`, () =>
+        HttpResponse.json({ data: [{ id: WORKFLOW_ID, key: "standard", name: "Standard production", version: 1 }] }),
+      ),
       http.get(`${FAKE_API_URL}/workflow/work-orders/counts`, () =>
         HttpResponse.json({
           steps: ["print", "finish", "final_qc", "packing"].map((key) => ({ key, name: key, active: 0, in_rework: 0, workable: 0, held: 0 })),

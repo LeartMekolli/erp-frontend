@@ -1600,14 +1600,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every step type, in chain order.
-         * @description Access: permission `pricing.read`.
+         * Every step type, in chain order, with whether it has a default price and how many materials have their own.
+         * @description A priced step with `has_default_price: false` refuses every quote through it, with `step_price_missing`, for a material without its own price.
+         *
+         *     Access: permission `pricing.read`.
          */
         get: operations["StepTypesController_list"];
         put?: never;
         /**
          * Create a step type, a production operation the workspace prices.
-         * @description `position` orders the steps of a chain; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never in a chain or priced, and runs in every workflow that has it. A key already in use is a 409.
+         * @description `position` orders the steps of a chain; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never in a chain or priced, and runs in every workflow that has it. Without `key`, one is made from the name, numbered when taken (`casting`, then `casting_2`). A `key` sent that is already in use is a 409.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1651,7 +1653,7 @@ export interface paths {
         };
         /**
          * The workspace's margin, overhead per piece and how long quotes hold.
-         * @description Before it is first set: margin 0, overhead 0, 7 days.
+         * @description Before it is first set: margin 0, overhead 0, 4 hours.
          *
          *     Access: permission `pricing.read`.
          */
@@ -1766,7 +1768,7 @@ export interface paths {
         get: operations["StepPricesController_list"];
         /**
          * Set a step's price, for one material or as the step's default.
-         * @description Creates or replaces the price for the step and `material_id` (omitted: the default, used for every other material). The cost is built only from the typed blocks; amounts are per piece, `setup` per run and `batch` per batch. A unit that does not fit its measure, or a named material that cannot be charged as the block says (such as by weight without a density), is a 400.
+         * @description Creates or replaces the price for the step and `material_id` (omitted: the default, used for every other material). The cost is built only from the typed blocks; amounts are per piece, `setup` per run and `batch` per batch. A step type nobody prices is a 400 `step_not_priced`. Blocks that cannot be used are a 400 `step_price_invalid` with one entry in `errors` per problem, its `path` at the field (`blocks.2.unit`, `blocks.0.source.material_id`) and its `code`: `unit_unknown`, `unit_wrong_dimension` (a unit that does not fit its measure), `measure_not_priced`, `unit_mismatch` (a named material priced in a unit the block cannot charge), `density_missing` (weight and volume without a density) or `material_not_found`. Messages name no keys. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
          *
          *     Access: permission `pricing.write`.
          */
@@ -2968,7 +2970,7 @@ export interface paths {
         get?: never;
         /**
          * Set the partner's price for a step, for one material or as the step's default.
-         * @description The same blocks and checks as the workspace's step prices. A step type nobody prices, such as final QC, is a 400; an unknown step type or material is a 404.
+         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
          *
          *     Access: permission `partner.write`.
          */
@@ -3036,7 +3038,7 @@ export interface paths {
         get?: never;
         /**
          * Set the partner's price for a step, for one material or as the step's default.
-         * @description The same blocks and checks as the workspace's step prices. A step type nobody prices, such as final QC, is a 400; an unknown step type or material is a 404. Only while the partner is being set up; once approved, a 409: staff change its prices.
+         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404. Only while the partner is being set up; once approved, a 409: staff change its prices.
          *
          *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
@@ -4038,14 +4040,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every workflow with its current version number, by key.
-         * @description Access: permission `workflow.read`.
+         * Every workflow with its current version, its size and what uses it, by key.
+         * @description `steps_count` and `changed_at` are the current version's; `categories` are the categories set to the workflow and `own_products_count` the products that have it as their own.
+         *
+         *     Access: permission `workflow.read`.
          */
         get: operations["WorkflowsController_list"];
         put?: never;
         /**
          * Create a workflow; it has no steps until they are first set.
-         * @description A key already in use is a 409.
+         * @description Without `key`, one is made from the name, numbered when taken (`cast_rings`, then `cast_rings_2`). A `key` sent that is already in use is a 409.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4066,12 +4070,46 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A workflow and the steps of its current version.
+         * A workflow and the steps of its current version, its size and what uses it.
          * @description Access: permission `workflow.read`.
          */
         get: operations["WorkflowsController_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a workflow; its key doesn't change.
+         * @description Access: permission `workflow.write`.
+         */
+        patch: operations["WorkflowsController_rename"];
+        trace?: never;
+    };
+    "/workflow/step-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every step type a workflow step can be, by name, without pricing.
+         * @description For people who edit workflows; the pricing setup of each step type is under `/pricing/step-types`.
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["WorkflowsController_stepTypes"];
+        put?: never;
+        /**
+         * Create a step type from inside a workflow, by name only.
+         * @description The key is made from the name, the step type goes after the last one in chain order, and it starts not priced: Pricing gives it a summary group and a price later. A name a step type already has, in any case, is a 409 `name_taken` with that `step_type`, to use instead.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["WorkflowsController_createStepType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4088,7 +4126,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a workflow's steps, which adds its next version.
-         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown or inactive defect, step type or SOP file version is a 404.
+         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown or inactive defect, step type or SOP file version is a 404. Send `based_on_version`, the version the steps were edited from (null for none yet): when someone else has saved since, nothing is saved and the answer is a 409 `version_changed` with `current_version`.
          *
          *     Access: permission `workflow.write`.
          */
@@ -7045,6 +7083,8 @@ export interface components {
             errors?: {
                 path: string;
                 message: string;
+                /** @description What is wrong with this field, when a refusal names several kinds of problem. */
+                code?: string;
             }[];
             /**
              * @description Names a refusal clients act on, such as `price_changed`.
@@ -14101,6 +14141,8 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            has_default_price: boolean;
+                            material_price_count: number;
                         }[];
                     };
                 };
@@ -14137,7 +14179,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                     position: number;
                     /** @enum {string|null} */
@@ -15222,7 +15264,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 400;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "step_not_priced" | "step_price_invalid";
+                        errors?: {
+                            path: string;
+                            message: string;
+                            /** @enum {string} */
+                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found";
+                        }[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -20807,7 +20863,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 400;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "step_not_priced" | "step_price_invalid";
+                        errors?: {
+                            path: string;
+                            message: string;
+                            /** @enum {string} */
+                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found";
+                        }[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -27619,6 +27689,15 @@ export interface operations {
                             key: string;
                             name: string;
                             version: number | null;
+                            steps_count: number;
+                            /** Format: date-time */
+                            changed_at: string | null;
+                            categories: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            }[];
+                            own_products_count: number;
                         }[];
                     };
                 };
@@ -27655,7 +27734,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                 };
             };
@@ -27673,6 +27752,15 @@ export interface operations {
                         key: string;
                         name: string;
                         version: number | null;
+                        steps_count: number;
+                        /** Format: date-time */
+                        changed_at: string | null;
+                        categories: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                        own_products_count: number;
                     };
                 };
             };
@@ -27833,6 +27921,15 @@ export interface operations {
                             }[];
                             payout_step: string | null;
                         } | null;
+                        steps_count: number;
+                        /** Format: date-time */
+                        changed_at: string | null;
+                        categories: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                        own_products_count: number;
                     };
                 };
             };
@@ -27870,6 +27967,216 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowsController_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        version: number | null;
+                        steps_count: number;
+                        /** Format: date-time */
+                        changed_at: string | null;
+                        categories: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                        own_products_count: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowsController_stepTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowsController_createStepType: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -27994,6 +28301,7 @@ export interface operations {
                         } | null;
                     }[];
                     payout_step?: string;
+                    based_on_version?: number | null;
                 };
             };
         };
@@ -28137,6 +28445,24 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "version_changed";
+                        current_version: number | null;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };

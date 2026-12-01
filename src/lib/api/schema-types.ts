@@ -97,8 +97,18 @@ export type WorkOrderListItem = JsonOk<"/workflow/work-orders", "get">["data"][n
 /** Why an active piece can't be passed or failed onward now, by anyone: its order waits for payment, or its parts. */
 export type HoldReason = NonNullable<WorkOrderListItem["held"]>;
 
-/** `GET /workflow/workflows`: one product type's workflow and its current version (null before one is published). */
+/** `GET /workflow/workflows`: a workflow with its current version (null before one is saved), its size and what uses it. */
 export type WorkflowSummary = JsonOk<"/workflow/workflows", "get">["data"][number];
+
+/** `GET /workflow/workflows/{id}`: a workflow with the steps of its current version. */
+export type WorkflowDetail = JsonOk<"/workflow/workflows/{id}", "get">;
+
+/** `GET /workflow/step-types`: a step type as a workflow editor reads it, without its pricing. */
+export type WorkflowStepType = JsonOk<"/workflow/step-types", "get">["data"][number];
+
+/** `PUT /workflow/workflows/{id}/steps`: the steps in order, the payout step and the version they were edited from. */
+export type SetStepsBody = JsonBody<"/workflow/workflows/{id}/steps", "put">;
+export type StepInput = SetStepsBody["steps"][number];
 
 /** `GET /workflow/work-orders/counts`: the active pieces at each step of one workflow. */
 export type StepCounts = JsonOk<"/workflow/work-orders/counts", "get">;
