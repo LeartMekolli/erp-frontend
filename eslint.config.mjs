@@ -113,6 +113,9 @@ const eslintConfig = defineConfig([
     // Playwright's reports and traces: built code, not ours.
     "playwright-report/**",
     "test-results/**",
+    // Design mocks and brainstorm notes: gitignored, never part of AMI's code.
+    ".impeccable/**",
+    ".superpowers/**",
   ]),
 ]);
 
