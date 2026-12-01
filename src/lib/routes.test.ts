@@ -19,7 +19,7 @@ describe("splitWorkspacePrefix", () => {
     expect(splitWorkspacePrefix("/demo/")).toEqual({ workspace: "demo", path: "/" });
   });
 
-  it.each(["/", "/sign-in", "/partner-portal/abc", "/orders/1", "/billing", "/session/refresh", "/accept-invitation"])(
+  it.each(["/", "/sign-in", "/partner-portal/abc", "/orders/1", "/billing", "/workflows", "/workflows/abc", "/session/refresh", "/accept-invitation"])(
     "keeps AMI's own route %s",
     (path) => {
       expect(splitWorkspacePrefix(path)).toEqual({ workspace: null, path });
