@@ -18,6 +18,15 @@ describe("staff navigation", () => {
     expect(visibleNav(staffMe(["order.read", "pricing.read"])).map((link) => link.group)).toEqual(["work", "work", "setup"]);
   });
 
+  it("shows Workflows with workflow.read, in Setup right after Pricing", () => {
+    expect(visibleNav(staffMe(["workflow.read"])).map((link) => link.label)).toEqual(["Production", "Workflows"]);
+    expect(visibleNav(staffMe(["order.read"])).map((link) => link.label)).not.toContain("Workflows");
+    const labels = visibleNav(staffMe(["pricing.read", "workflow.read"])).map((link) => link.label);
+    expect(labels.indexOf("Workflows")).toBe(labels.indexOf("Pricing") + 1);
+    expect(navAllows(staffMe(["workflow.read"]), "workflows")).toBe(true);
+    expect(navAllows(staffMe(["order.read"]), "workflows")).toBe(false);
+  });
+
   it("shows Settings with user.read or role.read, and not with other settings permissions alone", () => {
     for (const permission of ["user.read", "role.read"] as const) {
       expect(visibleNav(staffMe([permission])).map((link) => link.label)).toEqual(["Settings"]);

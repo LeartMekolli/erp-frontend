@@ -652,10 +652,53 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
+    // Workflows (`workflows.controller.ts`): reads need `workflow.read`, every write `workflow.write`.
     http.get("/workflow/workflows", ({ request, response }) => {
       const caller = staffWith(request, "workflow.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().production.workflows();
+      const answer = fakeState().workflows.list();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/workflow/workflows", async ({ request, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.create(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/workflow/step-types", ({ request, response }) => {
+      const caller = staffWith(request, "workflow.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.stepTypes();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/workflow/step-types", async ({ request, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.createStepType(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/workflow/workflows/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.get(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/workflow/workflows/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.rename(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/workflow/workflows/{id}/steps", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.setSteps(params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -669,7 +712,9 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.get("/workflow/workflows/{id}/versions/{number}", ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().production.version(params.id, Number(params.number));
+      // Production's pieces stay on its own copy of version 1; a version saved from the workflows screens is read from there.
+      const own = fakeState().production.version(params.id, Number(params.number));
+      const answer = own.ok ? own : fakeState().workflows.version(params.id, Number(params.number));
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

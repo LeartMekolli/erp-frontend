@@ -10,6 +10,7 @@ import {
   Tag,
   TriangleAlert,
   Users,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +40,7 @@ export const NAV: readonly NavLink[] = [
   { section: "claims", label: "Claims", href: "/claims", icon: TriangleAlert, group: "work", allowed: needs("order.read") },
   { section: "catalog", label: "Catalog", href: "/catalog", icon: Package, group: "setup", allowed: needs("catalog.read") },
   { section: "pricing", label: "Pricing", href: "/pricing", icon: Tag, group: "setup", allowed: needs("pricing.read") },
+  { section: "workflows", label: "Workflows", href: "/workflows", icon: Workflow, group: "setup", allowed: needs("workflow.read") },
   { section: "payments", label: "Payments", href: "/payments", icon: CreditCard, group: "setup", allowed: needs("payment.read") },
   { section: "reports", label: "Reports", href: "/reports", icon: ChartColumn, group: "setup", allowed: needs("report.read") },
   {

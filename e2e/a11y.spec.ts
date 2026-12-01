@@ -450,6 +450,58 @@ test("partner page: accessible and fits the screen", async ({ page, request }) =
   await checkTab(page, "Payouts", page.getByText("The payment provider said: The partner's bank refused the transfer"));
 });
 
+test("workflows: accessible and fits the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/workflows");
+  await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  await page.getByRole("button", { name: "New workflow" }).click();
+  await expect(page.getByRole("dialog", { name: "New workflow", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
+test("workflow page: accessible and fits the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/workflows");
+  await page.getByRole("link", { name: "Standard production", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Standard production" })).toBeVisible();
+  const outline = page.getByRole("region", { name: "Steps", exact: true });
+  await expect(outline.getByRole("button", { name: /^Finish\b/ })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Add step's list, open.
+  await outline.getByRole("button", { name: "Add step", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Add a step", exact: true });
+  await expect(form.getByRole("option", { name: "Polishing", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // A step with a change: the Fix row and the save bar. Beside the outline from 1024 px, a sheet over it below.
+  await outline.getByRole("button", { name: /^Finish\b/ }).click();
+  const width = page.viewportSize()!.width;
+  const panel = width >= 1024 ? page.getByRole("region", { name: "Step", exact: true }) : page.getByRole("dialog", { name: "Finish", exact: true });
+  await expect(panel.getByRole("heading", { name: "Finish", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  if (width < 640) {
+    await panel.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move down", exact: true }).click();
+  } else {
+    await panel.getByRole("button", { name: "Move down", exact: true }).click();
+  }
+  if (width < 1024) {
+    await page.getByRole("dialog").getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await expect(page.getByRole("region", { name: "Unsaved changes", exact: true })).toContainText("Fix Final QC to save");
+  await expectAccessibleAndFits(page);
+});
+
 test("partner job tabs: accessible and fits the screen", async ({ page }) => {
   await openPartnerJobs(page);
   await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);

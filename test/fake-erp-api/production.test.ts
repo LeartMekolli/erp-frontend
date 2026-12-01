@@ -193,8 +193,9 @@ describe("fake erp-api: Production's lists", () => {
     ok(s.stepGroups(new URLSearchParams({ workflow_id: WORKFLOW_ID, step_key: "finish", ...params })));
   const numbers = (page: { data: { group: { order?: { number: number } | null } }[] }) => page.data.map((row) => row.group.order?.number);
 
-  it("lists the workflows with their current version", () => {
-    expect(ok(store().workflows()).data).toEqual([{ id: WORKFLOW_ID, key: "standard", name: "Standard production", version: 1 }]);
+  it("counts a workflow that has no version yet as having no steps, and an unknown one as not found", () => {
+    expect(ok(store().counts(new URLSearchParams({ workflow_id: "b2b2b2b2-0000-4000-8000-000000000002" }))).steps).toEqual([]);
+    expect(store().counts(new URLSearchParams({ workflow_id: "b2b2b2b2-0000-4000-8000-000000000099" }))).toMatchObject({ ok: false, status: 404 });
   });
 
   it("counts the active pieces at each step in path order", () => {

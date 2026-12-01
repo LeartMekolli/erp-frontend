@@ -28,6 +28,7 @@ import { createPeopleStore } from "./people";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
+import { createWorkflowsStore } from "./workflows";
 
 /** What erp-api's login and refresh answer (`session.service.ts:22-26`). */
 export interface SessionTokens {
@@ -116,6 +117,12 @@ export function createFakeState(now: () => number = Date.now) {
     USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
   );
 
+  /** A step may require a skill that is in the catalogue and not archived, as the people settings have it now. */
+  const workflows = createWorkflowsStore(now, (skillId) => {
+    const listed = people.listSkills(false);
+    return listed.ok && listed.body.data.some((skill) => skill.id === skillId);
+  });
+
   /** A file version for quoting: its file's owner and name, and its status as it is (reading it here measures nothing). */
   function fileVersion(versionId: string): QuoteFile | null {
     for (const file of files.values()) {
@@ -174,6 +181,7 @@ export function createFakeState(now: () => number = Date.now) {
     catalog,
     quotes,
     people,
+    workflows,
 
     /** Suspends a workshop: `/partner-portal/me` says so, and its accept and decline routes answer 403. */
     suspendPartner(id: string): void {

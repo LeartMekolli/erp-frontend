@@ -25,6 +25,8 @@ import {
   SALES_LEAD,
   SALES_ROLE_ID,
   STAFF,
+  WORKFLOW_EDITOR,
+  WORKFLOW_READER,
   WORKSPACE,
 } from "./seed";
 import { fakeState } from "./state";
@@ -355,5 +357,97 @@ describe("fake erp-api people routes", () => {
     const bad = await call("PUT", `/users/${ARTA_ID}/skills`, { skills: [{ skill_id: CASTING_SKILL_ID, expires_on: "soon" }] });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "skills.0.expires_on" }] });
+  });
+});
+
+describe("fake erp-api workflow routes", () => {
+  const standardId = "b2b2b2b2-0000-4000-8000-000000000001";
+
+  it("asks the reads for workflow.read and the writes for workflow.write", async () => {
+    const clerk = await signedIn(CLERK.email);
+    expect((await clerk("GET", "/workflow/workflows")).status).toBe(403);
+    expect((await clerk("GET", `/workflow/workflows/${standardId}`)).status).toBe(403);
+    expect((await clerk("GET", "/workflow/step-types")).status).toBe(403);
+
+    const reader = await signedIn(WORKFLOW_READER.email);
+    expect((await reader("GET", "/workflow/workflows")).status).toBe(200);
+    expect((await reader("GET", `/workflow/workflows/${standardId}`)).status).toBe(200);
+    expect((await reader("GET", "/workflow/step-types")).status).toBe(200);
+    const writes: [string, string, unknown][] = [
+      ["POST", "/workflow/workflows", { name: "Engraved rings" }],
+      ["PATCH", `/workflow/workflows/${standardId}`, { name: "Printing" }],
+      ["POST", "/workflow/step-types", { name: "Engraving" }],
+      ["PUT", `/workflow/workflows/${standardId}/steps`, { steps: [], based_on_version: 1 }],
+    ];
+    for (const [method, path, body] of writes) expect([method, path, (await reader(method, path, body)).status]).toEqual([method, path, 403]);
+  });
+
+  it("lists the step types and makes one, or names the one to use", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const listed = (await (await call("GET", "/workflow/step-types")).json()) as { data: { name: string; priced: boolean }[] };
+    expect(listed.data.map((type) => type.name)).toEqual(["Final QC", "Finish", "Packing", "Polishing", "Print"]);
+
+    const made = await call("POST", "/workflow/step-types", { name: "Engraving" }, { "idempotency-key": "k1" });
+    expect(made.status).toBe(201);
+    expect(await made.json()).toMatchObject({ key: "engraving", name: "Engraving", priced: false });
+
+    const taken = await call("POST", "/workflow/step-types", { name: "polishing" });
+    expect(taken.status).toBe(409);
+    expect(taken.headers.get("content-type")).toContain("application/problem+json");
+    expect(await taken.json()).toMatchObject({ status: 409, code: "name_taken", step_type: { name: "Polishing", priced: true } });
+    expect((await call("POST", "/workflow/step-types", { name: "" })).status).toBe(400);
+  });
+
+  it("makes, renames and saves a workflow, and refuses a save from an old version", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const created = await call("POST", "/workflow/workflows", { name: "Engraved rings" }, { "idempotency-key": "k1" });
+    expect(created.status).toBe(201);
+    const workflow = (await created.json()) as { id: string; key: string; version: number | null };
+    expect(workflow).toMatchObject({ key: "engraved_rings", version: null });
+
+    expect(await (await call("GET", `/workflow/workflows/${workflow.id}`)).json()).toMatchObject({ current_version: null, steps_count: 0 });
+    const renamed = await call("PATCH", `/workflow/workflows/${workflow.id}`, { name: "Rings" });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({ key: "engraved_rings", name: "Rings" });
+
+    const types = (await (await call("GET", "/workflow/step-types")).json()) as { data: { id: string; key: string }[] };
+    const print = types.data.find((type) => type.key === "print")!;
+    const body = { steps: [{ key: "print", name: "Print", step_type_id: print.id, done_by: "workspace" }], based_on_version: null };
+    const saved = await call("PUT", `/workflow/workflows/${workflow.id}/steps`, body, { "idempotency-key": "k2" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ workflow_id: workflow.id, number: 1, payout_step: null, steps: [{ key: "print", step_type: { priced: true } }] });
+
+    const stale = await call("PUT", `/workflow/workflows/${workflow.id}/steps`, body, { "idempotency-key": "k3" });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ status: 409, code: "version_changed", current_version: 1 });
+  });
+
+  it("answers a refused save with the path of the step it names", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const standard = (await (await call("GET", `/workflow/workflows/${standardId}`)).json()) as { current_version: { steps: { key: string; step_type: { id: string } }[] } };
+    const [print, finish] = standard.current_version.steps;
+    const send = (steps: unknown[]) => call("PUT", `/workflow/workflows/${standardId}/steps`, { steps, based_on_version: 1 });
+
+    const after = await send([
+      { key: "print", name: "Print", step_type_id: print!.step_type.id, done_by: "workspace" },
+      { key: "finish", name: "Finish", step_type_id: finish!.step_type.id, rework_targets: ["packing"] },
+      { key: "packing", name: "Packing", step_type_id: print!.step_type.id, done_by: "workspace" },
+    ]);
+    expect(after.status).toBe(400);
+    expect(await after.json()).toMatchObject({ type: "urn:problem:validation", errors: [{ path: "steps.1.rework_targets.0" }] });
+
+    const unknown = await send([{ key: "print", name: "Print", step_type_id: "b1b1b1b1-0000-4000-8000-000000000099" }]);
+    expect(unknown.status).toBe(404);
+
+    const skill = await send([{ key: "finish", name: "Finish", step_type_id: finish!.step_type.id, done_by: "partner", required_skill_id: CASTING_SKILL_ID }]);
+    expect(skill.status).toBe(400);
+    expect(await skill.json()).toMatchObject({ status: 400, errors: [{ path: "steps.0.required_skill_id" }] });
+  });
+
+  it("keeps serving a workflow's version from production", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const version = await call("GET", `/workflow/workflows/${standardId}/versions/1`);
+    expect(version.status).toBe(200);
+    expect(await version.json()).toMatchObject({ workflow_id: standardId, number: 1 });
   });
 });

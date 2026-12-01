@@ -28,7 +28,8 @@ export function LeaveDialog({
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{text}</DialogDescription>
+          {/* The text can name something long (a 200-character workflow name): it wraps, so the dialog never outgrows the screen. */}
+          <DialogDescription className="[overflow-wrap:anywhere]">{text}</DialogDescription>
         </DialogHeader>
         {/* Top to bottom on a phone (not the footer's reverse), so Stay is first both on screen and by Tab. */}
         <DialogFooter className="flex-col sm:flex-row">

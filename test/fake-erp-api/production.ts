@@ -27,7 +27,6 @@ import type {
   Transition,
   TransitionListItem,
   WorkflowStep,
-  WorkflowSummary,
   WorkflowVersion,
   WorkOrderDetail,
   WorkOrderListItem,
@@ -39,8 +38,10 @@ import { addDays, groupIdOf, seedOrders, uuid, type StoredOrder } from "./orders
 type MoveResponse = paths["/workflow/moves"]["post"]["responses"][200]["content"]["application/json"];
 type PieceStatus = WorkOrderListItem["status"];
 
-const WORKFLOW = { id: uuid("b2b2b2b2", 1), name: "Standard production", version: 1 };
-const WORKFLOW_KEY = "standard";
+export const WORKFLOW = { id: uuid("b2b2b2b2", 1), name: "Standard production", version: 1 };
+export const WORKFLOW_KEY = "standard";
+/** The workflows store's second workflow, which has no version and so no steps or pieces: its counts are empty, not unknown. */
+export const UNSAVED_WORKFLOW_ID = uuid("b2b2b2b2", 2);
 
 /** Who is asking: what they may read decides what a line's summary shows (erp-api `group-summary.ts:91-92`). */
 export interface Viewer {
@@ -93,12 +94,12 @@ function step(position: number, key: string, name: string, config: Partial<Workf
 }
 
 /** Finish's instructions, the only step with any. */
-const SOP = { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1) };
+export const SOP = { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1) };
 
 const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", outcome: "rework" as const, rework_to: "finish" };
 const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", outcome: "rework" as const, rework_to: "finish" };
 
-const STEPS: WorkflowStep[] = [
+export const STEPS: WorkflowStep[] = [
   step(0, "print", "Print"),
   step(1, "finish", "Finish", {
     checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no", required: true, passing_answer: true }],
@@ -315,6 +316,9 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d
 
 /** A defect in the catalogue on no step: erp-api lists every defect, not only those steps record. */
 const CRACK = { defect_id: uuid("b3b3b3b3", 3), key: "crack", name: "Crack" };
+
+/** Every defect in the catalogue, all active: the ones a workflow step may allow. */
+export const DEFECTS = [CRACK, POROSITY, SCRATCH].map(({ defect_id, key, name }) => ({ defect_id, key, name }));
 
 /** The rows `GET /workflow/transitions` filters to, shared with the moves list as in erp-api (`transitionFilters`). */
 interface RowFilters {
@@ -834,11 +838,6 @@ export function createProductionStore(now: () => number) {
       return { ok: true, body: { data, next_cursor: offset + limit < all.length ? String(offset + limit) : null } };
     },
 
-    /** `GET /workflow/workflows`: the one workflow, at its current version. */
-    workflows(): Answer<{ data: WorkflowSummary[] }> {
-      return { ok: true, body: { data: [{ id: WORKFLOW.id, key: WORKFLOW_KEY, name: WORKFLOW.name, version: WORKFLOW.version }] } };
-    },
-
     /**
      * `GET /workflow/work-orders/counts` (erp-api `work-orders.service.ts:555-605`): every step in path order, zeros
      * included, counting the active pieces the filters pick; `workable` is 0 without `workflow.move`.
@@ -847,6 +846,7 @@ export function createProductionStore(now: () => number) {
       const filters = readFilters(params, COUNTS_KEYS);
       if (isAnswer(filters)) return filters;
       if (filters.workflowId === null) return invalid("workflow_id", "Invalid input: expected string, received undefined");
+      if (filters.workflowId === UNSAVED_WORKFLOW_ID) return { ok: true, body: { steps: [] } };
       if (filters.workflowId !== WORKFLOW.id) return { ok: false, status: 404, detail: "Workflow not found" };
       const active = [...pieces.values()].filter((piece) => piece.status === "active" && picks(piece, filters, viewer));
       const mayMove = can(viewer, "workflow.move");
