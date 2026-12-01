@@ -37,13 +37,13 @@ jobs:
   # The browser tests run one at a time, because each test starts the one fake erp-api's
   # data over. So they're split across machines instead, each with its own build and fake.
   e2e:
-    name: Browser tests (${{ matrix.shard }}/2)
+    name: Browser tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
 
@@ -65,7 +65,7 @@ jobs:
 
       - run: npx playwright install --with-deps chromium webkit
 
-      - run: npm run e2e -- --shard=${{ matrix.shard }}/2
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/3
 
       - name: Keep the browser test report when something fails
         if: failure()
