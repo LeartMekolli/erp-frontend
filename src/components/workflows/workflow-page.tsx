@@ -1,0 +1,390 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Pencil } from "lucide-react";
+import Link from "next/link";
+import { notFound, useParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { LoadFailure } from "@/components/data/load-failure";
+import { LeaveDialog } from "@/components/new-order/leave-dialog";
+import { useLeaveGuard } from "@/components/new-order/use-leave-guard";
+import { SettingsNotice } from "@/components/settings/settings-notice";
+import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/side-panel";
+import { useMe } from "@/components/session/session-gate";
+import { Button } from "@/components/ui/button";
+import { isApiProblem } from "@/lib/api/problem";
+import type { WorkflowDetail, WorkflowStepType } from "@/lib/api/schema-types";
+import { can } from "@/lib/auth/permissions";
+import { formatDayMonth } from "@/lib/format/dates";
+import { useOnline } from "@/lib/query/use-online";
+import { useMediaQuery } from "@/lib/use-media-query";
+import {
+  added,
+  draftFrom,
+  moved,
+  newStepKey,
+  payoutKey,
+  problems,
+  stepsBody,
+  stepsOf,
+  undoLast,
+  withChange,
+  without,
+  type Change,
+  type DoneBy,
+  type Draft,
+} from "@/lib/workflows/draft";
+import { useSaveSteps, useWorkflow, workflowKeys } from "@/lib/workflows/queries";
+import { usedByText } from "@/lib/workflows/words";
+
+import { AddStepButton } from "./add-step";
+import { Outline } from "./outline";
+import { SaveBar } from "./save-bar";
+import { StepPanel } from "./step-panel";
+import { WorkflowNameDialog } from "./workflow-name-dialog";
+
+/** `/workflows/:id`: the outline beside the selected step. Without `workflow.read`, or for an id that isn't a workflow, it isn't found. */
+export function WorkflowPage() {
+  const { id } = useParams<{ id: string }>();
+  const { data: me } = useMe();
+  if (!me) return null;
+  if (!can(me, "workflow.read")) notFound();
+  return <OneWorkflow key={id} id={id} editable={can(me, "workflow.write")} timeZone={me.workspace.timezone} />;
+}
+
+function OneWorkflow({ id, editable, timeZone }: { id: string; editable: boolean; timeZone: string }) {
+  const query = useWorkflow(id);
+
+  if (query.isPending) {
+    return (
+      <div role="status" aria-label="Loading workflow" className="flex flex-col gap-3 pt-1">
+        <div aria-hidden className="h-8 w-64 animate-pulse rounded-lg bg-card motion-reduce:animate-none" />
+        <div aria-hidden className="h-64 animate-pulse rounded-[20px] bg-card motion-reduce:animate-none" />
+      </div>
+    );
+  }
+  if (query.isError) {
+    // An id erp-api doesn't know is a 404, one that isn't a uuid a 400: neither is a workflow.
+    if (isApiProblem(query.error) && (query.error.status === 404 || query.error.status === 400)) notFound();
+    return (
+      <div className="rounded-[20px] bg-card p-3">
+        <LoadFailure error={query.error} fallback="This workflow couldn't be loaded." onRetry={() => void query.refetch()} />
+      </div>
+    );
+  }
+  return <LoadedWorkflow workflow={query.data} editable={editable} timeZone={timeZone} />;
+}
+
+/** The title row's line: the version and what uses the workflow. */
+function metaText(workflow: WorkflowDetail, timeZone: string): string {
+  const version = workflow.current_version;
+  const saved = version ? `Version ${version.number} · saved ${formatDayMonth(version.created_at, timeZone)}` : "Not saved yet";
+  const usedBy = usedByText(workflow);
+  return `${saved} · ${usedBy ? `Used by ${usedBy}` : "Not used yet"}`;
+}
+
+const SAVE_FAILED = "The workflow couldn't be saved. Try again.";
+
+/** What erp-api refused about one step on a save, kept by the step's key so a reorder afterwards doesn't move it. */
+interface StepError {
+  stepKey: string;
+  text: string;
+}
+
+/** Someone else saved first: the version they made, when erp-api says, and how many changes weren't saved. */
+interface Conflict {
+  version: number | null;
+  count: number;
+}
+
+const changesText = (n: number) => `${n} change${n === 1 ? "" : "s"}`;
+
+function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDetail; editable: boolean; timeZone: string }) {
+  const client = useQueryClient();
+  const saveSteps = useSaveSteps(workflow.id);
+  // The changes made since the saved version. With none, the draft is the saved version as last read, so a
+  // version saved elsewhere shows up by itself; with some, they stay on screen.
+  const [stored, setStored] = useState<Draft | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  // `count` is kept while the dialog fades out, so its words don't change as it closes.
+  const [theirs, setTheirs] = useState<{ open: boolean; count: number }>({ open: false, count: 0 });
+  const [stepErrors, setStepErrors] = useState<StepError[]>([]);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [stepOpen, setStepOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [focusPanel, setFocusPanel] = useState(false);
+  const stepsSection = useRef<HTMLElement>(null);
+  const online = useOnline();
+  // While a save is in flight the steps can't change: what's sent is what gets saved, and nothing made meanwhile is lost.
+  const saving = saveSteps.isPending;
+  const canEdit = editable && !saving;
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const phone = !useMediaQuery("(min-width: 640px)");
+
+  const draft = stored !== null && stored.changes.length > 0 ? stored : draftFrom(workflow);
+  const steps = stepsOf(draft);
+  // The first step is open until another is picked; a step that's gone (undone, removed) leaves the first.
+  const current = steps.find((step) => step.key === selectedKey) ?? steps[0] ?? null;
+
+  const guard = useLeaveGuard(draft.changes.length > 0);
+
+  // Removing the only step leaves no panel to take the keyboard's place, so the list of steps takes it.
+  const noStep = current === null;
+  useEffect(() => {
+    if (focusPanel && noStep) stepsSection.current?.focus();
+  }, [focusPanel, noStep]);
+
+  /** Every edit to the draft goes through here: what erp-api refused last time no longer describes it. */
+  function edit(next: Draft | null) {
+    setStored(next);
+    setStepErrors([]);
+    setSaveError(null);
+    setFocusPanel(false);
+    // With nothing left to save, a "someone saved first" notice no longer describes the draft (a new one is based on their version).
+    if (next === null || next.changes.length === 0) setConflict(null);
+  }
+
+  function change(next: Change) {
+    if (saving) return;
+    const after = withChange(draft, next);
+    if (next.kind === "remove" && next.key === current?.key) {
+      // The step now at the removed one's place opens, or the last one when it was last.
+      const rest = stepsOf(after);
+      const at = steps.findIndex((step) => step.key === next.key);
+      setSelectedKey(rest[Math.min(at, rest.length - 1)]?.key ?? null);
+    }
+    // The step just added opens beside the outline (on a phone it waits to be picked, so the sheet doesn't cover the list).
+    if (next.kind === "add") {
+      setSelectedKey(next.key);
+      // A sheet left "open" while there was no step to show would pop up over the outline now.
+      if (steps.length === 0) setStepOpen(false);
+    }
+    edit(after);
+    // The removed step's panel goes with it: the keyboard's place moves to the step that opens.
+    if (next.kind === "remove") setFocusPanel(true);
+  }
+
+  // A key is never reused, even one a removed or undone step had: undoing that removal would bring it back beside the new one.
+  function addStep(stepType: WorkflowStepType, doneBy: DoneBy) {
+    const taken = new Set([...draft.base, ...steps].map((step) => step.key));
+    for (const one of draft.changes) if (one.kind === "add") taken.add(one.key);
+    change({ kind: "add", key: newStepKey(stepType.key, taken), stepType, doneBy });
+  }
+
+  // Undoing replays the draft without the one change that caused a problem, not the latest one.
+  function undo(cause: number) {
+    if (saving) return;
+    edit(without(draft, cause));
+  }
+
+  const found = problems(draft);
+  const stepNames = new Map([...draft.base, ...steps].map((step) => [step.key, step.name] as const));
+  const defectNames = new Map(draft.base.flatMap((step) => (step.saved?.defects ?? []).map((defect) => [defect.defect_id, defect.name] as const)));
+  const payout = payoutKey(draft);
+
+  // Save is off while a rule is broken: one step names it, anything else points at the boxes above.
+  const broken = [...new Set(found.map((problem) => problem.stepKey))];
+  const onlyKey = broken.length === 1 ? broken[0] : null;
+  const blockedBy = broken.length === 0 ? null : onlyKey ? `Fix ${stepNames.get(onlyKey) ?? onlyKey} to save` : "Fix the problems above to save";
+  const count = draft.changes.length;
+
+  async function save() {
+    // Server errors name a step by its place in what was sent, so they're turned into keys now, before anything reorders.
+    const keys = steps.map((step) => step.key);
+    setStepErrors([]);
+    setSaveError(null);
+    setSaved(null);
+    setConflict(null);
+    setFocusPanel(false);
+    try {
+      const version = await saveSteps.mutateAsync(stepsBody(draft));
+      client.setQueryData<WorkflowDetail>(workflowKeys.one(workflow.id), (old) =>
+        old ? { ...old, current_version: version, steps_count: version.steps.length, changed_at: version.created_at } : old,
+      );
+      setStored(null);
+      setSaved(version.number === 1 ? "Saved as version 1." : `Saved as version ${version.number}. Pieces already in production stay on version ${version.number - 1}.`);
+    } catch (error) {
+      if (!isApiProblem(error)) {
+        setSaveError(SAVE_FAILED);
+        return;
+      }
+      if (error.status === 409 && error.code === "version_changed") {
+        // The draft stays as it is, still based on the version it started from, so another save answers the same way.
+        setConflict({ version: typeof error.current_version === "number" ? error.current_version : null, count });
+        return;
+      }
+      const mapped: StepError[] = [];
+      const rest: string[] = [];
+      for (const refusal of error.status === 400 ? (error.errors ?? []) : []) {
+        const place = /^steps\.(\d+)(?:\.|$)/.exec(refusal.path);
+        const stepKey = place ? keys[Number(place[1])] : undefined;
+        if (stepKey) mapped.push({ stepKey, text: refusal.message });
+        else rest.push(refusal.message);
+      }
+      setStepErrors(mapped);
+      if (rest.length > 0) setSaveError(rest.join(" "));
+      else if (mapped.length === 0) setSaveError(error.detail ?? SAVE_FAILED);
+    }
+  }
+
+  /** "See their version": the draft goes, and the workflow is read again. */
+  function dropDraft() {
+    setTheirs((now) => ({ ...now, open: false }));
+    setConflict(null);
+    edit(null);
+    void client.invalidateQueries({ queryKey: workflowKeys.one(workflow.id) });
+  }
+
+  /** The selected step's panel; it starts over when another step is picked. */
+  function stepPanel(hideTitle: boolean) {
+    if (!current) return null;
+    return (
+      <StepPanel
+        key={current.key}
+        step={current}
+        index={steps.indexOf(current)}
+        count={steps.length}
+        paid={current.key === payout}
+        problems={found.filter((problem) => problem.stepKey === current.key)}
+        changes={draft.changes}
+        editable={canEdit}
+        phone={phone}
+        defectNames={defectNames}
+        stepNames={stepNames}
+        hideTitle={hideTitle}
+        focusOnMount={focusPanel}
+        serverErrors={stepErrors.filter((one) => one.stepKey === current.key).map((one) => one.text)}
+        onChange={change}
+        onUndo={undo}
+      />
+    );
+  }
+
+  function select(key: string) {
+    setFocusPanel(false);
+    setSelectedKey(key);
+    if (!desktop) setStepOpen(true);
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-1 pt-1">
+        <Link href="/workflows" className="-ml-1 inline-flex w-fit items-center gap-0.5 rounded-md text-sm text-ink-2 outline-none hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50">
+          <ChevronLeft aria-hidden className="size-4" />
+          Workflows
+        </Link>
+        <div className="flex items-start gap-3">
+          <h1 className="min-w-0 flex-1 text-title font-semibold [overflow-wrap:anywhere]">{workflow.name}</h1>
+          {editable && (
+            <Button variant="secondary" className="min-h-11 shrink-0 md:min-h-0" onClick={() => setRenaming(true)}>
+              <Pencil aria-hidden />
+              {/* The space sits outside the hidden span: a name is worked out from each element trimmed. */}
+              Rename <span className="sr-only">workflow</span>
+            </Button>
+          )}
+        </div>
+        <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{metaText(workflow, timeZone)}</p>
+      </div>
+
+      {saved && (
+        <SettingsNotice key={saved} tone="info" onDismiss={() => setSaved(null)}>
+          {saved}
+        </SettingsNotice>
+      )}
+      {conflict && count > 0 && (
+        <SettingsNotice
+          tone="warn"
+          onDismiss={() => setConflict(null)}
+          action={
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => setTheirs({ open: true, count: conflict.count })}>
+                See their version
+              </Button>
+              <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => setConflict(null)}>
+                Keep editing
+              </Button>
+            </div>
+          }
+        >
+          {`${conflict.version === null ? "Someone saved a newer version" : `Someone saved version ${conflict.version}`} while you were editing. Your ${changesText(conflict.count)} aren't saved.`}
+        </SettingsNotice>
+      )}
+
+      <div className="flex min-h-0 flex-col gap-3 lg:grid lg:grid-cols-[440px_1fr] lg:items-start">
+        <section ref={stepsSection} tabIndex={-1} aria-label="Steps" className="flex min-h-0 flex-col rounded-[20px] bg-card p-2 outline-none md:p-3 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto">
+          <Outline
+            steps={steps}
+            selected={current?.key ?? null}
+            onSelect={select}
+            problems={found}
+            changes={draft.changes}
+            moved={moved(draft)}
+            added={added(draft)}
+            payoutKey={payout}
+            editable={canEdit}
+            onMove={(key, to) => change({ kind: "move", key, to })}
+            onUndo={undo}
+            addSlot={canEdit ?<AddStepButton onAdd={addStep} /> : undefined}
+            flagged={new Set(stepErrors.map((one) => one.stepKey))}
+          />
+        </section>
+        {desktop && (
+          <section aria-label="Step" className="min-h-48 rounded-[20px] bg-card p-5 lg:max-h-[calc(100dvh-14rem)] lg:overflow-y-auto">
+            {current ? stepPanel(false) : <p className="text-sm text-ink-2">Pick a step on the left to see what it carries.</p>}
+          </section>
+        )}
+      </div>
+
+      {saveError && (
+        <p role="alert" className="rounded-xl bg-late/10 px-3.5 py-2.5 text-sm text-late-ink [overflow-wrap:anywhere]">
+          {saveError}
+        </p>
+      )}
+      {editable && count > 0 && (
+        <SaveBar
+          count={count}
+          version={draft.basedOn}
+          blockedBy={blockedBy}
+          empty={steps.length === 0}
+          saving={saving}
+          offline={!online}
+          onUndo={() => edit(undoLast(draft))}
+          onDiscard={() => {
+            setConflict(null);
+            edit(null);
+          }}
+          onSave={() => void save()}
+        />
+      )}
+
+      {!desktop && current && (
+        <SidePanel open={stepOpen} width="narrow" label={current.name} onClose={() => setStepOpen(false)}>
+          <SidePanelHead>
+            <h2 className="min-w-0 flex-1 text-[17px] font-semibold [overflow-wrap:anywhere]">{current.name}</h2>
+          </SidePanelHead>
+          {/* The head carries the step's name, so the panel leaves its own out. */}
+          <SidePanelBody className="pt-4">{stepPanel(true)}</SidePanelBody>
+        </SidePanel>
+      )}
+
+      <LeaveDialog
+        open={guard.dialog.open}
+        leave={guard.dialog.leave}
+        stay={guard.dialog.stay}
+        title="Leave without saving?"
+        text={`Your ${changesText(count)} to ${workflow.name} will be lost.`}
+      />
+      <LeaveDialog
+        open={theirs.open}
+        leave={dropDraft}
+        stay={() => setTheirs((now) => ({ ...now, open: false }))}
+        title="Leave without saving?"
+        text={`Your ${changesText(theirs.count)} to ${workflow.name} will be lost.`}
+      />
+      <WorkflowNameDialog mode="rename" id={workflow.id} initial={workflow.name} open={renaming} onClose={() => setRenaming(false)} onSaved={() => {}} />
+    </>
+  );
+}
