@@ -1,0 +1,219 @@
+"use client";
+
+import { cn } from "cn";
+import { Plus } from "lucide-react";
+import { useId, useState } from "react";
+
+import { LoadFailure } from "@/components/data/load-failure";
+import { Button } from "@/components/ui/button";
+import { Command, CommandItem, CommandList, CommandInput } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { errorMessage } from "@/lib/api/error-message";
+import type { WorkflowStepType } from "@/lib/api/schema-types";
+import type { DoneBy } from "@/lib/workflows/draft";
+import { useCreateStepType, useStepTypes } from "@/lib/workflows/queries";
+
+/** erp-api's step type name: 1 to 200 characters. */
+const NAME_LIMIT = 200;
+/** The Create row's value in the list's selection; no step type's id looks like it. */
+const CREATE = "create-step";
+
+export interface AddStepProps {
+  /** Called with the step type to add and who does it, once it is known (a created one is made first). */
+  onAdd: (stepType: WorkflowStepType, doneBy: DoneBy) => void;
+  /** Called when the form is done or cancelled. */
+  onClose: () => void;
+  /** Called with the step type's name when a step of that name already existed and was added instead. */
+  onExisting?: (name: string) => void;
+}
+
+/**
+ * Add step at the end of the outline: a trigger that opens the form, and the notice that a created step
+ * turned out to exist already (the form is closed by then, so the notice sits beside the trigger).
+ */
+export function AddStepButton({ onAdd }: { onAdd: AddStepProps["onAdd"] }) {
+  const [open, setOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  return (
+    <div className="flex flex-col gap-2">
+      {notice !== null && (
+        <p role="status" className="rounded-xl bg-lilac px-3.5 py-2.5 text-sm text-ink [overflow-wrap:anywhere]">
+          {notice}
+        </p>
+      )}
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setNotice(null);
+        }}
+      >
+        <PopoverTrigger asChild>
+          <Button variant="secondary" className="w-fit">
+            <Plus aria-hidden />
+            Add step
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent aria-label="Add a step" align="start" className="w-96 max-w-[calc(100vw-1rem)] gap-3 p-3">
+          <AddStep onAdd={onAdd} onClose={() => setOpen(false)} onExisting={(name) => setNotice(`There’s already a step called ${name}, so it was added instead.`)} />
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+/**
+ * The form inside the popover: a combobox of the step types (typing filters; a name that isn't there offers
+ * Create), Who does it, then Cancel and Add step. Add stays off until a step and who does it are both chosen.
+ */
+export function AddStep({ onAdd, onClose, onExisting }: AddStepProps) {
+  const types = useStepTypes(true);
+  const create = useCreateStepType();
+  const [text, setText] = useState("");
+  // A step type's id, or CREATE; null while the person has only typed (a name that is on the list then counts as picked).
+  const [picked, setPicked] = useState<string | null>(null);
+  const [doneBy, setDoneBy] = useState<DoneBy | null>(null);
+  const [highlight, setHighlight] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const headingId = useId();
+
+  const query = text.trim();
+  const lower = query.toLowerCase();
+  const all = types.data ?? [];
+  const matches = all.filter((type) => type.name.toLowerCase().includes(lower));
+  // A name typed in another case still is the step on the list: Create isn't offered for it.
+  const exact = all.find((type) => type.name.toLowerCase() === lower);
+  const offerCreate = query !== "" && !exact;
+
+  const options = [...matches.map((type) => type.id), ...(offerCreate ? [CREATE] : [])];
+  const current = options.includes(highlight) ? highlight : (options[0] ?? "");
+
+  const chosenId = picked === CREATE ? (offerCreate ? CREATE : null) : (picked ?? exact?.id ?? null);
+  const chosenType = chosenId === null || chosenId === CREATE ? null : (all.find((type) => type.id === chosenId) ?? null);
+  const ready = (chosenType !== null || chosenId === CREATE) && doneBy !== null && !create.isPending;
+
+  function edit(next: string) {
+    setText(next);
+    setPicked(null);
+    setFailure(null);
+  }
+
+  async function submit() {
+    if (doneBy === null) return;
+    setFailure(null);
+    if (chosenType !== null) {
+      onAdd(chosenType, doneBy);
+      onClose();
+      return;
+    }
+    if (chosenId !== CREATE) return;
+    try {
+      const result = await create.mutateAsync({ name: query });
+      onAdd(result.stepType, doneBy);
+      if (result.existed) onExisting?.(result.stepType.name);
+      onClose();
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready) void submit();
+      }}
+    >
+      <h2 id={headingId} className="text-[15px] font-semibold">
+        Add a step
+      </h2>
+
+      <div className="flex flex-col gap-1.5">
+        <span aria-hidden className="text-sm font-medium text-ink">
+          Step
+        </span>
+        {types.isPending ? (
+          <p role="status" className="py-3 text-sm text-ink-2">
+            Loading steps…
+          </p>
+        ) : types.isError ? (
+          <LoadFailure error={types.error} fallback="The steps couldn't be loaded." onRetry={() => void types.refetch()} />
+        ) : (
+          <Command label="Step" shouldFilter={false} value={current} onValueChange={setHighlight} className="overflow-visible rounded-none! bg-transparent p-0">
+            {/* The wrapper's fixed 32px height gives way to a 44px one on touch screens. */}
+            <div className="pointer-coarse:**:data-[slot=input-group]:h-11!">
+              <CommandInput value={text} onValueChange={edit} maxLength={NAME_LIMIT} placeholder="Find or name a step" className="text-base md:text-sm" />
+            </div>
+            <CommandList className="mt-1 max-h-48">
+              {matches.map((type) => (
+                <CommandItem key={type.id} value={type.id} data-checked={chosenId === type.id ? "true" : "false"} onSelect={() => setPicked(type.id)} className="min-h-9 pointer-coarse:min-h-11">
+                  <span className="min-w-0 flex-1 truncate" title={type.name}>
+                    {type.name}
+                  </span>
+                </CommandItem>
+              ))}
+              {offerCreate && (
+                <CommandItem value={CREATE} data-checked={chosenId === CREATE ? "true" : "false"} onSelect={() => setPicked(CREATE)} className="min-h-9 pointer-coarse:min-h-11">
+                  <Plus aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{`Create “${query}”`}</span>
+                </CommandItem>
+              )}
+            </CommandList>
+            {offerCreate && (
+              <p className="px-2 pt-1.5 text-caption text-ink-2">
+                {matches.length === 0 ? "No step on the list matches. A new step isn’t priced yet, so it always runs." : "A new step isn’t priced yet, so it always runs."}
+              </p>
+            )}
+          </Command>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span id={`${headingId}-who`} className="text-sm font-medium text-ink">
+          Who does it
+        </span>
+        <div role="group" aria-labelledby={`${headingId}-who`} className="inline-flex w-fit rounded-lg bg-panel-soft p-0.5">
+          {(
+            [
+              { value: "partner", label: "A partner" },
+              { value: "workspace", label: "In-house" },
+            ] as const
+          ).map((option) => {
+            const pressed = option.value === doneBy;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => setDoneBy(option.value)}
+                className={cn(
+                  "min-h-9 rounded-md px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+                  pressed ? "bg-ink text-white" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {failure !== null && (
+        <p role="alert" className="text-sm text-late-ink [overflow-wrap:anywhere]">
+          {failure}
+        </p>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!ready}>
+          Add step
+        </Button>
+      </div>
+    </form>
+  );
+}
