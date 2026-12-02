@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { signedInClients } from "../../../test/api-clients";
 import { FAKE_API_URL, NORTHCAST_ID, PARTNER, STAFF } from "../../../test/fake-erp-api/seed";
+import { WORKFLOW } from "../../../test/fake-erp-api/production";
 import { server } from "../../../test/msw";
 
 import {
@@ -34,6 +35,15 @@ describe("startUpload", () => {
   it("sends an Idempotency-Key", async () => {
     await startUpload(signedInClients(STAFF), DESIGN, stl());
     const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname === "/files");
+    expect(start?.headers.get("idempotency-key")).toBeTruthy();
+  });
+
+  it("starts a SOP on the workflow's route with an Idempotency-Key, whatever its type", async () => {
+    const pdf = new File(["%PDF"], "how-to.pdf", { type: "application/pdf" });
+    const started = await startUpload(signedInClients(STAFF), { area: "sop", workflowId: WORKFLOW.id }, pdf);
+    expect(started.fileId).toBeTruthy();
+    expect(started.versionId).toBeTruthy();
+    const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname === `/workflow/workflows/${WORKFLOW.id}/sop-uploads`);
     expect(start?.headers.get("idempotency-key")).toBeTruthy();
   });
 

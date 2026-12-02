@@ -24,7 +24,8 @@ import {
 export type UploadPhase = "idle" | "uploading" | "completing" | "measuring" | "done" | "failed" | "expired";
 
 interface Run {
-  step: Exclude<UploadPhase, "done">;
+  /** `done` only for a how-to document, which nothing measures. */
+  step: UploadPhase;
   progress: number;
   /** The last file passed to `upload`: what a card shows while it goes. */
   file?: { name: string; size: number };
@@ -91,7 +92,8 @@ export function useUpload(target: UploadTarget, options: { clients?: UploadClien
         });
         update({ step: "completing", progress: 1 });
         await completeUpload(clients, target, started.fileId, started.versionId);
-        update({ step: "measuring" });
+        // A how-to document is ready once completed (erp-api's download only needs it uploaded); nothing is measured.
+        update({ step: target.area === "sop" ? "done" : "measuring" });
       } catch (error) {
         update(failure(error));
       }

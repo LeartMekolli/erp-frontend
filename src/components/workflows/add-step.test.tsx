@@ -132,7 +132,7 @@ describe("Add step", () => {
             status: 409,
             code: "name_taken",
             detail: "A step with this name already exists",
-            step_type: { id: "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", key: "engraving", name: "Engraving", priced: true },
+            step_type: { id: "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", key: "engraving", name: "Engraving", priced: true, active: true },
           },
           { status: 409 },
         ),

@@ -169,6 +169,9 @@ export type TransitionListItem = JsonOk<"/workflow/transitions", "get">["data"][
 export type DefectListItem = JsonOk<"/workflow/defects", "get">["data"][number];
 export type Defect = DefectListItem;
 
+/** `POST /workflow/defects`' 201 (and its 409 `name_taken`): a defect without its usage. `PATCH` answers the same. */
+export type CreatedDefect = JsonCreated<"/workflow/defects", "post">;
+
 /** `GET /workflow/skills`: a skill a step can require, archived ones included. */
 export type WorkflowSkill = JsonOk<"/workflow/skills", "get">["data"][number];
 
