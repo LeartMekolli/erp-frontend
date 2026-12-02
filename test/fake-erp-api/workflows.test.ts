@@ -307,6 +307,14 @@ describe("fake erp-api workflows", () => {
     ]);
   });
 
+  it("refuses expected minutes of 0, as erp-api does", () => {
+    const s = store();
+    const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
+    for (const expected_minutes of ["0", "0.000"]) {
+      expect(refusal(save(s, [{ ...print, expected_minutes }, ...rest])).paths).toEqual(["steps.0.expected_minutes"]);
+    }
+  });
+
   it("keeps who does a step when the body leaves it out, and gives a new step to the partner", () => {
     const s = store();
     const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];

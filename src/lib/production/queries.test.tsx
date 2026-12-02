@@ -139,10 +139,11 @@ describe("History's queries", () => {
     expect(Object.fromEntries(asked.searchParams)).toEqual({ move_id: "11111111-0000-4000-8000-000000000001", group_id: GROUP, limit: "200" });
   });
 
-  it("lists the defects and who has moved pieces of a product type", async () => {
+  it("lists the defects, turned-off ones too, and who has moved pieces of a product type", async () => {
     const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), people: useMoveActors(WORKFLOW_ID) }));
     await waitFor(() => expect(result.current.people.isSuccess && result.current.defects.isSuccess).toBe(true));
-    expect(result.current.defects.data?.map((defect) => defect.key)).toEqual(["crack", "porosity", "scratch"]);
+    // Old moves may have recorded a defect that has since been turned off, so History can still filter by it.
+    expect(result.current.defects.data?.map((defect) => defect.key)).toEqual(["crack", "old_crack", "porosity", "scratch"]);
     expect(result.current.people.data?.map((person) => person.name)).toEqual(["Ana Ruiz"]);
     expect(urls.find((u) => u.pathname === "/workflow/moves/actors")!.searchParams.get("workflow_id")).toBe(WORKFLOW_ID);
   });

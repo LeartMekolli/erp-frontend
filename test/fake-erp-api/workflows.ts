@@ -210,6 +210,9 @@ function checkStep(step: StepInput, at: string, add: (path: string, message: str
   if (badOptionalUuid(step.sop_file_version_id)) add(`${at}.sop_file_version_id`, "Invalid UUID");
   if (step.expected_minutes !== undefined && step.expected_minutes !== null && (typeof step.expected_minutes !== "string" || !AMOUNT.test(step.expected_minutes))) {
     add(`${at}.expected_minutes`, "must be a decimal with at most 6 places, such as 0.85");
+  } else if (typeof step.expected_minutes === "string" && Number(step.expected_minutes) === 0) {
+    // As erp-api's positiveAmountSchema (PR #47): the format is checked first, then above 0. The format allows no sign.
+    add(`${at}.expected_minutes`, "must be greater than 0");
   }
   if (step.checklist !== undefined && (!Array.isArray(step.checklist) || step.checklist.length > 50)) {
     add(`${at}.checklist`, Array.isArray(step.checklist) ? "Too big: expected array to have <=50 items" : "Invalid input: expected array");
