@@ -12,10 +12,11 @@ import { dayKey } from "@/lib/format/dates";
 import { useFormat } from "@/lib/format/use-format";
 import { groupByDay } from "@/lib/production/history";
 import { DEFAULT_HISTORY, moveListQuery, setFilterCount } from "@/lib/production/move-list";
-import { useDefects, useMoveActors, useMoveList, useWorkflowVersion, useWorkflows } from "@/lib/production/queries";
+import { useMoveActors, useMoveList, useWorkflowVersion, useWorkflows } from "@/lib/production/queries";
 import type { StepRules } from "@/lib/production/shape";
 import { staffRules } from "@/lib/production/staff";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useDefects } from "@/lib/workflows/queries";
 
 import { PhoneFilters, WideFilters, type FilterOptions, type MoveFilters } from "./history-filters";
 import { MoveDetails } from "./move-details";

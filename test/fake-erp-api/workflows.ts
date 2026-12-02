@@ -134,7 +134,13 @@ const RESTRICTED_NAME = "[a-z0-9][a-z0-9!#$&^_.+-]{0,126}";
 const CONTENT_TYPE = new RegExp(`^${RESTRICTED_NAME}/${RESTRICTED_NAME}$`);
 /** `FILE_MAX_BYTES`' default (`config/env.ts:94-99`). */
 const FILE_MAX_BYTES = 104_857_600;
-/** A SOP upload that has finished: its bytes are in and the version no longer waits (`sop.controller.ts`, `workflows.service.ts:455`). */
+/**
+ * A SOP upload that has finished: its bytes are in and the version no longer waits (`sop.controller.ts`).
+ * The fake is deliberately ahead of erp-api here: on save, erp-api accepts a new SOP only while its version is
+ * `uploaded` (`workflows.service.ts:467`), so one that has been measured is refused. That's a flaw in erp-api,
+ * listed in `backend-todos.md` ("A new SOP is refused on save once erp-api has measured it"). Once it's fixed the
+ * fake and erp-api agree; until then a new SOP's save can pass here and fail against the real API.
+ */
 const FINISHED: readonly SopVersion["status"][] = ["uploaded", "measuring", "measured"];
 
 /** The categories the seed sets to a workflow: the same ones the people settings name. */
