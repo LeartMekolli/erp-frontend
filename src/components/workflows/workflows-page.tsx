@@ -227,11 +227,12 @@ function WorkflowsTable({ workflows, canWrite, timeZone }: { workflows: Workflow
                 >
                   {/*
                     `max-w-0` gives the cell only its share of the width (all that's left on a phone, 26% from 640px), so a long name
-                    is cut, not the table widened: a truncated name's full length would otherwise set the column's width.
+                    is cut, not the table widened: a name's full length would otherwise set the column's width. The name wraps
+                    to two lines (`line-clamp-2`) so more of it can be read than on one line; `title` gives the rest to a mouse.
                   */}
                   <Cell className="w-full max-w-0 sm:w-[26%]">
                     <div className="flex min-w-0 flex-col pointer-coarse:min-h-11 pointer-coarse:justify-center">
-                      <Link href={workflowHref(workflow)} title={workflow.name} className="truncate font-semibold text-ink outline-none hover:underline">
+                      <Link href={workflowHref(workflow)} title={workflow.name} className="line-clamp-2 font-semibold text-ink outline-none [overflow-wrap:anywhere] hover:underline">
                         {workflow.name}
                       </Link>
                       {full && <span className="truncate text-caption text-ink-2">{version}</span>}

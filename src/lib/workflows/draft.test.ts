@@ -359,6 +359,16 @@ describe("a step's rules", () => {
     expect(edited({ kind: "payout", key: "print" }, { kind: "payout", key: "finish" }).changes).toEqual([]);
   });
 
+  it("settles choosing the default payout step of a version that names none", () => {
+    // The version names no payout step, so erp-api pays at the last partner step: Finish.
+    const saved = draftFrom(detail(STEPS, null));
+    expect(withChange(saved, { kind: "payout", key: "finish" }).changes).toEqual([]);
+
+    // Another step is a real change, and choosing the default again settles back to 0.
+    expect(withChange(saved, { kind: "payout", key: "print" }).changes).toHaveLength(1);
+    expect(withChange(withChange(saved, { kind: "payout", key: "print" }), { kind: "payout", key: "finish" }).changes).toEqual([]);
+  });
+
   it("gives an added step its own empty rules, and sends a section change on it", () => {
     const draft = edited(add);
     const engraving = stepsOf(draft).find((step) => step.key === "engraving")!;

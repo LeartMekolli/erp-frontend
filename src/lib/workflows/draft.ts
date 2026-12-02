@@ -115,11 +115,20 @@ export function stepsOf(draft: Draft): DraftStep[] {
   return draft.changes.reduce(apply, draft.base);
 }
 
+/**
+ * The step partners are paid at once erp-api has resolved it (`payoutStepId`): the named one, else the last partner
+ * step, else none. A saved version names none only when the version holds no explicit one, which means the default.
+ */
+function effectivePayout(steps: DraftStep[], named: string | null): string | null {
+  return named ?? steps.filter((step) => step.doneBy === "partner").at(-1)?.key ?? null;
+}
+
 /** Whether the steps on screen are the saved ones exactly: same steps, order, names, who does them, rules and payout step. */
 function unchanged(draft: Draft): boolean {
   const steps = stepsOf(draft);
   return (
-    chosenPayout(draft) === draft.payoutStep &&
+    // Choosing the step the saved version pays at by default is no change, even when the version doesn't name it.
+    effectivePayout(steps, chosenPayout(draft)) === effectivePayout(draft.base, draft.payoutStep) &&
     steps.length === draft.base.length &&
     steps.every((step, index) => {
       const saved = draft.base[index]!;
