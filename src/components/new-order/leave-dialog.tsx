@@ -16,12 +16,17 @@ export function LeaveDialog({
   stay,
   title = COPY.leave.title,
   text = COPY.leave.text,
+  stayLabel = COPY.leave.stay,
+  leaveLabel = COPY.leave.leave,
 }: {
   open: boolean;
   leave: () => void;
   stay: () => void;
   title?: string;
   text?: string;
+  /** The words of the two buttons, when "Stay" and "Leave" don't fit what is being left. */
+  stayLabel?: string;
+  leaveLabel?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && stay()}>
@@ -34,10 +39,10 @@ export function LeaveDialog({
         {/* Top to bottom on a phone (not the footer's reverse), so Stay is first both on screen and by Tab. */}
         <DialogFooter className="flex-col sm:flex-row">
           <Button type="button" className="min-h-11" onClick={stay}>
-            {COPY.leave.stay}
+            {stayLabel}
           </Button>
           <Button type="button" variant="outline" className="min-h-11" onClick={leave}>
-            {COPY.leave.leave}
+            {leaveLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

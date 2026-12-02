@@ -155,7 +155,7 @@ export function checkText(item: WorkflowStep["checklist"][number]): string {
 }
 
 /** What a defect does to the piece. `names` maps step keys to names; `stepKey` is the step the defect sits on. */
-export function defectText(defect: WorkflowStep["defects"][number], stepKey: string, names: Map<string, string>): string {
+export function defectText(defect: Pick<WorkflowStep["defects"][number], "outcome" | "rework_to">, stepKey: string, names: Map<string, string>): string {
   switch (defect.outcome) {
     case "rework": {
       const target = defect.rework_to ?? stepKey;

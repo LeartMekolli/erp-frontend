@@ -65,12 +65,13 @@ const HANDLE =
 
 /**
  * One row's drag and drop: the row is both the dragged node and a place to drop, the handle starts the drag.
- * `enabled` false (someone who can't edit) leaves it still and gives no handle.
+ * `enabled` false (someone who can't edit) leaves it still and gives no handle. `waiting` (a section is open)
+ * keeps the handle but disabled, so the row can't be dragged until the section is closed.
  */
-export function useOutlineRow(key: string, name: string, enabled: boolean) {
+export function useOutlineRow(key: string, name: string, enabled: boolean, waiting = false) {
   // Destructured, as the board's `useCardDrag` does: the React Compiler's lint reads any property of an object
   // holding a ref setter (`drag.setActivatorNodeRef`) as reading a ref during render.
-  const { setNodeRef: setDragRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useDraggable({ id: key, disabled: !enabled });
+  const { setNodeRef: setDragRef, setActivatorNodeRef, attributes, listeners, transform, isDragging } = useDraggable({ id: key, disabled: !enabled || waiting });
   const { setNodeRef: setDropRef } = useDroppable({ id: key });
   const setNodeRef = (node: HTMLLIElement | null) => {
     setDragRef(node);
@@ -78,7 +79,7 @@ export function useOutlineRow(key: string, name: string, enabled: boolean) {
   };
   const style: CSSProperties = { transform: CSS.Translate.toString(transform) };
   const handle: ReactNode = enabled ? (
-    <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Drag ${name}`} className={cn(HANDLE, "ml-1")}>
+    <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} disabled={waiting} aria-label={`Drag ${name}`} className={cn(HANDLE, "ml-1", waiting && "cursor-not-allowed opacity-50")}>
       <GripVertical aria-hidden className="size-4" />
     </button>
   ) : null;

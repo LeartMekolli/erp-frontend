@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Change, DraftStep, Problem } from "@/lib/workflows/draft";
-import { EMPTY_RULES, rulesOf } from "@/lib/workflows/rules";
+import { EMPTY_RULES, rulesOf, type SectionKey } from "@/lib/workflows/rules";
 
 import { STEPS } from "../../../test/fake-erp-api/production";
 
@@ -19,6 +19,7 @@ const stepNames = new Map(STEPS.map((step) => [step.key, step.name] as const));
 function panel(key: string, props: Partial<StepPanelProps> = {}) {
   const onChange = vi.fn<(change: Change) => void>();
   const onUndo = vi.fn<(cause: number) => void>();
+  const onOpen = vi.fn<(section: SectionKey | null) => void>();
   const index = STEPS.findIndex((step) => step.key === key);
   render(
     <StepPanel
@@ -31,12 +32,18 @@ function panel(key: string, props: Partial<StepPanelProps> = {}) {
       editable
       phone={false}
       stepNames={stepNames}
+      sectionErrors={new Map()}
+      open={null}
+      onOpen={onOpen}
+      skills={new Map()}
+      defects={[]}
+      workflowId="workflow-1"
       onChange={onChange}
       onUndo={onUndo}
       {...props}
     />,
   );
-  return { onChange, onUndo };
+  return { onChange, onUndo, onOpen };
 }
 
 describe("StepPanel", () => {
@@ -66,8 +73,10 @@ describe("StepPanel", () => {
     const customer = within(screen.getByRole("region", { name: "Customer and timing" }));
     expect(customer.getByText("Hidden from the customer")).toBeInTheDocument();
     expect(customer.getByText("Not set")).toBeInTheDocument();
+    expect(customer.getByText("How-to (SOP)")).toBeInTheDocument();
 
-    expect(screen.getByText("These rules go into the next version unchanged. Changing them comes later.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Who may do it" })).getByText("Anyone")).toBeInTheDocument();
+    expect(screen.queryByText(/go into the next version unchanged/)).not.toBeInTheDocument();
   });
 
   it("says where partners are paid, and shows a step's checks", () => {
@@ -79,11 +88,43 @@ describe("StepPanel", () => {
     expect(checks.getByText("Yes or no; must be yes · Required")).toBeInTheDocument();
   });
 
-  it("says a step added in this draft carries no rules yet", () => {
+  it("reads a step added in this draft from the draft's own rules: none yet", () => {
     const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
     panel("final_qc", { step: added, index: 4, count: 5 });
-    expect(screen.getByText("A new step starts with no checks, defects or photo rules, so pieces pass straight through it. Setting those comes later.")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Checks" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "When a piece fails" })).getByText("None")).toBeInTheDocument();
+    expect(screen.queryByText(/A new step starts with no checks/)).not.toBeInTheDocument();
+  });
+
+  it("reads the draft's rules, not the saved step's", () => {
+    const step = draftStep("finish");
+    panel("finish", { step: { ...step, rules: { ...step.rules, checklist: [] } } });
+    expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
+  });
+
+  it("says a partner step's people are the partner's, with no Edit", () => {
+    panel("finish");
+    expect(within(screen.getByRole("region", { name: "Who may do it" })).getByText("A partner’s own team does this step.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Who may do it" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("lets a broken skill rule on a partner step be fixed: its section has Edit then", () => {
+    const problem: Problem = { stepKey: "finish", kind: "skill_on_partner", text: "Only in-house steps can require a skill, and this one does.", section: "skill", cause: 0 };
+    panel("finish", { problems: [problem], changes: [{ kind: "who", key: "finish", doneBy: "partner" }] });
+    expect(within(screen.getByRole("region", { name: "Who may do it" })).getByRole("button", { name: "Edit" })).toBeEnabled();
+  });
+
+  it("offers Fix in the section of a broken rule beside the undo, and opens that section", async () => {
+    const problem: Problem = { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Finish, which now comes after it.", section: "failing", cause: 0 };
+    const { onOpen } = panel("final_qc", { problems: [problem], changes: [{ kind: "move", key: "finish", to: 2 }] });
+    await userEvent.click(screen.getByRole("button", { name: "Fix in When a piece fails" }));
+    expect(onOpen).toHaveBeenCalledWith("failing");
+  });
+
+  it("has no Fix button for a problem no section owns", () => {
+    const problem: Problem = { stepKey: "finish", kind: "payout_in_house", text: "Partners are paid when Finish passes, so it has to stay a partner step.", section: null, cause: 0 };
+    panel("finish", { problems: [problem], changes: [{ kind: "who", key: "finish", doneBy: "workspace" }] });
+    expect(screen.queryByRole("button", { name: /^Fix in/ })).not.toBeInTheDocument();
   });
 
   it("disables Move up on the first step", () => {
