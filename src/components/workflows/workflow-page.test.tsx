@@ -11,10 +11,10 @@ import { renderAs } from "../../../test/render";
 
 import { WorkflowPage } from "./workflow-page";
 
-const navigation = vi.hoisted(() => ({ id: "", notFound: vi.fn() }));
+const navigation = vi.hoisted(() => ({ id: "", notFound: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: navigation.id }),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
   usePathname: () => `/workflows/${navigation.id}`,
   notFound: navigation.notFound,
 }));
@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 beforeEach(() => {
   navigation.id = WORKFLOW.id;
   navigation.notFound.mockReset();
+  navigation.push.mockReset();
   setScreenWidth(1280);
 });
 
@@ -76,8 +77,7 @@ describe("WorkflowPage", () => {
     const title = await screen.findByRole("heading", { level: 1, name: long });
     expect(title.className).toContain("[overflow-wrap:anywhere]");
     for (const step of ["Print", "Finish", "Final QC", "Packing"]) {
-      expect(within(row(step)).getByText(step).className).toContain("truncate");
-    }
+      expect(within(row(step)).getByText(step).className).toContain("truncate");    }
   });
 
   it("renames the workflow from the title row", async () => {
@@ -406,6 +406,96 @@ describe("WorkflowPage", () => {
       expect(edit("Checks")).toBeEnabled();
     });
 
+    it("opens the first refused step when it isn't the one on screen, with its message under the section", async () => {
+      server.use(
+        http.put(`${FAKE_API_URL}/workflow/workflows/:id/steps`, () =>
+          HttpResponse.json(
+            {
+              type: "urn:problem:validation",
+              title: "Validation failed",
+              status: 400,
+              errors: [
+                { path: "steps.2.checklist.0.label", message: "Label is too long" },
+                { path: "steps.1.fail.min_photos", message: "Too many photos" },
+              ],
+            },
+            { status: 400 },
+          ),
+        ),
+      );
+      await open();
+      await renamePacking();
+      expect(row("Boxing")).toHaveAttribute("aria-current", "true");
+      await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+
+      // Nothing was clicked: the first refused step in the outline's order (Finish, at place 1) opens by itself.
+      await waitFor(() => expect(row("Finish")).toHaveAttribute("aria-current", "true"));
+      expect(row("Boxing")).not.toHaveAttribute("aria-current");
+      expect(within(screen.getByRole("region", { name: "Step" })).getByRole("heading", { name: "Finish" })).toBeInTheDocument();
+      expect(await sectionOf("Photos, comments and sampling").findByText("Too many photos")).toBeInTheDocument();
+      expect(edit("Photos, comments and sampling")).toBeEnabled();
+    });
+
+    it("clears the refusal of the step that was edited and leaves the other steps' refusals", async () => {
+      server.use(
+        http.put(`${FAKE_API_URL}/workflow/workflows/:id/steps`, () =>
+          HttpResponse.json(
+            {
+              type: "urn:problem:validation",
+              title: "Validation failed",
+              status: 400,
+              errors: [
+                { path: "steps.2.checklist.0.label", message: "Label is too long" },
+                { path: "steps.1.fail.min_photos", message: "Too many photos" },
+              ],
+            },
+            { status: 400 },
+          ),
+        ),
+      );
+      await open();
+      await renamePacking();
+      await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+      await waitFor(() => expect(row("Finish")).toHaveAttribute("aria-current", "true"));
+      expect(row("Finish")).toHaveTextContent("Fix");
+      expect(row("Final QC")).toHaveTextContent("Fix");
+
+      // Finish is the open step: renaming it fixes what was refused about it, and nothing else.
+      await userEvent.click(screen.getByRole("button", { name: "Rename" }));
+      const dialog = await screen.findByRole("dialog", { name: "Rename step" });
+      const name = within(dialog).getByRole("textbox", { name: "Name" });
+      await userEvent.clear(name);
+      await userEvent.type(name, "Polish");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+      await screen.findByRole("button", { name: /^Polish\b/ });
+      expect(row("Polish")).not.toHaveTextContent("Fix");
+      expect(screen.queryByText("Too many photos")).not.toBeInTheDocument();
+      expect(row("Final QC")).toHaveTextContent("Fix");
+      await userEvent.click(row("Final QC"));
+      expect(await sectionOf("Checks").findByText("Label is too long")).toBeInTheDocument();
+    });
+
+    it("asks before the Workflows link is followed while a section is open, and keeps the form on Keep editing", async () => {
+      await open();
+      await userEvent.click(row("Finish"));
+      await userEvent.click(edit("Checks"));
+
+      await userEvent.click(screen.getByRole("link", { name: "Workflows" }));
+      const ask = await screen.findByRole("dialog", { name: "Stop editing Checks?" });
+      expect(within(ask).getByText("What you typed in Checks will be lost. Your other changes stay.")).toBeInTheDocument();
+      expect(navigation.push).not.toHaveBeenCalled();
+      await userEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(sectionOf("Checks").getByRole("button", { name: "Done" })).toBeInTheDocument();
+      expect(navigation.push).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("link", { name: "Workflows" }));
+      await userEvent.click(within(await screen.findByRole("dialog", { name: "Stop editing Checks?" })).getByRole("button", { name: "Stop editing" }));
+      await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/workflows"));
+    });
+
     it("opens When a piece fails from the broken rule's Fix button", async () => {
       await open();
       await userEvent.click(row("Finish"));
@@ -441,5 +531,25 @@ describe("WorkflowPage", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(row("Final QC")).toHaveFocus());
+  });
+
+  it("closes only the open section on Esc in the sheet at 768, without asking, then closes the sheet on the next Esc", async () => {
+    setScreenWidth(768);
+    renderAs(STAFF, <WorkflowPage />);
+    await screen.findByRole("heading", { level: 1, name: "Standard production" });
+    await userEvent.click(row("Finish"));
+    const sheet = await screen.findByRole("dialog", { name: "Finish" });
+    const checks = () => within(within(sheet).getByRole("region", { name: "Checks" }));
+    await userEvent.click(checks().getByRole("button", { name: "Edit" }));
+    expect(checks().getByRole("button", { name: "Done" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(checks().queryByRole("button", { name: "Done" })).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Finish" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Stop editing Checks?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

@@ -144,7 +144,9 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   const desktop = useMediaQuery("(min-width: 1024px)");
   const phone = !useMediaQuery("(min-width: 640px)");
 
-  const draft = stored !== null && stored.changes.length > 0 ? stored : draftFrom(workflow);
+  // While a section is open the draft stays on the version it was opened against, even with no changes yet: a newer
+  // version read meanwhile mustn't slip under what's being typed, or Save would send the new base and overwrite it.
+  const draft = stored !== null && (stored.changes.length > 0 || open !== null) ? stored : draftFrom(workflow);
   const steps = stepsOf(draft);
   // The first step is open until another is picked; a step that's gone (undone, removed) leaves the first.
   const current = steps.find((step) => step.key === selectedKey) ?? steps[0] ?? null;
@@ -155,7 +157,11 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   /** Opens a section's form on the selected step, or closes the open one. A question about leaving it is moot either way. */
   function setOpen(section: SectionKey | null) {
     setPending(null);
-    if (section !== null) setLastSection(section);
+    if (section !== null) {
+      setLastSection(section);
+      // Opening freezes the draft as it is now (see `draft` above). One already open keeps its own.
+      if (open === null) setStored(draft);
+    }
     setOpenState(section !== null && current ? { stepKey: current.key, section } : null);
   }
 
@@ -165,10 +171,21 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
     if (focusPanel && noStep) stepsSection.current?.focus();
   }, [focusPanel, noStep]);
 
-  /** Every edit to the draft goes through here: what erp-api refused last time no longer describes it. */
-  function edit(next: Draft | null) {
+  /**
+   * Every edit to the draft goes through here. What erp-api refused about the step the edit touched may be fixed now, so
+   * it goes (for a section change, only what that section owns, and what no section owns); what it refused about other
+   * steps still stands. With no `touched` change (Discard, "See their version") every refusal goes.
+   */
+  function edit(next: Draft | null, touched?: Change) {
     setStored(next);
-    setStepErrors([]);
+    const alive = new Set(stepsOf(next ?? draftFrom(workflow)).map((step) => step.key));
+    setStepErrors((now) =>
+      touched === undefined
+        ? []
+        : now.filter(
+            (one) => alive.has(one.stepKey) && (one.stepKey !== touched.key || (touched.kind === "section" && one.section !== null && one.section !== touched.section)),
+          ),
+    );
     setSaveError(null);
     setFocusPanel(false);
     // With nothing left to save, a "someone saved first" notice no longer describes the draft (a new one is based on their version).
@@ -190,7 +207,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       // A sheet left "open" while there was no step to show would pop up over the outline now.
       if (steps.length === 0) setStepOpen(false);
     }
-    edit(after);
+    edit(after, next);
     // The removed step's panel goes with it: the keyboard's place moves to the step that opens.
     if (next.kind === "remove") setFocusPanel(true);
   }
@@ -205,7 +222,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   // Undoing replays the draft without the one change that caused a problem, not the latest one.
   function undo(cause: number) {
     if (saving) return;
-    edit(without(draft, cause));
+    edit(without(draft, cause), draft.changes[cause]);
   }
 
   const found = problems(draft);
@@ -253,6 +270,9 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         else rest.push(refusal.message);
       }
       setStepErrors(mapped);
+      // The first refused step in the outline opens, as a click on its row would, so the message under its section is in view.
+      const first = keys.find((key) => mapped.some((one) => one.stepKey === key));
+      if (first) openStep(first);
       if (rest.length > 0) setSaveError(rest.join(" "));
       else if (mapped.length === 0) setSaveError(error.detail ?? SAVE_FAILED);
     }
@@ -388,7 +408,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
             </div>
           }
         >
-          {`${conflict.version === null ? "Someone saved a newer version" : `Someone saved version ${conflict.version}`} while you were editing. Your ${changesText(conflict.count)} aren't saved.`}
+          {`${conflict.version === null ? "Someone saved a newer version" : `Someone saved version ${conflict.version}`} while you were editing. Your ${changesText(conflict.count)} ${conflict.count === 1 ? "isn't" : "aren't"} saved.`}
         </SettingsNotice>
       )}
 
@@ -435,7 +455,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
           offline={!online}
           editing={open ? sectionTitle(open.section) : null}
           changes={draft.changes.map((one) => changeText(one, [...steps, ...draft.base]))}
-          onUndo={() => edit(undoLast(draft))}
+          onUndo={() => edit(undoLast(draft), draft.changes.at(-1))}
           onDiscard={() => {
             setConflict(null);
             edit(null);
@@ -445,7 +465,18 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       )}
 
       {!desktop && current && (
-        <SidePanel open={stepOpen} width="narrow" label={current.name} onClose={closeSheet}>
+        <SidePanel
+          open={stepOpen}
+          width="narrow"
+          label={current.name}
+          onClose={closeSheet}
+          // As on desktop, Esc is the open section's Cancel and the sheet stays; with none open it closes the sheet.
+          onEscapeKeyDown={(event) => {
+            if (open === null) return;
+            event.preventDefault();
+            setOpen(null);
+          }}
+        >
           <SidePanelHead>
             <h2 className="min-w-0 flex-1 text-[17px] font-semibold [overflow-wrap:anywhere]">{current.name}</h2>
           </SidePanelHead>
