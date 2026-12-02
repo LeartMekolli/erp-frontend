@@ -111,6 +111,30 @@ describe("step types", () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
   });
 
+  it("puts a new step type into the Steps tab's list too, used nowhere, and leaves a taken name out of it", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ list: useStepTypeList(), create: useCreateStepType() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    const before = result.current.list.data!.length;
+
+    await act(async () => {
+      await result.current.create.mutateAsync({ name: "Engraving" });
+    });
+    const added = result.current.list.data!.find((type) => type.name === "Engraving");
+    expect(added).toMatchObject({ priced: false, active: true, used_by: { workflows: [], products: [], categories: [], option_values: [] } });
+    expect(result.current.list.data).toHaveLength(before + 1);
+
+    await act(async () => {
+      await result.current.create.mutateAsync({ name: "print" });
+    });
+    expect(result.current.list.data).toHaveLength(before + 1);
+  });
+
+  it("only asks for the Steps tab's list when enabled", async () => {
+    const { result } = renderHookAs(STAFF, () => useStepTypeList(false));
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(result.current.data).toBeUndefined();
+  });
+
   it("rejects with the problem for a name that is too long", async () => {
     const { result } = renderHookAs(STAFF, () => useCreateStepType());
     let error: unknown;

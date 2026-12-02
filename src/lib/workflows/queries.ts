@@ -69,8 +69,11 @@ export function useStepTypes(enabled: boolean) {
   });
 }
 
-/** Every step type with turned-off ones, by name, each with where it is used. For the Steps tab. */
-export function useStepTypeList() {
+/**
+ * Every step type with turned-off ones, by name, each with where it is used. For the Steps tab. `enabled` is false to
+ * only read what the tab has already loaded (its count in the tab's title), without asking erp-api.
+ */
+export function useStepTypeList(enabled = true) {
   return useQuery({
     queryKey: workflowKeys.stepTypeList,
     queryFn: async (): Promise<StepTypeListItem[]> => {
@@ -78,6 +81,7 @@ export function useStepTypeList() {
       if (!data) throw problemFrom(error, response);
       return [...data.data].sort(byName);
     },
+    enabled,
   });
 }
 
@@ -232,6 +236,10 @@ export function useCreateStepType() {
         client.setQueryData<WorkflowStepType[]>(workflowKeys.stepTypes, (types) => (types ? [...types.filter((type) => type.id !== stepType.id), stepType].sort(byName) : types));
       if (data) {
         keep(data);
+        // A new step type is used nowhere yet, and the answer carries no `used_by`: the Steps tab's list has it as it is.
+        client.setQueryData<StepTypeListItem[]>(workflowKeys.stepTypeList, (types) =>
+          types ? [...types.filter((type) => type.id !== data.id), { ...data, used_by: { workflows: [], products: [], categories: [], option_values: [] } }].sort(byName) : types,
+        );
         return { stepType: data, existed: false };
       }
       const problem = problemFrom(error, response);
