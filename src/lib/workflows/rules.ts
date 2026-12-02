@@ -228,8 +228,10 @@ export function checkCustomer(value: SectionValue<"customer">): FormError[] {
     if (name === "") errors.push({ at: "customer.name", text: "Enter what customers see" });
     else if (name.length > 200) errors.push({ at: "customer.name", text: "Up to 200 characters" });
   }
-  if (value.expected_minutes !== null && !decimalOrNull(value.expected_minutes).ok) {
-    errors.push({ at: "expected_minutes", text: NOT_A_NUMBER });
+  if (value.expected_minutes !== null) {
+    const minutes = decimalOrNull(value.expected_minutes);
+    if (!minutes.ok) errors.push({ at: "expected_minutes", text: NOT_A_NUMBER });
+    else if (minutes.value !== null && /^0+(\.0+)?$/.test(minutes.value)) errors.push({ at: "expected_minutes", text: "Enter a number above 0" });
   }
   return errors;
 }

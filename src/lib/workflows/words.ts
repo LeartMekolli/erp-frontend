@@ -173,18 +173,20 @@ export function evidenceText(e: { min_photos: number; comment_required: boolean 
 
 /** How many pieces get inspected, or null when every piece is. */
 export function samplingText(s: { inspect: number; of_every: number } | null): string | null {
-  return s === null ? null : `${s.inspect} in every ${s.of_every} pieces of a line`;
+  return s === null ? null : `${s.inspect} of every ${s.of_every} pieces`;
 }
 
+/** What customers see of the step, in the approved mock's words: `Nothing`, or `“Casting your piece”, with an email when it’s done`. */
 export function customerText(c: WorkflowStep["customer"]): string {
-  if (!c.visible) return "Hidden from the customer";
-  return `Shown as “${c.name}”${c.email ? ", with an email when it’s done" : ""}`;
+  if (!c.visible) return "Nothing";
+  return `“${c.name}”${c.email ? ", with an email when it’s done" : ""}`;
 }
 
 export function minutesText(m: string | null): string {
   if (m === null) return "Not set";
   const n = Number(m);
-  return `${Number.isFinite(n) ? n : m} min a piece`;
+  const shown = Number.isFinite(n) ? n : m;
+  return `${shown} ${shown === 1 ? "minute" : "minutes"} a piece`;
 }
 
 /** The button that undoes one change, worded after what the change was. */

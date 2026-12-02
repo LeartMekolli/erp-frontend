@@ -266,6 +266,17 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
     void client.invalidateQueries({ queryKey: workflowKeys.one(workflow.id) });
   }
 
+  const hasPartner = steps.some((step) => step.doneBy === "partner");
+
+  /** "Choose another partner step": the keyboard goes to the first partner step's row, to pick it and press Pay here. */
+  function choosePartner() {
+    const first = steps.find((step) => step.doneBy === "partner");
+    if (!first) return;
+    // On a phone the step's sheet is open over the list: it closes first, then the row takes the focus.
+    if (!desktop) setStepOpen(false);
+    setTimeout(() => stepsSection.current?.querySelector<HTMLElement>(`[data-step-key="${first.key}"]`)?.focus(), 0);
+  }
+
   /** The selected step's panel; it starts over when another step is picked. */
   function stepPanel(hideTitle: boolean) {
     if (!current) return null;
@@ -295,6 +306,8 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         skills={new Map((skills.data ?? []).map((skill) => [skill.id, skill] as const))}
         defects={defects.data ?? []}
         workflowId={workflow.id}
+        payoutName={steps.find((step) => step.key === payout)?.name ?? null}
+        onChoosePartner={hasPartner ? choosePartner : undefined}
         onChange={change}
         onUndo={undo}
       />
@@ -393,6 +406,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
             editable={canEdit}
             onMove={(key, to) => change({ kind: "move", key, to })}
             onUndo={undo}
+            onChoosePartner={hasPartner ? choosePartner : undefined}
             addSlot={canEdit ? <AddStepButton onAdd={addStep} disabled={open !== null} /> : undefined}
             flagged={new Set(stepErrors.map((one) => one.stepKey))}
             waiting={open !== null}

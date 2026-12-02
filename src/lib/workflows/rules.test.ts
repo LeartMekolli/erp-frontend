@@ -254,6 +254,13 @@ describe("checkCustomer", () => {
     ]);
   });
 
+  it("refuses zero minutes, however it is written", () => {
+    for (const text of ["0", "0.0", "00.000"]) {
+      expect(checkCustomer({ customer: { visible: false }, expected_minutes: text, sop })).toEqual([{ at: "expected_minutes", text: "Enter a number above 0" }]);
+    }
+    expect(checkCustomer({ customer: { visible: false }, expected_minutes: "0.5", sop })).toEqual([]);
+  });
+
   it("refuses minutes typed with a comma or as words", () => {
     for (const text of ["2,5", "abc", "1e3"]) {
       expect(checkCustomer({ customer: { visible: false }, expected_minutes: text, sop })).toEqual([{ at: "expected_minutes", text: "Enter a number, such as 2.5" }]);

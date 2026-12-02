@@ -139,24 +139,23 @@ describe("evidenceText", () => {
 
 describe("samplingText", () => {
   it("words the sample, or nothing", () => {
-    expect(samplingText({ inspect: 1, of_every: 10 })).toBe("1 in every 10 pieces of a line");
+    expect(samplingText({ inspect: 1, of_every: 10 })).toBe("1 of every 10 pieces");
     expect(samplingText(null)).toBeNull();
   });
 });
 
 describe("customerText", () => {
   it("says whether the customer sees the step", () => {
-    expect(customerText({ visible: false })).toBe("Hidden from the customer");
-    expect(customerText({ visible: true, name: "Casting", email: true })).toBe(
-      "Shown as “Casting”, with an email when it’s done",
-    );
-    expect(customerText({ visible: true, name: "Casting", email: false })).toBe("Shown as “Casting”");
+    expect(customerText({ visible: false })).toBe("Nothing");
+    expect(customerText({ visible: true, name: "Casting", email: true })).toBe("“Casting”, with an email when it’s done");
+    expect(customerText({ visible: true, name: "Casting", email: false })).toBe("“Casting”");
   });
 });
 
 describe("minutesText", () => {
   it("says the minutes a piece, or that none are set", () => {
-    expect(minutesText("45")).toBe("45 min a piece");
+    expect(minutesText("45")).toBe("45 minutes a piece");
+    expect(minutesText("1")).toBe("1 minute a piece");
     expect(minutesText(null)).toBe("Not set");
   });
 });

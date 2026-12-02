@@ -21,6 +21,8 @@ export interface OutlineProps {
   changes: Change[];
   /** Replay the draft without the change at this index in `changes`. */
   onUndo: (cause: number) => void;
+  /** Take the keyboard to the first partner step's row; missing when there is no partner step. */
+  onChoosePartner?: () => void;
   /** Keys of saved steps that now sit in another place. */
   moved: Set<string>;
   /** Keys of steps added in this draft. */
@@ -45,7 +47,7 @@ export interface OutlineProps {
  * The steps of the workflow in order, one row each: a handle, the number, the name and under it who does it
  * and when it runs. The selected row is lilac. Dragging a handle, or Space and the arrows on it, reorders.
  */
-export function Outline({ steps, selected, onSelect, problems, changes, moved, added, payoutKey, editable, onMove, onUndo, addSlot, flagged, waiting = false, waitNote = null }: OutlineProps) {
+export function Outline({ steps, selected, onSelect, problems, changes, moved, added, payoutKey, editable, onMove, onUndo, onChoosePartner, addSlot, flagged, waiting = false, waitNote = null }: OutlineProps) {
   const { sensors, onDragEnd } = useOutlineDrag(
     steps.map((step) => step.key),
     onMove,
@@ -85,9 +87,16 @@ export function Outline({ steps, selected, onSelect, problems, changes, moved, a
                 {problem.text}
               </p>
               {editable && (
-                <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={waiting} onClick={() => onUndo(problem.cause)}>
-                  {undoText(changes[problem.cause]?.kind ?? "remove")}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onChoosePartner && (
+                    <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={waiting} onClick={onChoosePartner}>
+                      Choose another partner step
+                    </Button>
+                  )}
+                  <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={waiting} onClick={() => onUndo(problem.cause)}>
+                    {undoText(changes[problem.cause]?.kind ?? "remove")}
+                  </Button>
+                </div>
               )}
             </div>
           ))}
@@ -170,6 +179,7 @@ function OutlineRow({
       {handle}
       <button
         type="button"
+        data-step-key={step.key}
         onClick={onSelect}
         aria-current={selected ? "true" : undefined}
         className={cn(

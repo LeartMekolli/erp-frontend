@@ -30,7 +30,8 @@ afterEach(() => {
 });
 
 /** The outline's row button for a step: its name is the step's name followed by its second line. */
-const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+// A step's row in the outline; the panel can have buttons that start with the step's name too ("Finish SOP.pdf").
+const row = (name: string) => within(screen.getByRole("region", { name: "Steps" })).getByRole("button", { name: new RegExp(`^${name}\\b`) });
 
 describe("WorkflowPage", () => {
   it("shows the workflow's name, its version and what uses it, with the first step open beside the outline", async () => {
@@ -283,7 +284,9 @@ describe("WorkflowPage", () => {
       await screen.findByRole("heading", { level: 1, name: "Standard production" });
       await userEvent.click(row("Finish"));
       expect(stepRegion().getByText("Partner")).toBeInTheDocument();
-      expect(stepRegion().queryByRole("button")).not.toBeInTheDocument();
+      // Reading is allowed: the saved how-to still opens. Nothing changes the workflow.
+      expect(stepRegion().getAllByRole("button").map((button) => button.textContent)).toEqual(["Finish SOP.pdf"]);
+      expect(stepRegion().queryByRole("button", { name: "Pay here" })).not.toBeInTheDocument();
       expect(stepRegion().queryByRole("group", { name: "Who does it" })).not.toBeInTheDocument();
     });
   });

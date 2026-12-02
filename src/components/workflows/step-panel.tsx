@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { ArrowDown, ArrowUp, MoreHorizontal, Pencil, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, Coins, MoreHorizontal, Pencil, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,11 @@ import { checkText, customerText, defectText, evidenceText, minutesText, samplin
 
 import { RenameStepDialog } from "./rename-step-dialog";
 import { ChecksForm } from "./sections/checks-form";
+import { CustomerForm, isUnsaved, SopLink } from "./sections/customer-form";
+import { EvidenceForm } from "./sections/evidence-form";
 import { FailingForm } from "./sections/failing-form";
-import { Section, type SectionFrame } from "./sections/section";
+import type { SectionFrame } from "./sections/section";
+import { SkillForm } from "./sections/skill-form";
 
 export interface StepPanelProps {
   step: DraftStep;
@@ -53,6 +56,10 @@ export interface StepPanelProps {
   /** Every defect, turned-off ones too. */
   defects: DefectListItem[];
   workflowId: string;
+  /** The name of the step partners are paid at while it is still a partner step; null when there is none. */
+  payoutName?: string | null;
+  /** Take the keyboard to the first partner step's row in the outline; missing when there is no partner step. */
+  onChoosePartner?: () => void;
   onChange: (change: Change) => void;
   /** Replay the draft without the change at this index in `changes`. */
   onUndo: (cause: number) => void;
@@ -81,6 +88,9 @@ export function StepPanel({
   onOpen,
   skills,
   defects,
+  workflowId,
+  payoutName = null,
+  onChoosePartner,
   onChange,
   onUndo,
 }: StepPanelProps) {
@@ -115,7 +125,7 @@ export function StepPanel({
     );
   }
 
-  /** One section's frame around its words, and its form. Checks and When a piece fails have theirs; the others open a placeholder for now. */
+  /** One section's frame around its words, and its form. */
   function frame(section: SectionKey, read: ReactNode) {
     // A partner step's people are the partner's, so its Who may do it has no Edit, unless a rule about it is broken and needs fixing.
     const skillEditable = step.doneBy === "workspace" || problems.some((problem) => problem.section === "skill");
@@ -154,7 +164,33 @@ export function StepPanel({
         />
       );
     }
-    return <Section section={section} {...around} onCancel={close} onDone={close} form={<p className="text-sm text-ink-2">The fields for this section are coming next.</p>} />;
+    if (section === "evidence") {
+      return <EvidenceForm frame={around} value={{ pass: step.rules.pass, fail: step.rules.fail, sampling: step.rules.sampling }} onDone={done} onCancel={close} />;
+    }
+    if (section === "skill") {
+      return (
+        <SkillForm
+          frame={around}
+          value={{ required_skill_id: step.rules.required_skill_id }}
+          skills={[...skills.values()]}
+          partner={step.doneBy === "partner"}
+          onDone={done}
+          onCancel={close}
+        />
+      );
+    }
+    return (
+      <CustomerForm
+        frame={around}
+        value={{ customer: step.rules.customer, expected_minutes: step.rules.expected_minutes, sop: step.rules.sop }}
+        stepName={step.name}
+        workflowId={workflowId}
+        stepKey={step.key}
+        saved={step.saved !== null}
+        onDone={done}
+        onCancel={close}
+      />
+    );
   }
 
   // After a removal the page opens the next step in a new panel, and the keyboard's place moves to it.
@@ -225,6 +261,19 @@ export function StepPanel({
         <Fact label="Runs">{step.stepType.priced ? "Only when the piece’s price includes it" : "Always: nobody prices it"}</Fact>
         <Fact label="Place">{`Step ${index + 1} of ${count}`}</Fact>
         {paid && <Fact label="Partner paid">When a piece passes this step</Fact>}
+        {!paid && step.doneBy === "partner" && (
+          <Fact label="Partner paid">
+            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+              <span className="font-normal text-ink-2">{payoutName === null ? "Nowhere yet" : `When ${payoutName} passes`}</span>
+              {editable && (
+                <Button variant="secondary" className={SMALL} disabled={waiting} onClick={() => onChange({ kind: "payout", key: step.key })}>
+                  <Coins aria-hidden />
+                  Pay here
+                </Button>
+              )}
+            </span>
+          </Fact>
+        )}
       </dl>
 
       {problems.length > 0 && (
@@ -238,6 +287,11 @@ export function StepPanel({
               {editable && (
                 <div className="flex flex-wrap items-center gap-2">
                   {fixButton(problem.section)}
+                  {problem.section === null && onChoosePartner && (
+                    <Button variant="secondary" className={SMALL} disabled={waiting} onClick={onChoosePartner}>
+                      Choose another partner step
+                    </Button>
+                  )}
                   <Button variant="secondary" className={SMALL} disabled={waiting} onClick={() => onUndo(problem.cause)}>
                     {undoText(changes[problem.cause]?.kind ?? "move")}
                   </Button>
@@ -259,7 +313,7 @@ export function StepPanel({
         </div>
       )}
 
-      <Rules step={step} skills={skills} defects={defects} defectNames={defectNames} stepNames={stepNames} frame={frame} />
+      <Rules step={step} skills={skills} defects={defects} defectNames={defectNames} stepNames={stepNames} workflowId={workflowId} frame={frame} />
 
       <RenameStepDialog open={renaming} name={step.name} onClose={() => setRenaming(false)} onRename={(name) => onChange({ kind: "rename", key: step.key, name })} />
     </div>
@@ -308,7 +362,7 @@ function Lines({ children }: { children: ReactNode }) {
   return <ul className="flex flex-col divide-y divide-line text-sm">{children}</ul>;
 }
 
-function Line({ label, text }: { label: string; text: string }) {
+function Line({ label, text }: { label: string; text: ReactNode }) {
   return (
     <li className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <span className="font-medium text-ink [overflow-wrap:anywhere]">{label}</span>
@@ -325,14 +379,19 @@ interface RulesProps {
   defects: DefectListItem[];
   defectNames?: Map<string, string>;
   stepNames: Map<string, string>;
+  workflowId: string;
   /** Puts a section's frame (title, Edit, form) around its words. */
   frame: (section: SectionKey, read: ReactNode) => ReactNode;
 }
 
 /** What the draft's step carries, in words, section by section. */
-function Rules({ step, skills, defects, defectNames, stepNames, frame }: RulesProps) {
+function Rules({ step, skills, defects, defectNames, stepNames, workflowId, frame }: RulesProps) {
   const rules: StepRules = step.rules;
   const sampling = samplingText(rules.sampling);
+  const skill = rules.required_skill_id === null ? undefined : skills.get(rules.required_skill_id);
+  // A skill that was archived since the step took it is a warning to read, not just a fact.
+  const skillOff = step.doneBy === "workspace" && rules.required_skill_id !== null && (skill === undefined ? skills.size > 0 : skill.archived);
+  const sop = rules.sop;
   return (
     <div className="flex flex-col gap-5">
       {frame(
@@ -373,18 +432,44 @@ function Rules({ step, skills, defects, defectNames, stepNames, frame }: RulesPr
       {frame(
         "evidence",
         <Lines>
-          <Line label="On a pass" text={evidenceText(rules.pass)} />
-          <Line label="On a fail" text={evidenceText(rules.fail)} />
-          {sampling && <Line label="Inspected" text={sampling} />}
+          <Line label="To pass" text={evidenceText(rules.pass)} />
+          <Line label="To fail" text={evidenceText(rules.fail)} />
+          {sampling && <Line label="Checked" text={sampling} />}
         </Lines>,
       )}
-      {frame("skill", <p className="text-sm text-ink-2">{step.doneBy === "partner" ? "A partner’s own team does this step." : skillText(rules.required_skill_id, skills)}</p>)}
+      {frame(
+        "skill",
+        step.doneBy === "partner" ? (
+          <p className="text-sm text-ink-2">A partner’s own team does this step.</p>
+        ) : skillOff ? (
+          <p className="flex items-start gap-2 rounded-xl bg-collect/15 px-3 py-2 text-sm text-warn [overflow-wrap:anywhere]">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {skillText(rules.required_skill_id, skills)}
+          </p>
+        ) : (
+          <p className="text-sm text-ink-2">{skillText(rules.required_skill_id, skills)}</p>
+        ),
+      )}
       {frame(
         "customer",
         <Lines>
-          <Line label="Customer" text={customerText(rules.customer)} />
-          <Line label="Expected time" text={minutesText(rules.expected_minutes)} />
-          <Line label="How-to (SOP)" text={rules.sop?.name ?? "None"} />
+          <Line label="Customers see" text={customerText(rules.customer)} />
+          <Line label="Takes about" text={minutesText(rules.expected_minutes)} />
+          <Line
+            label="How-to (SOP)"
+            text={
+              sop === null ? (
+                "None"
+              ) : isUnsaved(sop) || step.saved === null ? (
+                <>
+                  {sop.name}
+                  {isUnsaved(sop) && <span className="block">Saved with the next version</span>}
+                </>
+              ) : (
+                <SopLink workflowId={workflowId} stepKey={step.key} name={sop.name} />
+              )
+            }
+          />
         </Lines>,
       )}
     </div>
