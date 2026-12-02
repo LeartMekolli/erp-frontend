@@ -28,6 +28,9 @@ export interface SectionProps {
   form: ReactNode;
 }
 
+/** What a section's form component gets from the step panel to frame itself: everything of `SectionProps` but the form's own parts. */
+export type SectionFrame = Pick<SectionProps, "editing" | "canEdit" | "quiet" | "errors" | "onEdit" | "read">;
+
 const SMALL = "h-9 px-3 pointer-coarse:h-11";
 
 /**

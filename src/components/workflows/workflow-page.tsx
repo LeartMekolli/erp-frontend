@@ -285,6 +285,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         phone={phone}
         defectNames={defectNames}
         stepNames={stepNames}
+        order={steps.map((one) => ({ key: one.key, name: one.name }))}
         hideTitle={hideTitle}
         focusOnMount={focusPanel}
         serverErrors={own.filter((one) => one.section === null).map((one) => one.text)}

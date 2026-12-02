@@ -68,8 +68,8 @@ describe("stepLine", () => {
 describe("checkText", () => {
   it("words each kind of check", () => {
     const yesNo: Check = { key: "a", label: "A", required: true, kind: "yes_no", passing_answer: true };
-    expect(checkText(yesNo)).toBe("Yes or no; must be yes · Required");
-    expect(checkText({ ...yesNo, passing_answer: false })).toBe("Yes or no; must be no · Required");
+    expect(checkText(yesNo)).toBe("Yes/No: Yes passes · Required");
+    expect(checkText({ ...yesNo, passing_answer: false })).toBe("Yes/No: No passes · Required");
 
     const choice: Check = {
       key: "s",
@@ -81,7 +81,7 @@ describe("checkText", () => {
         { key: "pitted", label: "Pitted", passing: false },
       ],
     };
-    expect(checkText(choice)).toBe("Smooth or pitted; must be smooth · Required");
+    expect(checkText(choice)).toBe("Pick one: Smooth ✓ · Pitted · Required");
 
     const three: Check = {
       ...choice,
@@ -92,17 +92,18 @@ describe("checkText", () => {
         { key: "c", label: "Polished", passing: true },
       ],
     };
-    expect(checkText(three)).toBe("Fine, rough or polished; must be fine or polished · Optional");
+    expect(checkText(three)).toBe("Pick one: Fine ✓ · Rough · Polished ✓ · Optional");
 
     expect(checkText({ key: "n", label: "N", required: false, kind: "text" })).toBe("Text · Optional");
   });
 
   it("words the range of a number", () => {
     const number: Check = { key: "n", label: "Size", required: false, kind: "number", unit: "mm", min: "2", max: "3" };
-    expect(checkText(number)).toBe("Number in mm, 2 to 3 · Optional");
-    expect(checkText({ ...number, max: null })).toBe("Number in mm, at least 2 · Optional");
-    expect(checkText({ ...number, min: null })).toBe("Number in mm, at most 3 · Optional");
-    expect(checkText({ ...number, min: null, max: null, unit: null, required: true })).toBe("Number · Required");
+    expect(checkText(number)).toBe("A number: 2 to 3 mm · Optional");
+    expect(checkText({ ...number, max: null })).toBe("A number: at least 2 mm · Optional");
+    expect(checkText({ ...number, min: null })).toBe("A number: at most 3 mm · Optional");
+    expect(checkText({ ...number, min: null, max: null })).toBe("A number: in mm · Optional");
+    expect(checkText({ ...number, min: null, max: null, unit: null, required: true })).toBe("A number · Required");
   });
 });
 
@@ -120,10 +121,10 @@ describe("defectText", () => {
   });
 
   it("says what happens to the piece", () => {
-    expect(defectText(defect("rework", "casting"), "polishing", names)).toBe("Goes back to Casting");
-    expect(defectText(defect("rework", "polishing"), "polishing", names)).toBe("Redone at Polishing");
-    expect(defectText(defect("scrap", null), "polishing", names)).toBe("Scrapped");
-    expect(defectText(defect("continue", null), "polishing", names)).toBe("Carries on");
+    expect(defectText(defect("rework", "casting"), "polishing", names)).toBe("Rework: back to Casting");
+    expect(defectText(defect("rework", "polishing"), "polishing", names)).toBe("Rework: back to Polishing");
+    expect(defectText(defect("scrap", null), "polishing", names)).toBe("Scrap");
+    expect(defectText(defect("continue", null), "polishing", names)).toBe("Continue");
   });
 });
 

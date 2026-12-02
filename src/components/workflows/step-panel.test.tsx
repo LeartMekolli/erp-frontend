@@ -62,7 +62,7 @@ describe("StepPanel", () => {
 
     const fails = within(screen.getByRole("region", { name: "When a piece fails" }));
     expect(fails.getByText("Porosity")).toBeInTheDocument();
-    expect(fails.getByText("Goes back to Finish")).toBeInTheDocument();
+    expect(fails.getByText("Rework: back to Finish")).toBeInTheDocument();
     expect(fails.getByText("May go back to")).toBeInTheDocument();
     expect(fails.getByText("Finish")).toBeInTheDocument();
 
@@ -85,7 +85,7 @@ describe("StepPanel", () => {
     expect(screen.getByText("When a piece passes this step")).toBeInTheDocument();
     const checks = within(screen.getByRole("region", { name: "Checks" }));
     expect(checks.getByText("Surface smooth")).toBeInTheDocument();
-    expect(checks.getByText("Yes or no; must be yes · Required")).toBeInTheDocument();
+    expect(checks.getByText("Yes/No: Yes passes · Required")).toBeInTheDocument();
   });
 
   it("reads a step added in this draft from the draft's own rules: none yet", () => {

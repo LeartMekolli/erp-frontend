@@ -8,11 +8,13 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { DefectListItem, WorkflowSkill } from "@/lib/api/schema-types";
 import type { Change, DoneBy, DraftStep, Problem } from "@/lib/workflows/draft";
-import type { SectionKey, StepRules } from "@/lib/workflows/rules";
+import type { SectionKey, SectionValue, StepRules } from "@/lib/workflows/rules";
 import { checkText, customerText, defectText, evidenceText, minutesText, samplingText, sectionTitle, skillText, undoText } from "@/lib/workflows/words";
 
 import { RenameStepDialog } from "./rename-step-dialog";
-import { Section } from "./sections/section";
+import { ChecksForm } from "./sections/checks-form";
+import { FailingForm } from "./sections/failing-form";
+import { Section, type SectionFrame } from "./sections/section";
 
 export interface StepPanelProps {
   step: DraftStep;
@@ -33,6 +35,8 @@ export interface StepPanelProps {
   defectNames?: Map<string, string>;
   /** Step names by key, for where a defect or a rework target sends a piece. */
   stepNames: Map<string, string>;
+  /** The steps now, in order: When a piece fails offers this step and the ones before it. */
+  order?: { key: string; name: string }[];
   /** Leave out the name, when the panel's own head already carries it. */
   hideTitle?: boolean;
   /** What erp-api refused about this step on the last save that no section owns, in its words. */
@@ -68,6 +72,7 @@ export function StepPanel({
   phone,
   defectNames,
   stepNames,
+  order = [],
   hideTitle,
   serverErrors,
   sectionErrors,
@@ -110,24 +115,46 @@ export function StepPanel({
     );
   }
 
-  /** One section's frame around its words. The forms are still to come, so each opens a placeholder. */
+  /** One section's frame around its words, and its form. Checks and When a piece fails have theirs; the others open a placeholder for now. */
   function frame(section: SectionKey, read: ReactNode) {
     // A partner step's people are the partner's, so its Who may do it has no Edit, unless a rule about it is broken and needs fixing.
     const skillEditable = step.doneBy === "workspace" || problems.some((problem) => problem.section === "skill");
-    return (
-      <Section
-        section={section}
-        editing={open === section}
-        canEdit={editable && (section !== "skill" || skillEditable)}
-        quiet={waiting && open !== section}
-        errors={sectionErrors.get(section) ?? []}
-        onEdit={() => onOpen(section)}
-        onCancel={() => onOpen(null)}
-        onDone={() => onOpen(null)}
-        read={read}
-        form={<p className="text-sm text-ink-2">The fields for this section are coming next.</p>}
-      />
-    );
+    const around: SectionFrame = {
+      editing: open === section,
+      canEdit: editable && (section !== "skill" || skillEditable),
+      quiet: waiting && open !== section,
+      errors: sectionErrors.get(section) ?? [],
+      onEdit: () => onOpen(section),
+      read,
+    };
+    const close = () => onOpen(null);
+    // Done hands the section's part of the rules to the draft, which replaces that part and leaves the rest.
+    const done = (value: SectionValue<SectionKey>) => {
+      onChange({ kind: "section", key: step.key, section, value });
+      onOpen(null);
+    };
+    if (section === "checks") {
+      const saved = step.saved?.checklist ?? [];
+      const savedKeys = new Set(saved.flatMap((item) => [item.key, ...(item.kind === "choice" ? item.options.map((option) => `${item.key}.${option.key}`) : [])]));
+      return <ChecksForm frame={around} value={{ checklist: step.rules.checklist }} savedKeys={savedKeys} onDone={done} onCancel={close} />;
+    }
+    if (section === "failing") {
+      const at = order.findIndex((one) => one.key === step.key);
+      const here = at < 0 ? [{ key: step.key, name: step.name }] : order.slice(0, at + 1);
+      return (
+        <FailingForm
+          frame={around}
+          value={{ defects: step.rules.defects, rework_targets: step.rules.rework_targets }}
+          stepKey={step.key}
+          steps={here}
+          later={at < 0 ? [] : order.slice(at + 1)}
+          defects={defects}
+          onDone={done}
+          onCancel={close}
+        />
+      );
+    }
+    return <Section section={section} {...around} onCancel={close} onDone={close} form={<p className="text-sm text-ink-2">The fields for this section are coming next.</p>} />;
   }
 
   // After a removal the page opens the next step in a new panel, and the keyboard's place moves to it.

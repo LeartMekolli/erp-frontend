@@ -8,12 +8,6 @@ import type { SectionKey } from "./rules";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** "A", "A or B", "A, B or C". */
-function joinOr(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
-}
-
 /** "A", "A and B", "A, B and C". */
 function andList(items: string[]): string {
   if (items.length <= 1) return items.join("");
@@ -129,29 +123,31 @@ export function stepLine(step: DraftStep, opts: { paid: boolean; moved: boolean 
   ].join(" · ");
 }
 
-/** One checklist item: what is asked, what passes, whether it has to be answered. */
-export function checkText(item: WorkflowStep["checklist"][number]): string {
-  const need = item.required ? "Required" : "Optional";
+/** What a check asks and what passes, in the approved mock's words: `Pick one: Smooth ✓ · Pitted`, `Yes/No: Yes passes`, `A number: 52 to 54 mm`. */
+export function checkSummary(item: ChecklistItem): string {
   switch (item.kind) {
     case "yes_no":
-      return `Yes or no; must be ${item.passing_answer ? "yes" : "no"} · ${need}`;
-    case "choice": {
-      const passing = item.options.filter((option) => option.passing).map((option) => option.label.toLowerCase());
-      const options = joinOr(item.options.map((option, at) => (at === 0 ? option.label : option.label.toLowerCase())));
-      return `${options}; must be ${joinOr(passing)} · ${need}`;
-    }
+      return `Yes/No: ${item.passing_answer ? "Yes" : "No"} passes`;
+    case "choice":
+      return `Pick one: ${item.options.map((option) => (option.passing ? `${option.label} ✓` : option.label)).join(" · ")}`;
     case "number": {
-      const head = item.unit ? `Number in ${item.unit}` : "Number";
-      const { min, max } = item;
+      const { min, max, unit } = item;
       let range = "";
-      if (min !== null && max !== null) range = `, ${min} to ${max}`;
-      else if (min !== null) range = `, at least ${min}`;
-      else if (max !== null) range = `, at most ${max}`;
-      return `${head}${range} · ${need}`;
+      if (min !== null && max !== null) range = `${min} to ${max}`;
+      else if (min !== null) range = `at least ${min}`;
+      else if (max !== null) range = `at most ${max}`;
+      const measured = unit ? (range ? `${range} ${unit}` : `in ${unit}`) : range;
+      return measured ? `A number: ${measured}` : "A number";
     }
     case "text":
-      return `Text · ${need}`;
+      return "Text: any answer passes";
   }
+}
+
+/** One checklist item as the step reads: what is asked, what passes, whether it has to be answered. */
+export function checkText(item: WorkflowStep["checklist"][number]): string {
+  const need = item.required ? "Required" : "Optional";
+  return item.kind === "text" ? `Text · ${need}` : `${checkSummary(item)} · ${need}`;
 }
 
 /** What a defect does to the piece. `names` maps step keys to names; `stepKey` is the step the defect sits on. */
@@ -159,13 +155,12 @@ export function defectText(defect: Pick<WorkflowStep["defects"][number], "outcom
   switch (defect.outcome) {
     case "rework": {
       const target = defect.rework_to ?? stepKey;
-      const name = names.get(target) ?? target;
-      return target === stepKey ? `Redone at ${name}` : `Goes back to ${name}`;
+      return `Rework: back to ${names.get(target) ?? target}`;
     }
     case "scrap":
-      return "Scrapped";
+      return "Scrap";
     case "continue":
-      return "Carries on";
+      return "Continue";
   }
 }
 
