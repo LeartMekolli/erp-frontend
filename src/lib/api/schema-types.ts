@@ -103,12 +103,22 @@ export type WorkflowSummary = JsonOk<"/workflow/workflows", "get">["data"][numbe
 /** `GET /workflow/workflows/{id}`: a workflow with the steps of its current version. */
 export type WorkflowDetail = JsonOk<"/workflow/workflows/{id}", "get">;
 
-/** `GET /workflow/step-types`: a step type as a workflow editor reads it, without its pricing. */
-export type WorkflowStepType = JsonOk<"/workflow/step-types", "get">["data"][number];
+/** A step type as a saved step carries it: no `active`, no `used_by`. */
+export type StepTypeRef = WorkflowStep["step_type"];
+
+/** `POST /workflow/step-types`' 201 (and what `PATCH` answers): a step type without its usage. */
+export type WorkflowStepType = JsonCreated<"/workflow/step-types", "post">;
+
+/** `GET /workflow/step-types`: a step type with whether it's on and what uses it. */
+export type StepTypeListItem = JsonOk<"/workflow/step-types", "get">["data"][number];
+export type StepTypeUsage = StepTypeListItem["used_by"];
 
 /** `PUT /workflow/workflows/{id}/steps`: the steps in order, the payout step and the version they were edited from. */
 export type SetStepsBody = JsonBody<"/workflow/workflows/{id}/steps", "put">;
 export type StepInput = SetStepsBody["steps"][number];
+
+/** One defect on a step, as `PUT /workflow/workflows/{id}/steps` takes it (`rework_to` only on a rework). */
+export type StepDefect = NonNullable<StepInput["defects"]>[number];
 
 /** `GET /workflow/work-orders/counts`: the active pieces at each step of one workflow. */
 export type StepCounts = JsonOk<"/workflow/work-orders/counts", "get">;
@@ -131,6 +141,13 @@ export type Transition = WorkOrderDetail["history"][number];
 export type WorkflowVersion = JsonOk<"/workflow/workflows/{id}/versions/{number}", "get">;
 export type WorkflowStep = WorkflowVersion["steps"][number];
 
+/** The parts of a saved step that its rules are made of. */
+export type ChecklistItem = WorkflowStep["checklist"][number];
+export type Evidence = WorkflowStep["pass"];
+export type Sampling = NonNullable<WorkflowStep["sampling"]>;
+export type CustomerView = WorkflowStep["customer"];
+export type SopRef = NonNullable<WorkflowStep["sop"]>;
+
 /** `POST /workflow/moves`: pass, fail or correct pieces at once. */
 export type MoveBody = JsonBody<"/workflow/moves", "post">;
 export type MoveResponse = JsonOk<"/workflow/moves", "post">;
@@ -148,8 +165,12 @@ export type MoveListQueryParams = Omit<NonNullable<paths["/workflow/moves"]["get
 /** `GET /workflow/transitions`: one row per piece a move moved, naming the piece. */
 export type TransitionListItem = JsonOk<"/workflow/transitions", "get">["data"][number];
 
-/** `GET /workflow/defects`: every defect in the catalogue, by key. */
-export type Defect = JsonOk<"/workflow/defects", "get">["data"][number];
+/** `GET /workflow/defects`: every defect in the catalogue, turned-off ones too, by key; each with the steps that use it. */
+export type DefectListItem = JsonOk<"/workflow/defects", "get">["data"][number];
+export type Defect = DefectListItem;
+
+/** `GET /workflow/skills`: a skill a step can require, archived ones included. */
+export type WorkflowSkill = JsonOk<"/workflow/skills", "get">["data"][number];
 
 /** `GET /workflow/moves/actors`: someone who has made a move, staff or a partner's person, with the partners they belong to now. Under `data`. */
 export type MoveActor = JsonOk<"/workflow/moves/actors", "get">["data"][number];

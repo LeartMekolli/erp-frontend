@@ -254,6 +254,8 @@ export interface paths {
          * Save your wording for one event and locale, replacing the default.
          * @description Answers the saved override. The subject and body may only use the variables the event lists, and must keep its required ones; otherwise a 400 names the field. An unknown event is a 404.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `template.write`.
          */
         put: operations["TemplatesController_save"];
@@ -412,6 +414,8 @@ export interface paths {
          * Set one setting. The body is the value itself.
          * @description Keys: `notification.sender`, `notification.staffRecipients`, `business.calendar`, `partners.routing`, `orders.scheduling`, `partners.scoreWeights`, `orders.claims`, `reports.schedules`, `reports.targets`, `payments.collection`, `ai.toolPrices`, `ai.jobSummary`, `customers.priority`, `auth.google`. The value is checked against the schema of its key; the body schema shows the shapes of all keys. Answers the stored value. An unknown key is a 400.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `settings.write`.
          */
         put: operations["SettingsController_set"];
@@ -517,6 +521,8 @@ export interface paths {
          * Change a customer's name, status, customer group, or whether its people may pick the workshop.
          * @description A disabled customer keeps its data; its people cannot act for it until it is active again.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `customer.write`.
          */
         patch: operations["CustomersController_update"];
@@ -583,6 +589,8 @@ export interface paths {
          * Change a person's role at the customer, or deactivate or re-activate the person.
          * @description Making someone owner turns the current owner into an admin; taking the owner role away otherwise is a 409. The status is the person's own, for every customer they act for, and applies from their next request.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `customer.write`.
          */
         patch: operations["CustomersController_updateMember"];
@@ -605,6 +613,8 @@ export interface paths {
         /**
          * Change the customer's saved addresses or VAT number; only the fields sent change, and null clears one.
          * @description Addresses are checked as an order address is. Placed orders and issued invoices keep the address they were made with. The VAT number is printed on invoices as given and changes no tax.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `customer.write`.
          */
@@ -674,6 +684,8 @@ export interface paths {
          * Put the customer in a band through a date, with a reason, whatever its score.
          * @description The override is in force through `ends_on` in the workspace's zone; the computed band is back the day after. A band that is not in `customers.priority`, or an end date in the past, is a 400. Audited.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `settings.write`.
          */
         put: operations["PriorityController_setOverride"];
@@ -701,6 +713,8 @@ export interface paths {
         /**
          * Set or clear the workspace's customer site, such as https://shop.example.
          * @description Customer invitation and password reset emails link there, and the site may call the API from the browser. Other API instances pick up a change within a minute.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `settings.write`.
          */
@@ -772,6 +786,8 @@ export interface paths {
          * Change the customer's saved addresses or VAT number; only the fields sent change, and null clears one.
          * @description For the owner and admins. Placed orders and issued invoices keep the address they were made with.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: a person acting for the customer, at least `admin`.
          */
         put: operations["PortalController_setAddresses"];
@@ -828,6 +844,8 @@ export interface paths {
         /**
          * Change a colleague's role at the customer.
          * @description Only the owner makes someone owner, which hands over: the owner becomes an admin (403 for anyone else). The owner cannot step down any other way (409).
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: a person acting for the customer, at least `admin`.
          */
@@ -1151,6 +1169,8 @@ export interface paths {
          * Change a material. Any field but the key.
          * @description The result must still be complete: a feed material keeps its metal and fallback, a manual one its price.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `catalog.write`.
          */
         patch: operations["MaterialsController_update"];
@@ -1167,6 +1187,8 @@ export interface paths {
         /**
          * Override a material's price by hand, until the override is removed.
          * @description In the material's currency and priced unit. Recorded in the audit log with the old and new price.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `material.price.override`.
          */
@@ -1251,7 +1273,9 @@ export interface paths {
         head?: never;
         /**
          * Rename an option value, or change or clear the material it selects.
-         * @description Access: permission `catalog.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `catalog.write`.
          */
         patch: operations["OptionsController_updateValue"];
         trace?: never;
@@ -1383,6 +1407,8 @@ export interface paths {
          * Change a product's name, category, sizing or fixed material.
          * @description Key and kind stay as created. Moving a ready-made product to a category whose required measures its design file lacks is a 409, and so is changing the customer of a product that carries a customer's own design file.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `catalog.write`.
          */
         patch: operations["ProductsController_update"];
@@ -1399,6 +1425,8 @@ export interface paths {
         /**
          * Replace the option groups a product offers, with the values it allows and their defaults.
          * @description Each group lists the values it allows from that group; a default must be one of them. An empty `groups` removes every option.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `catalog.write`.
          */
@@ -1422,6 +1450,8 @@ export interface paths {
          * Replace an assembly's parts, each with how many go into one assembly and the size it is made at.
          * @description Every part is a shared ready-made product, so never an assembly itself (one level only), listed once, at a size its sizing offers; omit `size` for the part as it is. The options chosen on the assembly pass to every part offering the same option group. A product that is not an assembly is a 400.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `catalog.write`.
          */
         put: operations["ProductsController_setParts"];
@@ -1443,6 +1473,8 @@ export interface paths {
         /**
          * Pin a measured design file version as a ready-made product's own file.
          * @description A 409 when the product is custom, the file is not a design, the version is not measured yet, or it lacks a measure the product's category requires; also when the file is a customer's own and the product isn't that customer's. A later upload never changes the product until it is pinned again.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `catalog.write`.
          */
@@ -1601,7 +1633,7 @@ export interface paths {
         };
         /**
          * Every step type, in chain order, with whether it has a default price and how many materials have their own.
-         * @description A priced step with `has_default_price: false` refuses every quote through it, with `step_price_missing`, for a material without its own price.
+         * @description A priced step with `has_default_price: false` refuses every quote through it, with `step_price_missing`, for a material without its own price. Turned-off step types are left out unless `include_inactive=true`.
          *
          *     Access: permission `pricing.read`.
          */
@@ -1609,7 +1641,7 @@ export interface paths {
         put?: never;
         /**
          * Create a step type, a production operation the workspace prices.
-         * @description `position` orders the steps of a chain; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never in a chain or priced, and runs in every workflow that has it. Without `key`, one is made from the name, numbered when taken (`casting`, then `casting_2`). A `key` sent that is already in use is a 409.
+         * @description `position` orders the steps of a chain; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never in a chain or priced, and runs in every workflow that has it. Without `key`, one is made from the name, numbered when taken (`casting`, then `casting_2`). A `key` sent that is already in use is a 409. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1637,7 +1669,9 @@ export interface paths {
         head?: never;
         /**
          * Change a step type's name, position or summary group.
-         * @description A step type in a chain, an option effect or a step price stays priced: `summary_group: null` is then a 409.
+         * @description A step type in a chain, an option effect or a step price stays priced: `summary_group: null` is then a 409. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1661,6 +1695,8 @@ export interface paths {
         /**
          * Set the workspace's margin, overhead per piece and quote validity.
          * @description Recorded in the audit log with the old and new values. Quotes already given keep their price.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1688,6 +1724,8 @@ export interface paths {
          * Set a category's usual chain of steps.
          * @description Replaces the whole chain. Steps run in their position order, whatever order they are sent in.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `pricing.write`.
          */
         put: operations["ChainsController_setCategory"];
@@ -1713,6 +1751,8 @@ export interface paths {
         /**
          * Give a product its own chain of steps instead of its category's.
          * @description Replaces the whole chain; an empty list is allowed. `DELETE` returns the product to its category chain.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1742,7 +1782,9 @@ export interface paths {
         get: operations["ChainsController_getEffects"];
         /**
          * Set which steps choosing an option value adds or removes.
-         * @description Replaces both lists. Adding a step already in the chain, or removing one that is not, changes nothing; two chosen values that add and remove the same step make a quote refuse.
+         * @description Replaces both lists. Adding a step already in the chain, or removing one that is not, changes nothing; two chosen values that add and remove the same step make a quote refuse. A turned-off step can be named in `remove` but not in `add`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1769,6 +1811,8 @@ export interface paths {
         /**
          * Set a step's price, for one material or as the step's default.
          * @description Creates or replaces the price for the step and `material_id` (omitted: the default, used for every other material). The cost is built only from the typed blocks; amounts are per piece, `setup` per run and `batch` per batch. A step type nobody prices is a 400 `step_not_priced`. Blocks that cannot be used are a 400 `step_price_invalid` with one entry in `errors` per problem, its `path` at the field (`blocks.2.unit`, `blocks.0.source.material_id`) and its `code`: `unit_unknown`, `unit_wrong_dimension` (a unit that does not fit its measure), `measure_not_priced`, `unit_mismatch` (a named material priced in a unit the block cannot charge), `density_missing` (weight and volume without a density) or `material_not_found`. Messages name no keys. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1812,6 +1856,8 @@ export interface paths {
          * Give a category its own margin instead of the pricing profile's.
          * @description A product's own margin wins over its category's.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `pricing.write`.
          */
         put: operations["AdjustmentsController_setCategoryMargin"];
@@ -1836,7 +1882,9 @@ export interface paths {
         get?: never;
         /**
          * Give a product its own margin instead of its category's or the pricing profile's.
-         * @description Access: permission `pricing.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `pricing.write`.
          */
         put: operations["AdjustmentsController_setProductMargin"];
         post?: never;
@@ -1865,6 +1913,8 @@ export interface paths {
         /**
          * Replace the quantity discount tiers.
          * @description From `min_quantity` pieces on, `percent` off; the highest tier reached applies. An empty list removes them.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -1919,7 +1969,9 @@ export interface paths {
         head?: never;
         /**
          * Change a customer group's name or percent.
-         * @description Access: permission `pricing.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `pricing.write`.
          */
         patch: operations["AdjustmentsController_updateGroup"];
         trace?: never;
@@ -1968,6 +2020,8 @@ export interface paths {
         /**
          * Change a delivery speed's name, surcharge or whether it is the default.
          * @description Making it the default while another speed is the default is a 409.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -2238,6 +2292,8 @@ export interface paths {
          * Set what a partner is owed for a job instead of its cost, with a reason.
          * @description For the partner that has the job, or one it was taken from mid-way (else 404). The job is still owed only once every live piece has passed the payout step; for a partner replaced mid-way, at once. The job names the order it is from, for a claim remake the claimed one.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `partner.assign`.
          */
         put: operations["JobsController_setOwed"];
@@ -2315,7 +2371,9 @@ export interface paths {
         head?: never;
         /**
          * Change a partner's own name or the name customers see.
-         * @description Access: permission `partner.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `partner.write`.
          */
         patch: operations["PartnersController_update"];
         trace?: never;
@@ -2331,6 +2389,8 @@ export interface paths {
         /**
          * Put the partner's signed agreement on file, with the date it was signed.
          * @description The file version must be uploaded through Files first; one still uploading is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `partner.write`.
          */
@@ -2688,7 +2748,9 @@ export interface paths {
         get?: never;
         /**
          * Replace the step types the partner can do, with their limits and capacity.
-         * @description Each step type once, with pieces per job, the largest piece size and how many pieces per day or week. Steps nobody prices, such as final QC, are allowed. An unknown step type is a 404.
+         * @description Each step type once, with pieces per job, the largest piece size and how many pieces per day or week. Steps nobody prices, such as final QC, are allowed. An unknown step type is a 404. A turned-off step type can be kept, not added: sending one the partner has no capability for is a 400 on `capabilities.N.step_type_id`. Leaving it out deletes it.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `partner.write`.
          */
@@ -2712,6 +2774,8 @@ export interface paths {
          * Replace the days the partner takes no work.
          * @description Both dates are included.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `partner.write`.
          */
         put: operations["SetupController_closedPeriods"];
@@ -2733,6 +2797,8 @@ export interface paths {
         /**
          * Replace the option values the partner works with.
          * @description The partner is offered only jobs whose option values it all offers. An unknown value is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `partner.write`.
          */
@@ -2759,7 +2825,9 @@ export interface paths {
         head?: never;
         /**
          * Change how many jobs the partner takes at once, and whether it takes direct orders from customers.
-         * @description Access: permission `partner.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `partner.write`.
          */
         patch: operations["SetupController_limits"];
         trace?: never;
@@ -2838,7 +2906,9 @@ export interface paths {
         get?: never;
         /**
          * Replace the step types the partner can do, with their limits and capacity.
-         * @description Each step type once, with pieces per job, the largest piece size and how many pieces per day or week. Steps nobody prices, such as final QC, are allowed. An unknown step type is a 404.
+         * @description Each step type once, with pieces per job, the largest piece size and how many pieces per day or week. Steps nobody prices, such as final QC, are allowed. An unknown step type is a 404. A turned-off step type can be kept, not added: sending one the partner has no capability for is a 400 on `capabilities.N.step_type_id`. Leaving it out deletes it.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
@@ -2862,6 +2932,8 @@ export interface paths {
          * Replace the days the partner takes no work.
          * @description Both dates are included.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
         put: operations["PortalSetupController_closedPeriods"];
@@ -2883,6 +2955,8 @@ export interface paths {
         /**
          * Replace the option values the partner works with.
          * @description The partner is offered only jobs whose option values it all offers. An unknown value is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
@@ -2909,7 +2983,9 @@ export interface paths {
         head?: never;
         /**
          * Change how many jobs the partner takes at once, and whether it takes direct orders from customers.
-         * @description Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
         patch: operations["PortalSetupController_limits"];
         trace?: never;
@@ -2971,6 +3047,8 @@ export interface paths {
         /**
          * Set the partner's price for a step, for one material or as the step's default.
          * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `partner.write`.
          */
@@ -3039,6 +3117,8 @@ export interface paths {
         /**
          * Set the partner's price for a step, for one material or as the step's default.
          * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404. Only while the partner is being set up; once approved, a 409: staff change its prices.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: a person acting for the partner, at least `admin`; a suspended partner only reads.
          */
@@ -3547,6 +3627,8 @@ export interface paths {
          * Change a shipping method's name or price, or switch it off or on.
          * @description A method is never deleted: switched off, it can no longer be chosen, and past orders keep it. A method keeps its kind: a price on a live-rate method, or a live rate on a fixed-price one, is a 409.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `pricing.write`.
          */
         patch: operations["OrderSetupController_updateMethod"];
@@ -3567,6 +3649,8 @@ export interface paths {
         /**
          * Replace the workspace's tax rates as a whole.
          * @description A rate without a country is the default; a region needs a country. Each place, and the default, has one rate. An order's address takes its region's rate, else its country's, else the default, else 0.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `pricing.write`.
          */
@@ -3904,6 +3988,8 @@ export interface paths {
          * Set the workspace's courier service key, webhook secret and ship-from address, replacing any set before.
          * @description The key and the secret are sealed at rest and never returned.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `settings.write`.
          */
         put: operations["CourierAccountController_set"];
@@ -3992,14 +4078,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every defect in the catalogue, active or not, by key.
-         * @description Access: permission `workflow.read`.
+         * Every defect in the catalogue, active or not, by key, with the workflow steps that use it.
+         * @description `used_by` lists the steps of the current version of each workflow that have the defect, one entry per step.
+         *
+         *     Access: permission `workflow.read`.
          */
         get: operations["DefectsController_list"];
         put?: never;
         /**
          * Add a defect to the catalogue, a failure reason staff can record when a piece fails a check.
-         * @description A key already in use is a 409. Defects are never deleted, since past transitions point at them.
+         * @description The key is optional and made from the name (`deep_scratch`, then `deep_scratch_2`); a key sent and already in use is a 409. A name another defect has, in any case, is a 409 `name_taken` with that `defect`. Defects are never deleted, since past transitions point at them.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4027,7 +4115,9 @@ export interface paths {
         head?: never;
         /**
          * Rename a defect, or deactivate it so it can't be added to workflow steps any more.
-         * @description Access: permission `workflow.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
          */
         patch: operations["DefectsController_update"];
         trace?: never;
@@ -4081,7 +4171,9 @@ export interface paths {
         head?: never;
         /**
          * Rename a workflow; its key doesn't change.
-         * @description Access: permission `workflow.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
          */
         patch: operations["WorkflowsController_rename"];
         trace?: never;
@@ -4095,7 +4187,7 @@ export interface paths {
         };
         /**
          * Every step type a workflow step can be, by name, without pricing.
-         * @description For people who edit workflows; the pricing setup of each step type is under `/pricing/step-types`.
+         * @description For people who edit workflows; the pricing setup of each step type is under `/pricing/step-types`. `used_by` says where each is used: the steps of the current version of each workflow (one entry per step), categories and products whose chain has it, and option values whose effect adds or removes it. Turned-off step types are left out unless `include_inactive=true`.
          *
          *     Access: permission `workflow.read`.
          */
@@ -4116,6 +4208,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflow/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skills a step may require, by name, archived ones included.
+         * @description For people who edit workflows. An archived skill is marked `archived: true`: it can not be required by a step again, but a step that already requires it keeps it. Holder counts are under `/skills`.
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["WorkflowsController_skills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/step-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a step type, or turn it off or on.
+         * @description Renaming changes only the list's name, not the name each workflow gives its step. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`; the same step type may change its own case. Turning a step type off (`active: false`) is a 409 `in_use` with `used_by` while the current version of a workflow, a category or product chain or an option effect uses it. A turned-off step type can not be added to workflow steps, chains, effects or partner capabilities; a partner keeps a capability it has.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        patch: operations["WorkflowsController_updateStepType"];
+        trace?: never;
+    };
     "/workflow/workflows/{id}/steps": {
         parameters: {
             query?: never;
@@ -4126,7 +4264,9 @@ export interface paths {
         get?: never;
         /**
          * Replace a workflow's steps, which adds its next version.
-         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown or inactive defect, step type or SOP file version is a 404. Send `based_on_version`, the version the steps were edited from (null for none yet): when someone else has saved since, nothing is saved and the answer is a 409 `version_changed` with `current_version`.
+         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown defect, step type or SOP file version is a 404. A turned-off defect or an archived skill is a 400 on its field when added to a step; a step that has it in the current version keeps it, so turning one off never makes a workflow impossible to save. Send `based_on_version`, the version the steps were edited from (null for none yet): when someone else has saved since, nothing is saved and the answer is a 409 `version_changed` with `current_version`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `workflow.write`.
          */
@@ -4168,7 +4308,9 @@ export interface paths {
         get?: never;
         /**
          * Set the workflow a category's products go through.
-         * @description Access: permission `workflow.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
          */
         put: operations["WorkflowsController_setCategory"];
         post?: never;
@@ -4192,7 +4334,9 @@ export interface paths {
         get: operations["WorkflowsController_productWorkflow"];
         /**
          * Give a product its own workflow in place of its category's.
-         * @description Access: permission `workflow.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
          */
         put: operations["WorkflowsController_setProduct"];
         post?: never;
@@ -4201,6 +4345,76 @@ export interface paths {
          * @description Access: permission `workflow.write`.
          */
         delete: operations["WorkflowsController_clearProduct"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/workflows/{id}/sop-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an upload of a step's instructions document, and get a signed upload link.
+         * @description PUT the bytes to `upload.url` with exactly `upload.headers`, before `upload.expires_at`, then complete the upload. The finished upload's `version.id` goes in a step's `sop_file_version_id` when the steps are saved.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["SopController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/workflows/{id}/sop-uploads/{fileId}/versions/{versionId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an upload of a step's instructions once the bytes are in storage.
+         * @description Checks the stored object against the declared size and type. A mismatch, or an upload that is missing, is a 409.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["SopController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/workflows/{id}/steps/{key}/sop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived download link for a step's instructions in the workflow's current version.
+         * @description A step without instructions, or a step the current version does not have, is a 404. Instructions whose upload is not complete yet are a 409.
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["SopController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4486,6 +4700,8 @@ export interface paths {
          * Set how many pieces a day a step type can take in-house, shared by every workflow using it.
          * @description `daily_pieces: null` removes the limit: the step type is then planned without one.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `workflow.write`.
          */
         put: operations["PlanningController_setCapacity"];
@@ -4716,6 +4932,8 @@ export interface paths {
          * Replace a user's roles.
          * @description Answers the role ids the user now has. Ids must not repeat. Only an owner may add or remove the owner role (403 `owner_only`). Every other role added or removed must hold only permissions the caller has (403 `exceeds_own_permissions`, listing the missing ones). Removing the last active owner is refused (409 `last_owner`).
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `role.assign`.
          */
         put: operations["UsersController_setRoles"];
@@ -4741,6 +4959,8 @@ export interface paths {
         /**
          * Replace a staff member's skills, each with an optional last day.
          * @description Answers the skills the user now holds. An empty list takes every skill away. Nobody may change their own skills, an owner included (403 `own_skills`). An archived or unknown skill is a 400 and changes nothing, and so is a last day before the workspace's today (400 `expires_in_past`, with `skill_id` of the first such skill and an `errors` entry at `skills.<index>.expires_on` for each); a skill the person already holds, sent with the same last day, is kept even if archived or expired. Skills must not repeat.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `role.assign`.
          */
@@ -4774,6 +4994,8 @@ export interface paths {
         /**
          * Change your own language.
          * @description The locale is a BCP 47 tag, stored canonical (`de-at` becomes `de-AT`). Nothing else about you can be changed here. Answers `/me` as it is now.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: any signed-in user.
          */
@@ -4827,6 +5049,8 @@ export interface paths {
          * Rename a skill, or archive or restore it.
          * @description An archived skill can no longer be given or required, and staff who hold it count as not holding it, so a step that requires it is open only to the owner until it is restored or the step requires another. Names are unique per workspace regardless of case (409 `name_taken`).
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `settings.write`.
          */
         patch: operations["SkillsController_update"];
@@ -4874,6 +5098,8 @@ export interface paths {
          * Replace a custom role's permissions.
          * @description Answers the updated role. System roles cannot be changed (409 `system_role`). Unless the caller is an owner, every permission added or removed must be one they hold (403 `exceeds_own_permissions`). Takes effect from the next request.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `role.write`.
          */
         put: operations["RolesController_setPermissions"];
@@ -4906,6 +5132,8 @@ export interface paths {
         /**
          * Rename a custom role.
          * @description Answers the renamed role. A name another role has, in any case, is a 409 `name_taken`; system roles cannot be renamed (409 `system_role`). Renaming to the role's own name changes nothing.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `role.write`.
          */
@@ -5262,6 +5490,8 @@ export interface paths {
          * Set the workspace's Stripe keys and signing secrets, replacing any set before.
          * @description The secret key starts with sk_ or rk_, the publishable key with pk_, and both signing secrets with whsec_. They are sealed at rest and never returned.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: permission `payment.setup`.
          */
         put: operations["PaymentAccountController_set"];
@@ -5349,6 +5579,8 @@ export interface paths {
         /**
          * Set how a customer pays: first, or later within some days and up to a credit limit.
          * @description Replaces the terms as a whole: days to pay defaults to 30 and the credit limit to none. Orders already placed keep the terms they were placed under. Customers never see their terms. Pay later on a plan that doesn't allow it is a 409 whose `errors` name `terms`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `payment.write`.
          */
@@ -5725,7 +5957,9 @@ export interface paths {
         head?: never;
         /**
          * Change a plan; every edit reaches its subscribers at once, except a price, which only new subscribers pay.
-         * @description Access: permission `plan.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `plan.write`.
          */
         patch: operations["PlansController_update"];
         trace?: never;
@@ -6045,7 +6279,9 @@ export interface paths {
         head?: never;
         /**
          * Change a credit pack, or stop selling it with `status: archived`; purchases made keep what they were sold as.
-         * @description Access: permission `plan.write`.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `plan.write`.
          */
         patch: operations["CreditPacksController_update"];
         trace?: never;
@@ -6142,6 +6378,8 @@ export interface paths {
         /**
          * Change a draft or paused campaign; `targets`, when sent, replaces them all.
          * @description A running or ended campaign is a 409: pause it first.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `plan.write`.
          */
@@ -6848,6 +7086,8 @@ export interface paths {
          * Save the customer's brand profile, replacing it whole.
          * @description Free. The AI tools read it as context; brand content needs it.
          *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
          *     Access: a person acting for the customer, at least `buyer`.
          */
         put: operations["BrandProfileController_save"];
@@ -7014,6 +7254,8 @@ export interface paths {
         /**
          * Change a knowledge article; a published one is searched as changed shortly after.
          * @description Attachments are files of this workspace, PDF or plain text; their text is searched with the article. `attachment_file_ids` replaces the attachments.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `knowledge.write`.
          */
@@ -7674,7 +7916,9 @@ export interface operations {
     TemplatesController_save: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 event_key: string;
                 locale: string;
@@ -7728,6 +7972,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8073,7 +8326,9 @@ export interface operations {
     SettingsController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 key: string;
             };
@@ -8191,6 +8446,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8624,7 +8888,9 @@ export interface operations {
     CustomersController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -8713,6 +8979,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8880,7 +9155,9 @@ export interface operations {
     CustomersController_updateMember: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
                 userId: string;
@@ -9046,7 +9323,9 @@ export interface operations {
     CustomersController_setAddresses: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -9140,6 +9419,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9339,7 +9627,9 @@ export interface operations {
     PriorityController_setOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -9431,6 +9721,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     PriorityController_removeOverride: {
@@ -9492,7 +9791,9 @@ export interface operations {
     CustomerSiteController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9535,6 +9836,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9748,7 +10058,9 @@ export interface operations {
     PortalController_setAddresses: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 customerId: string;
             };
@@ -9842,6 +10154,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10004,7 +10325,9 @@ export interface operations {
     PortalController_changeRole: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 userId: string;
                 customerId: string;
@@ -11722,7 +12045,9 @@ export interface operations {
     MaterialsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -11824,12 +12149,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     MaterialsController_setOverride: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -11915,6 +12251,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12205,7 +12550,9 @@ export interface operations {
     OptionsController_updateValue: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -12268,6 +12615,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12988,7 +13344,9 @@ export interface operations {
     ProductsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -13142,7 +13500,9 @@ export interface operations {
     ProductsController_setOptions: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -13266,12 +13626,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     ProductsController_setParts: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -13397,12 +13768,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     ProductsController_setDesignFile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -14118,7 +14500,9 @@ export interface operations {
     };
     StepTypesController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                include_inactive?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14141,10 +14525,20 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                             has_default_price: boolean;
                             material_price_count: number;
                         }[];
                     };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -14203,6 +14597,7 @@ export interface operations {
                         /** @enum {string|null} */
                         summary_group: "material" | "making" | "finishing" | null;
                         priced: boolean;
+                        active: boolean;
                     };
                 };
             };
@@ -14239,7 +14634,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -14247,7 +14658,9 @@ export interface operations {
     StepTypesController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -14279,6 +14692,7 @@ export interface operations {
                         /** @enum {string|null} */
                         summary_group: "material" | "making" | "finishing" | null;
                         priced: boolean;
+                        active: boolean;
                     };
                 };
             };
@@ -14324,7 +14738,23 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -14374,7 +14804,9 @@ export interface operations {
     StepTypesController_setProfile: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14428,6 +14860,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     ChainsController_getCategory: {
@@ -14459,6 +14900,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14504,7 +14946,9 @@ export interface operations {
     ChainsController_setCategory: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -14536,6 +14980,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14576,6 +15021,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     ChainsController_getProduct: {
@@ -14608,6 +15062,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14653,7 +15108,9 @@ export interface operations {
     ChainsController_setProduct: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -14686,6 +15143,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14719,6 +15177,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14813,6 +15280,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                         remove: {
                             /** Format: uuid */
@@ -14823,6 +15291,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14868,7 +15337,9 @@ export interface operations {
     ChainsController_setEffects: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -14901,6 +15372,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                         remove: {
                             /** Format: uuid */
@@ -14911,6 +15383,7 @@ export interface operations {
                             /** @enum {string|null} */
                             summary_group: "material" | "making" | "finishing" | null;
                             priced: boolean;
+                            active: boolean;
                         }[];
                     };
                 };
@@ -14944,6 +15417,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15091,7 +15573,9 @@ export interface operations {
     StepPricesController_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -15308,6 +15792,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     StepPricesController_remove: {
@@ -15369,7 +15862,9 @@ export interface operations {
     AdjustmentsController_setCategoryMargin: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -15427,6 +15922,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15495,7 +15999,9 @@ export interface operations {
     AdjustmentsController_setProductMargin: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -15553,6 +16059,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15664,7 +16179,9 @@ export interface operations {
     AdjustmentsController_setTiers: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15713,6 +16230,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15843,7 +16369,9 @@ export interface operations {
     AdjustmentsController_updateGroup: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -15902,6 +16430,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16040,7 +16577,9 @@ export interface operations {
     AdjustmentsController_updateSpeed: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -17404,7 +17943,9 @@ export interface operations {
     JobsController_setOwed: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 groupId: string;
             };
@@ -17483,6 +18024,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17863,7 +18413,9 @@ export interface operations {
     PartnersController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -17956,12 +18508,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     PartnersController_agreement: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -18049,6 +18612,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19259,6 +19831,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -19401,7 +19974,9 @@ export interface operations {
     SetupController_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -19444,6 +20019,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -19505,12 +20081,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     SetupController_closedPeriods: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -19548,6 +20135,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -19609,12 +20197,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     SetupController_offerings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -19645,6 +20244,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -19706,12 +20306,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     SetupController_limits: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -19743,6 +20354,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -19797,6 +20409,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19834,6 +20455,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -20043,7 +20665,9 @@ export interface operations {
     PortalSetupController_capabilities: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 partnerId: string;
             };
@@ -20086,6 +20710,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -20147,12 +20772,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     PortalSetupController_closedPeriods: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 partnerId: string;
             };
@@ -20190,6 +20826,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -20251,12 +20888,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     PortalSetupController_offerings: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 partnerId: string;
             };
@@ -20287,6 +20935,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -20348,12 +20997,23 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     PortalSetupController_limits: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 partnerId: string;
             };
@@ -20385,6 +21045,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                active: boolean;
                             };
                             min_quantity: number;
                             max_quantity: number | null;
@@ -20439,6 +21100,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20689,7 +21359,9 @@ export interface operations {
     PartnerPricesController_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
                 stepTypeId: string;
@@ -20900,6 +21572,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21200,7 +21881,9 @@ export interface operations {
     PortalPricesController_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 stepTypeId: string;
                 partnerId: string;
@@ -23596,7 +24279,9 @@ export interface operations {
     OrderSetupController_updateMethod: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -23742,7 +24427,9 @@ export interface operations {
     OrderSetupController_replaceTaxRates: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23793,6 +24480,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27176,7 +27872,9 @@ export interface operations {
     CourierAccountController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -27243,6 +27941,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27501,6 +28208,19 @@ export interface operations {
                             key: string;
                             name: string;
                             active: boolean;
+                            used_by: {
+                                workflows: {
+                                    workflow: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                    };
+                                    step: {
+                                        key: string;
+                                        name: string;
+                                    };
+                                }[];
+                            };
                         }[];
                     };
                 };
@@ -27537,7 +28257,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                 };
             };
@@ -27591,7 +28311,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        defect: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -27599,7 +28334,9 @@ export interface operations {
     DefectsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -27663,6 +28400,30 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        defect: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -27900,6 +28661,13 @@ export interface operations {
                                 };
                                 /** Format: uuid */
                                 sop_file_version_id: string | null;
+                                sop: {
+                                    /** Format: uuid */
+                                    file_id: string;
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                } | null;
                                 expected_minutes: string | null;
                                 customer: {
                                     /** @enum {boolean} */
@@ -27974,7 +28742,9 @@ export interface operations {
     WorkflowsController_rename: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28048,11 +28818,22 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     WorkflowsController_stepTypes: {
         parameters: {
-            query?: never;
+            query?: {
+                include_inactive?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -28072,8 +28853,51 @@ export interface operations {
                             key: string;
                             name: string;
                             priced: boolean;
+                            active: boolean;
+                            used_by: {
+                                workflows: {
+                                    workflow: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                    };
+                                    step: {
+                                        key: string;
+                                        name: string;
+                                    };
+                                }[];
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                }[];
+                                categories: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                }[];
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    option: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                    };
+                                }[];
+                            };
                         }[];
                     };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -28125,6 +28949,7 @@ export interface operations {
                         key: string;
                         name: string;
                         priced: boolean;
+                        active: boolean;
                     };
                 };
             };
@@ -28175,6 +29000,192 @@ export interface operations {
                             key: string;
                             name: string;
                             priced: boolean;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowsController_skills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            archived: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowsController_updateStepType: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                        active: boolean;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            }[];
+                            categories: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                option: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                            }[];
                         };
                     } | components["schemas"]["Problem"];
                 };
@@ -28184,7 +29195,9 @@ export interface operations {
     WorkflowsController_setSteps: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28388,6 +29401,13 @@ export interface operations {
                             };
                             /** Format: uuid */
                             sop_file_version_id: string | null;
+                            sop: {
+                                /** Format: uuid */
+                                file_id: string;
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                            } | null;
                             expected_minutes: string | null;
                             customer: {
                                 /** @enum {boolean} */
@@ -28561,6 +29581,13 @@ export interface operations {
                             };
                             /** Format: uuid */
                             sop_file_version_id: string | null;
+                            sop: {
+                                /** Format: uuid */
+                                file_id: string;
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                            } | null;
                             expected_minutes: string | null;
                             customer: {
                                 /** @enum {boolean} */
@@ -28625,7 +29652,9 @@ export interface operations {
     WorkflowsController_setCategory: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28683,6 +29712,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28763,7 +29801,9 @@ export interface operations {
     WorkflowsController_setProduct: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -28833,6 +29873,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     WorkflowsController_clearProduct: {
@@ -28882,6 +29931,275 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    SopController_start: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    content_type: string;
+                    size: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file: {
+                            /** Format: uuid */
+                            id: string;
+                            kind: string;
+                            name: string;
+                            declared_unit: string | null;
+                            owner: {
+                                type: string;
+                                id: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "active" | "removed";
+                            created_at: string;
+                        };
+                        version: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            original_name: string;
+                            content_type: string;
+                            size: number;
+                            checksum: string | null;
+                            /** @enum {string} */
+                            status: "pending" | "completing" | "uploaded" | "measuring" | "measured" | "failed";
+                            created_at: string;
+                            completed_at: string | null;
+                        };
+                        upload: {
+                            url: string;
+                            /** @enum {string} */
+                            method: "PUT";
+                            headers: {
+                                "content-type": string;
+                                "content-length": string;
+                            };
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    SopController_complete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                fileId: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                        original_name: string;
+                        content_type: string;
+                        size: number;
+                        checksum: string | null;
+                        /** @enum {string} */
+                        status: "pending" | "completing" | "uploaded" | "measuring" | "measured" | "failed";
+                        created_at: string;
+                        completed_at: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    SopController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expires_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30421,7 +31739,9 @@ export interface operations {
     PlanningController_setCapacity: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -30481,6 +31801,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31206,7 +32535,9 @@ export interface operations {
     UsersController_setRoles: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31351,7 +32682,9 @@ export interface operations {
     UserSkillsController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31420,6 +32753,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31504,7 +32846,9 @@ export interface operations {
     MeController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -31579,6 +32923,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31748,7 +33101,9 @@ export interface operations {
     SkillsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -31964,7 +33319,9 @@ export interface operations {
     RolesController_setPermissions: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -32110,7 +33467,9 @@ export interface operations {
     RolesController_rename: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -33158,7 +34517,9 @@ export interface operations {
     PaymentAccountController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -33216,6 +34577,15 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33404,7 +34774,9 @@ export interface operations {
     PaymentTermsController_set: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -35269,7 +36641,9 @@ export interface operations {
     PlansController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -35357,6 +36731,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36529,7 +37912,9 @@ export interface operations {
     CreditPacksController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -36598,6 +37983,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -37011,7 +38405,9 @@ export interface operations {
     CampaignsController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -40761,7 +42157,9 @@ export interface operations {
     BrandProfileController_save: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 customerId: string;
             };
@@ -40825,6 +42223,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -41576,7 +42983,9 @@ export interface operations {
     ArticlesController_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
             path: {
                 id: string;
             };
@@ -41652,6 +43061,15 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
