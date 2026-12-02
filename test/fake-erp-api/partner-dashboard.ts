@@ -28,7 +28,7 @@ const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(
 const money = (cents: number) => (cents / 100).toFixed(2);
 const invalid = (path: string, message: string): Answer<never> => ({ ok: false, status: 400, errors: [{ path, message }] });
 
-const step = (n: number, key: string, name: string) => ({ id: uuid("c9c9c9c9", n), key, name });
+const step = (n: number, key: string, name: string) => ({ id: uuid("c9c9c9c9", n), key, name, active: true });
 
 const PRINT_PATTERN = step(1, "print_pattern", "Print pattern");
 const CASTING_TREE = step(2, "casting_tree", "Casting tree");

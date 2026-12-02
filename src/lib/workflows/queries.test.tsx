@@ -76,7 +76,9 @@ describe("step types", () => {
     await act(async () => {
       outcome = await result.current.create.mutateAsync({ name: "polishing" });
     });
-    expect(outcome).toEqual({ stepType: existing, existed: true });
+    // The 409 carries the step type as POST answers it: no `used_by`.
+    const { id, key, name, priced, active } = existing;
+    expect(outcome).toEqual({ stepType: { id, key, name, priced, active }, existed: true });
   });
 
   it("puts a new step type into the list, by name, as not priced", async () => {

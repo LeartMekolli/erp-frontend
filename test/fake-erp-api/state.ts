@@ -28,7 +28,7 @@ import { createPeopleStore } from "./people";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
-import { createWorkflowsStore } from "./workflows";
+import { createWorkflowsStore, type SopFiles } from "./workflows";
 
 /** What erp-api's login and refresh answer (`session.service.ts:22-26`). */
 export interface SessionTokens {
@@ -117,11 +117,98 @@ export function createFakeState(now: () => number = Date.now) {
     USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
   );
 
+  /** `POST /files`, or the partner route with `partnerId` (`files.service.ts:96`, `:446-453`), or a workflow's SOP with `workflowId`. */
+  function startFileFor(body: StartFileBody, at: { origin: string; partnerId?: string; workflowId?: string }): StartFileResponse {
+    const createdAt = new Date(now()).toISOString();
+    const owner = at.partnerId
+      ? { type: "partner", id: at.partnerId }
+      : at.workflowId
+        ? { type: "workflow", id: at.workflowId }
+        : body.customer_id
+          ? { type: "customer", id: body.customer_id }
+          : null;
+    const file: FakeFile["view"] = {
+      id: crypto.randomUUID(),
+      kind: body.kind,
+      name: body.name,
+      declared_unit: body.declared_unit ?? null,
+      owner,
+      status: "active",
+      created_at: createdAt,
+    };
+    const version: VersionResponse = {
+      id: crypto.randomUUID(),
+      number: 1,
+      original_name: body.name,
+      content_type: body.content_type,
+      size: body.size,
+      checksum: null,
+      status: "pending",
+      created_at: createdAt,
+      completed_at: null,
+    };
+    const expiresAt = now() + UPLOAD_LINK_MS;
+    files.set(file.id, { view: file, versions: [{ view: version, measures: [], expiresAt }] });
+    return {
+      file,
+      version,
+      upload: {
+        url: `${at.origin}/__storage/uploads/${file.id}/${version.id}`,
+        method: "PUT",
+        headers: { "content-type": body.content_type, "content-length": String(body.size) },
+        expires_at: new Date(expiresAt).toISOString(),
+      },
+    };
+  }
+
+  /** 409 when nothing, or not what was declared, reached storage; completing again answers the version as it is (`files.service.ts:302-321`). */
+  function completeFileFor(fileId: string, versionId: string, partnerId?: string): VersionResponse | Status<404 | 409> {
+    const file = ownFile(fileId, partnerId);
+    const version = file?.versions.find((v) => v.view.id === versionId);
+    if (!file || !version) return { status: 404 };
+    if (version.view.status !== "pending") return version.view;
+    const { stored } = version;
+    if (!stored || stored.size !== version.view.size || stored.contentType !== version.view.content_type) return { status: 409 };
+    version.view = { ...version.view, status: "uploaded", completed_at: new Date(now()).toISOString() };
+    // What the measuring job finds in a design (`measurers.ts`); the version reads as measured two polls on.
+    if (file.view.kind === "design") version.measures = DESIGN_MEASURES;
+    return version.view;
+  }
+
+  /** A workflow's step instructions: `document` files the workflow owns, started and completed through the same file rules. */
+  const sopFiles: SopFiles = {
+    start: (workflowId, body, origin) => startFileFor({ ...body, kind: "document" }, { origin, workflowId }),
+    complete(workflowId, fileId, versionId) {
+      const owner = files.get(fileId)?.view.owner;
+      if (owner?.type !== "workflow" || owner.id !== workflowId) return { status: 404 };
+      return completeFileFor(fileId, versionId);
+    },
+    version(versionId) {
+      for (const file of files.values()) {
+        const version = file.versions.find((v) => v.view.id === versionId);
+        if (version) {
+          const { owner } = file.view;
+          return { fileId: file.view.id, name: file.view.name, kind: file.view.kind, workflowId: owner?.type === "workflow" ? owner.id : null, status: version.view.status };
+        }
+      }
+      return null;
+    },
+    downloadUrl: (versionId) => ({ url: `https://storage.example.test/${versionId}`, expires_at: new Date(now() + UPLOAD_LINK_MS).toISOString() }),
+  };
+
   /** A step may require a skill that is in the catalogue and not archived, as the people settings have it now. */
-  const workflows = createWorkflowsStore(now, (skillId) => {
-    const listed = people.listSkills(false);
-    return listed.ok && listed.body.data.some((skill) => skill.id === skillId);
-  });
+  const workflows = createWorkflowsStore(
+    now,
+    (skillId) => {
+      const listed = people.listSkills(false);
+      return listed.ok && listed.body.data.some((skill) => skill.id === skillId);
+    },
+    () => {
+      const listed = people.listSkills(true);
+      return listed.ok ? listed.body.data.map(({ id, name, archived }) => ({ id, name, archived })) : [];
+    },
+    sopFiles,
+  );
 
   /** A file version for quoting: its file's owner and name, and its status as it is (reading it here measures nothing). */
   function fileVersion(versionId: string): QuoteFile | null {
@@ -339,46 +426,7 @@ export function createFakeState(now: () => number = Date.now) {
     },
 
     /** `POST /files`, or the partner route with `partnerId` (`files.service.ts:96`, `:446-453`). */
-    startFile(body: StartFileBody, at: { origin: string; partnerId?: string }): StartFileResponse {
-      const createdAt = new Date(now()).toISOString();
-      const owner = at.partnerId
-        ? { type: "partner", id: at.partnerId }
-        : body.customer_id
-          ? { type: "customer", id: body.customer_id }
-          : null;
-      const file: FakeFile["view"] = {
-        id: crypto.randomUUID(),
-        kind: body.kind,
-        name: body.name,
-        declared_unit: body.declared_unit ?? null,
-        owner,
-        status: "active",
-        created_at: createdAt,
-      };
-      const version: VersionResponse = {
-        id: crypto.randomUUID(),
-        number: 1,
-        original_name: body.name,
-        content_type: body.content_type,
-        size: body.size,
-        checksum: null,
-        status: "pending",
-        created_at: createdAt,
-        completed_at: null,
-      };
-      const expiresAt = now() + UPLOAD_LINK_MS;
-      files.set(file.id, { view: file, versions: [{ view: version, measures: [], expiresAt }] });
-      return {
-        file,
-        version,
-        upload: {
-          url: `${at.origin}/__storage/uploads/${file.id}/${version.id}`,
-          method: "PUT",
-          headers: { "content-type": body.content_type, "content-length": String(body.size) },
-          expires_at: new Date(expiresAt).toISOString(),
-        },
-      };
-    },
+    startFile: startFileFor,
 
     /** A PUT to a signed link: refused once the link has run out. */
     storeObject(fileId: string, versionId: string, object: StoredObject): Status<200 | 403 | 404> {
@@ -390,19 +438,7 @@ export function createFakeState(now: () => number = Date.now) {
     },
 
     /** 409 when nothing, or not what was declared, reached storage; completing again answers the version as it is (`files.service.ts:302-321`). */
-    completeFile(fileId: string, versionId: string, partnerId?: string): VersionResponse | Status<404 | 409> {
-      const file = ownFile(fileId, partnerId);
-      const version = file?.versions.find((v) => v.view.id === versionId);
-      if (!file || !version) return { status: 404 };
-      if (version.view.status !== "pending") return version.view;
-      const { stored } = version;
-      if (!stored || stored.size !== version.view.size || stored.contentType !== version.view.content_type)
-        return { status: 409 };
-      version.view = { ...version.view, status: "uploaded", completed_at: new Date(now()).toISOString() };
-      // What the measuring job finds in a design (`measurers.ts`); the version reads as measured two polls on.
-      if (file.view.kind === "design") version.measures = DESIGN_MEASURES;
-      return version.view;
-    },
+    completeFile: completeFileFor,
 
     /** `GET /files/{id}`: each read moves a completed version one step through measuring. */
     getFile(fileId: string, partnerId?: string): FileResponse | Status<404> {

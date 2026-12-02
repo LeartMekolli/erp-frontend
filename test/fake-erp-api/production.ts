@@ -8,7 +8,6 @@
 
 import type {
   ActionPiece,
-  Defect,
   Group,
   GroupSummary,
   HoldReason,
@@ -84,6 +83,7 @@ function step(position: number, key: string, name: string, config: Partial<Workf
     pass: NO_EVIDENCE,
     fail: NO_EVIDENCE,
     sop_file_version_id: null,
+    sop: null,
     expected_minutes: null,
     customer: { visible: false },
     done_by: "workspace",
@@ -95,6 +95,7 @@ function step(position: number, key: string, name: string, config: Partial<Workf
 
 /** Finish's instructions, the only step with any. */
 export const SOP = { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1) };
+export const SOP_NAME = "Finish SOP.pdf";
 
 const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", outcome: "rework" as const, rework_to: "finish" };
 const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", outcome: "rework" as const, rework_to: "finish" };
@@ -108,6 +109,7 @@ export const STEPS: WorkflowStep[] = [
     pass: { min_photos: 1, comment_required: false },
     done_by: "partner",
     sop_file_version_id: SOP.file_version_id,
+    sop: { ...SOP, name: SOP_NAME },
   }),
   step(2, "final_qc", "Final QC", {
     defects: [POROSITY],
@@ -317,8 +319,11 @@ const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d
 /** A defect in the catalogue on no step: erp-api lists every defect, not only those steps record. */
 const CRACK = { defect_id: uuid("b3b3b3b3", 3), key: "crack", name: "Crack" };
 
-/** Every defect in the catalogue, all active: the ones a workflow step may allow. */
-export const DEFECTS = [CRACK, POROSITY, SCRATCH].map(({ defect_id, key, name }) => ({ defect_id, key, name }));
+/** A defect turned off: no step may take it, unless the step's current version already has it. */
+const OLD_CRACK = { defect_id: uuid("b3b3b3b3", 4), key: "old_crack", name: "Old crack" };
+
+/** Every defect in the catalogue: the active ones a workflow step may allow, and Old crack, which is turned off. */
+export const DEFECTS = [CRACK, POROSITY, SCRATCH, OLD_CRACK].map(({ defect_id, key, name }) => ({ defect_id, key, name, active: defect_id !== OLD_CRACK.defect_id }));
 
 /** The rows `GET /workflow/transitions` filters to, shared with the moves list as in erp-api (`transitionFilters`). */
 interface RowFilters {
@@ -989,14 +994,6 @@ export function createProductionStore(now: () => number) {
           next_cursor: offset + limit < all.length ? `transitions@${offset + limit}` : null,
         },
       };
-    },
-
-    /** `GET /workflow/defects` (`defects.controller.ts:39`): every defect in the catalogue, by key. */
-    defects(): Answer<{ data: Defect[] }> {
-      const data = [CRACK, POROSITY, SCRATCH]
-        .map((defect) => ({ id: defect.defect_id, key: defect.key, name: defect.name, active: true }))
-        .sort((a, b) => a.key.localeCompare(b.key));
-      return { ok: true, body: { data } };
     },
 
     /**

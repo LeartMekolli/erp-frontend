@@ -648,7 +648,28 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.get("/workflow/defects", ({ request, response }) => {
       const caller = staffWith(request, "workflow.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().production.defects();
+      const answer = fakeState().workflows.defects();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/workflow/defects", async ({ request, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.createDefect(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/workflow/defects/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.updateDefect(params.id, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/workflow/skills", ({ request, response }) => {
+      const caller = staffWith(request, "workflow.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.skills();
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -670,7 +691,18 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.get("/workflow/step-types", ({ request, response }) => {
       const caller = staffWith(request, "workflow.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().workflows.stepTypes();
+      const flag = new URL(request.url).searchParams.get("include_inactive");
+      if (flag !== null && flag !== "true" && flag !== "false") {
+        return response.untyped(validation([{ path: "include_inactive", message: 'Invalid option: expected one of "true"|"false"' }]));
+      }
+      const answer = fakeState().workflows.stepTypes(flag === "true");
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/workflow/step-types/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.updateStepType(params.id, await request.json(), request.headers.get("idempotency-key"));
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -698,7 +730,33 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.put("/workflow/workflows/{id}/steps", async ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.write");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().workflows.setSteps(params.id, await request.json());
+      const answer = fakeState().workflows.setSteps(params.id, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/workflow/workflows/{id}/sop-uploads", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.startSop(
+        params.id,
+        await request.json(),
+        new URL(request.url).origin,
+        request.headers.get("idempotency-key"),
+      );
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/workflow/workflows/{id}/sop-uploads/{fileId}/versions/{versionId}/complete", ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.completeSop(params.id, params.fileId, params.versionId);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/workflow/workflows/{id}/steps/{key}/sop", ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().workflows.sopLink(params.id, params.key);
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
