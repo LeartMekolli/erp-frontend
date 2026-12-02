@@ -1,22 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkflowStep } from "@/lib/api/schema-types";
+import type { StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 
 import type { DraftStep } from "./draft";
 import { EMPTY_RULES } from "./rules";
 import {
   cancelledWords,
   changesText,
+  checkKindText,
   checkText,
   customerText,
   defectText,
+  defectUsedIn,
   droppedWords,
   evidenceText,
+  inUseText,
   minutesText,
   overWords,
   pickedUpWords,
   samplingText,
+  sectionTitle,
+  skillText,
   stepLine,
+  stepUsedIn,
   usedByText,
   versionText,
 } from "./words";
@@ -169,5 +175,113 @@ describe("changesText", () => {
   it("counts the changes", () => {
     expect(changesText(1)).toBe("1 unsaved change");
     expect(changesText(2)).toBe("2 unsaved changes");
+  });
+});
+
+const use = (workflow: string, stepName: string) => ({
+  workflow: { id: `w-${workflow}`, name: workflow },
+  step: { key: stepName.toLowerCase().replace(/ /g, "_"), name: stepName },
+});
+
+const usage = (over: Partial<StepTypeUsage> = {}): StepTypeUsage => ({
+  workflows: [],
+  products: [],
+  categories: [],
+  option_values: [],
+  ...over,
+});
+
+describe("stepUsedIn", () => {
+  it("lists the workflows and says where a workflow calls the step something else", () => {
+    const result = stepUsedIn(usage({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Inspection")] }), "Final QC");
+    expect(result.line).toBe("Cast metal parts, Printed parts");
+    expect(result.renamed).toEqual(["Called “Inspection” in Printed parts"]);
+  });
+
+  it("lists each workflow once, then chains and option values, with “and” from three on", () => {
+    const result = stepUsedIn(
+      usage({
+        workflows: [use("Cast metal parts", "Plating"), use("Cast metal parts", "Plating")],
+        categories: [{ id: "c1", name: "Cast metal parts" }],
+        option_values: [{ id: "v1", name: "Gold plating", option: { id: "o1", name: "Finish" } }],
+      }),
+      "Plating",
+    );
+    expect(result.line).toBe("Cast metal parts, the Cast metal parts chain and Finish: Gold plating");
+    expect(result.renamed).toEqual([]);
+  });
+
+  it("names a product's chain, and is null when nothing uses the step", () => {
+    expect(stepUsedIn(usage({ products: [{ id: "p1", name: "Ring" }] }), "Print").line).toBe("the Ring chain");
+    expect(stepUsedIn(usage(), "Engraving")).toEqual({ line: null, renamed: [] });
+  });
+
+  it("matches the step's name to the list's name exactly, case and all", () => {
+    expect(stepUsedIn(usage({ workflows: [use("Printed parts", "final qc")] }), "Final QC").renamed).toEqual([
+      "Called “final qc” in Printed parts",
+    ]);
+  });
+});
+
+describe("defectUsedIn", () => {
+  it("groups a defect's steps by workflow", () => {
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Casting"), use("Cast metal parts", "Final QC")] })).toBe(
+      "Casting and Final QC in Cast metal parts",
+    );
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Polishing")] })).toBe(
+      "Final QC in Cast metal parts, Polishing in Printed parts",
+    );
+  });
+
+  it("is null when no step has it", () => {
+    expect(defectUsedIn({ workflows: [] })).toBeNull();
+  });
+});
+
+describe("inUseText", () => {
+  it("names the workflows, the chains, or both, then what to do", () => {
+    const tail = " Change those first, then turn it off.";
+    expect(inUseText(usage({ workflows: [use("Cast metal parts", "Casting")] }))).toBe(`Used in Cast metal parts.${tail}`);
+    expect(inUseText(usage({ categories: [{ id: "c1", name: "Cast metal parts" }] }))).toBe(`Used in the Cast metal parts chain.${tail}`);
+    expect(
+      inUseText(usage({ workflows: [use("Cast metal parts", "Casting")], categories: [{ id: "c1", name: "Cast metal parts" }] })),
+    ).toBe(`Used in Cast metal parts and the Cast metal parts chain.${tail}`);
+  });
+});
+
+describe("skillText", () => {
+  const skills = new Map<string, WorkflowSkill>([
+    ["s1", { id: "s1", name: "Casting certified", archived: false }],
+    ["s2", { id: "s2", name: "Hand polishing", archived: true }],
+  ]);
+
+  it("says Anyone, or what the step requires", () => {
+    expect(skillText(null, skills)).toBe("Anyone");
+    expect(skillText("s1", skills)).toBe("Requires Casting certified");
+  });
+
+  it("says when the skill is archived", () => {
+    expect(skillText("s2", skills)).toBe("Requires Hand polishing, which is archived: only the owner can pass pieces here.");
+  });
+
+  it("says when the skill isn't listed at all", () => {
+    expect(skillText("gone", skills)).toBe("Requires a skill that’s no longer listed");
+  });
+});
+
+describe("sectionTitle and checkKindText", () => {
+  it("title the sections", () => {
+    expect(sectionTitle("checks")).toBe("Checks");
+    expect(sectionTitle("failing")).toBe("When a piece fails");
+    expect(sectionTitle("evidence")).toBe("Photos, comments and sampling");
+    expect(sectionTitle("skill")).toBe("Who may do it");
+    expect(sectionTitle("customer")).toBe("Customer and timing");
+  });
+
+  it("name the kinds of check", () => {
+    expect(checkKindText("choice")).toBe("Pick one");
+    expect(checkKindText("yes_no")).toBe("Yes/No");
+    expect(checkKindText("number")).toBe("A number");
+    expect(checkKindText("text")).toBe("Text");
   });
 });

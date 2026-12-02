@@ -1,9 +1,10 @@
 /** A workflow's steps and rules in plain English. Pure: the screens ask for a line and print it. */
 
-import type { WorkflowStep } from "@/lib/api/schema-types";
+import type { ChecklistItem, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 import { formatDayMonth } from "@/lib/format/dates";
 
 import type { Change, DraftStep } from "./draft";
+import type { SectionKey } from "./rules";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -11,6 +12,96 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function joinOr(items: string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/** "A", "A and B", "A, B and C". */
+function andList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** The Used in column's list: "A, B", but "A, B and C" from three items on (the approved mock). */
+function usedList(items: string[]): string {
+  return items.length >= 3 ? andList(items) : items.join(", ");
+}
+
+/** Where a step type is used, in order: workflows (once each), category chains, product chains, option values. */
+function usageItems(usage: StepTypeUsage): string[] {
+  return [
+    ...new Set(usage.workflows.map((use) => use.workflow.name)),
+    ...usage.categories.map((category) => `the ${category.name} chain`),
+    ...usage.products.map((product) => `the ${product.name} chain`),
+    ...usage.option_values.map((value) => `${value.option.name}: ${value.name}`),
+  ];
+}
+
+/**
+ * A step's Used in cell. `line` is where it's used (null when nowhere; the caller words that); `renamed` has one
+ * line for each workflow that calls the step something other than `listName`, which is how the list names it.
+ */
+export function stepUsedIn(usage: StepTypeUsage, listName: string): { line: string | null; renamed: string[] } {
+  const items = usageItems(usage);
+  const renamed = usage.workflows
+    .filter((use) => use.step.name !== listName)
+    .map((use) => `Called “${use.step.name}” in ${use.workflow.name}`);
+  return { line: items.length === 0 ? null : usedList(items), renamed: [...new Set(renamed)] };
+}
+
+/** A defect's Used in cell: its steps by workflow ("Casting and Final QC in Cast metal parts"); null when nowhere. */
+export function defectUsedIn(usage: { workflows: { workflow: { name: string }; step: { name: string } }[] }): string | null {
+  const byWorkflow = new Map<string, string[]>();
+  for (const use of usage.workflows) {
+    const steps = byWorkflow.get(use.workflow.name) ?? [];
+    if (!steps.includes(use.step.name)) steps.push(use.step.name);
+    byWorkflow.set(use.workflow.name, steps);
+  }
+  if (byWorkflow.size === 0) return null;
+  return [...byWorkflow].map(([workflow, steps]) => `${andList(steps)} in ${workflow}`).join(", ");
+}
+
+/** Why a step type can't be turned off yet. */
+export function inUseText(usage: StepTypeUsage): string {
+  return `Used in ${andList(usageItems(usage))}. Change those first, then turn it off.`;
+}
+
+/** Who may do a step: anyone, or the skill it requires (an archived one is said so). */
+export function skillText(skillId: string | null, skills: Map<string, WorkflowSkill>): string {
+  if (skillId === null) return "Anyone";
+  const skill = skills.get(skillId);
+  if (!skill) return "Requires a skill that’s no longer listed";
+  return skill.archived
+    ? `Requires ${skill.name}, which is archived: only the owner can pass pieces here.`
+    : `Requires ${skill.name}`;
+}
+
+/** A section's title in the step panel. */
+export function sectionTitle(section: SectionKey): string {
+  switch (section) {
+    case "checks":
+      return "Checks";
+    case "failing":
+      return "When a piece fails";
+    case "evidence":
+      return "Photos, comments and sampling";
+    case "skill":
+      return "Who may do it";
+    case "customer":
+      return "Customer and timing";
+  }
+}
+
+/** What kind of answer a check takes. */
+export function checkKindText(kind: ChecklistItem["kind"]): string {
+  switch (kind) {
+    case "choice":
+      return "Pick one";
+    case "yes_no":
+      return "Yes/No";
+    case "number":
+      return "A number";
+    case "text":
+      return "Text";
+  }
 }
 
 /** What uses a workflow: its categories, then its own products; null when nothing does (the caller words that). */
