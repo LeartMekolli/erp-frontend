@@ -198,7 +198,7 @@ function WorkflowsTable({ workflows, canWrite, timeZone }: { workflows: Workflow
 
   return (
     <>
-      <div ref={box}tabIndex={-1} className="outline-none">
+      <div ref={box} tabIndex={-1} className="outline-none">
         <table className="w-full border-collapse text-sm">
           <thead className="max-sm:sr-only">
             <tr>
@@ -225,8 +225,11 @@ function WorkflowsTable({ workflows, canWrite, timeZone }: { workflows: Workflow
                   onClick={(event) => open(event, workflow)}
                   className="cursor-pointer hover:bg-panel-soft has-[a:focus-visible]:bg-panel-soft has-[a:focus-visible]:shadow-[inset_3px_0_0_var(--color-violet)]"
                 >
-                  {/* `w-full max-w-0` on a phone gives the stacked cell only the width left over, so a long name is cut, not the table widened. */}
-                  <Cell className="w-full max-w-0 sm:w-[26%] sm:max-w-none">
+                  {/*
+                    `max-w-0` gives the cell only its share of the width (all that's left on a phone, 26% from 640px), so a long name
+                    is cut, not the table widened: a truncated name's full length would otherwise set the column's width.
+                  */}
+                  <Cell className="w-full max-w-0 sm:w-[26%]">
                     <div className="flex min-w-0 flex-col pointer-coarse:min-h-11 pointer-coarse:justify-center">
                       <Link href={workflowHref(workflow)} title={workflow.name} className="truncate font-semibold text-ink outline-none hover:underline">
                         {workflow.name}

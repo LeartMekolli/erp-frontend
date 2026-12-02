@@ -140,7 +140,7 @@ export function StepsTable({ canWrite }: { canWrite: boolean }) {
         {shown.length === 0 ? (
           <NoMatch noun="steps" view={view} onClear={() => setView(EMPTY_VIEW)} />
         ) : (
-          <div ref={box}tabIndex={-1} className="outline-none">
+          <div ref={box} tabIndex={-1} className="outline-none">
             <table className="w-full border-collapse text-sm">
               <thead className="max-sm:sr-only">
                 <tr>
