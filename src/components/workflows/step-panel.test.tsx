@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Change, DraftStep, Problem } from "@/lib/workflows/draft";
+import { EMPTY_RULES, rulesOf } from "@/lib/workflows/rules";
 
 import { STEPS } from "../../../test/fake-erp-api/production";
 
@@ -10,7 +11,7 @@ import { StepPanel, type StepPanelProps } from "./step-panel";
 
 const draftStep = (key: string): DraftStep => {
   const saved = STEPS.find((step) => step.key === key)!;
-  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, saved };
+  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, rules: rulesOf(saved), saved };
 };
 
 const stepNames = new Map(STEPS.map((step) => [step.key, step.name] as const));
@@ -79,7 +80,7 @@ describe("StepPanel", () => {
   });
 
   it("says a step added in this draft carries no rules yet", () => {
-    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", priced: false }, doneBy: "workspace", saved: null };
+    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
     panel("final_qc", { step: added, index: 4, count: 5 });
     expect(screen.getByText("A new step starts with no checks, defects or photo rules, so pieces pass straight through it. Setting those comes later.")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Checks" })).not.toBeInTheDocument();
@@ -128,7 +129,7 @@ describe("StepPanel", () => {
   });
 
   it("states the problem and undoes the change that caused it", async () => {
-    const problem: Problem = { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Finish, which now comes after it.", cause: 0 };
+    const problem: Problem = { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Finish, which now comes after it.", section: "failing", cause: 0 };
     const { onUndo } = panel("final_qc", { problems: [problem], changes: [{ kind: "move", key: "finish", to: 2 }] });
     expect(screen.getByRole("alert")).toHaveTextContent("Porosity goes back to Finish, which now comes after it.");
     await userEvent.click(screen.getByRole("button", { name: "Undo the move" }));
@@ -136,7 +137,7 @@ describe("StepPanel", () => {
   });
 
   it("words the undo after what the change was", () => {
-    const problem: Problem = { stepKey: "finish", kind: "payout_in_house", text: "Partners are paid when Finish passes, so it has to stay a partner step.", cause: 0 };
+    const problem: Problem = { stepKey: "finish", kind: "payout_in_house", text: "Partners are paid when Finish passes, so it has to stay a partner step.", section: null, cause: 0 };
     panel("finish", { problems: [problem], changes: [{ kind: "who", key: "finish", doneBy: "workspace" }] });
     expect(screen.getByRole("button", { name: "Undo the switch" })).toBeInTheDocument();
   });

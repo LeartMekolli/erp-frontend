@@ -114,6 +114,10 @@ export function undoText(kind: Change["kind"]): string {
       return "Undo adding it";
     case "rename":
       return "Undo the rename";
+    case "section":
+      return "Undo the edit";
+    case "payout":
+      return "Undo the switch";
   }
 }
 

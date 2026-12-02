@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkflowStep } from "@/lib/api/schema-types";
 
 import type { DraftStep } from "./draft";
+import { EMPTY_RULES } from "./rules";
 import {
   cancelledWords,
   changesText,
@@ -28,6 +29,7 @@ const step = (doneBy: DraftStep["doneBy"], priced: boolean): DraftStep => ({
   name: "Casting",
   stepType: { id: "t1", key: "casting", name: "Casting", priced },
   doneBy,
+  rules: structuredClone(EMPTY_RULES),
   saved: null,
 });
 

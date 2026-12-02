@@ -4,25 +4,32 @@
  * change never has to know about the others. Pure: no React, no API.
  */
 
-import type { SetStepsBody, StepInput, WorkflowDetail, WorkflowStep, WorkflowStepType } from "@/lib/api/schema-types";
+import type { SetStepsBody, StepInput, StepTypeRef, WorkflowDetail, WorkflowStep } from "@/lib/api/schema-types";
+
+import { EMPTY_RULES, rulesOf } from "./rules";
+import type { SectionKey, SectionValue, StepRules } from "./rules";
 
 export type DoneBy = "partner" | "workspace";
 
 export interface DraftStep {
   key: string;
   name: string;
-  stepType: WorkflowStepType;
+  stepType: StepTypeRef;
   doneBy: DoneBy;
-  /** The saved step's rules, sent back unchanged; null for a step added in this draft. */
+  /** The step's rules as the draft has them: the saved ones to start with, then changed section by section. */
+  rules: StepRules;
+  /** The saved step this one started from; null for a step added in this draft. */
   saved: WorkflowStep | null;
 }
 
 export type Change =
-  | { kind: "add"; key: string; stepType: WorkflowStepType; doneBy: DoneBy }
+  | { kind: "add"; key: string; stepType: StepTypeRef; doneBy: DoneBy }
   | { kind: "move"; key: string; to: number }
   | { kind: "remove"; key: string }
   | { kind: "rename"; key: string; name: string }
-  | { kind: "who"; key: string; doneBy: DoneBy };
+  | { kind: "who"; key: string; doneBy: DoneBy }
+  | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey> }
+  | { kind: "payout"; key: string };
 
 export interface Draft {
   base: DraftStep[];
@@ -31,13 +38,15 @@ export interface Draft {
   changes: Change[];
 }
 
-export type ProblemKind = "rework_later" | "rework_gone" | "skill_on_partner" | "payout_gone" | "payout_in_house";
+export type ProblemKind = "rework_later" | "rework_gone" | "rework_target_missing" | "skill_on_partner" | "payout_gone" | "payout_in_house";
 
 export interface Problem {
   /** The step the problem sits on; null when its row is gone (a removed payout step). */
   stepKey: string | null;
   kind: ProblemKind;
   text: string;
+  /** The section of the step panel that fixes it; null for the payout problems, which are fixed elsewhere. */
+  section: SectionKey | null;
   /** Index in `changes` of the change that brought the problem to how it stands now (the latest one that made it appear). */
   cause: number;
 }
@@ -52,6 +61,7 @@ export function draftFrom(workflow: WorkflowDetail): Draft {
       name: step.name,
       stepType: step.step_type,
       doneBy: step.done_by,
+      rules: rulesOf(step),
       saved: step,
     })),
     payoutStep: version?.payout_step ?? null,
@@ -65,7 +75,11 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
   switch (change.kind) {
     case "add":
       if (at >= 0) return steps;
-      return [...steps, { key: change.key, name: change.stepType.name, stepType: change.stepType, doneBy: change.doneBy, saved: null }];
+      // EMPTY_RULES holds shared objects, so a new step gets its own copy.
+      return [
+        ...steps,
+        { key: change.key, name: change.stepType.name, stepType: change.stepType, doneBy: change.doneBy, rules: structuredClone(EMPTY_RULES), saved: null },
+      ];
     case "move": {
       if (at < 0) return steps;
       const rest = steps.filter((_, index) => index !== at);
@@ -78,7 +92,22 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, name: change.name } : step));
     case "who":
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, doneBy: change.doneBy } : step));
+    case "section":
+      // A section's value is the part of the rules it owns: it replaces that part and leaves the rest.
+      return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, rules: { ...step.rules, ...change.value } } : step));
+    case "payout":
+      // Which step is paid is not a property of a step: `chosenPayout` reads it from the changes.
+      return steps;
   }
+}
+
+/** The step partners are paid at: the latest `payout` change, else the saved one. It may not be a partner step (a problem). */
+function chosenPayout(draft: Draft): string | null {
+  for (let at = draft.changes.length - 1; at >= 0; at -= 1) {
+    const change = draft.changes[at]!;
+    if (change.kind === "payout") return change.key;
+  }
+  return draft.payoutStep;
 }
 
 /** The steps on screen: the saved ones with every change replayed. A change whose step is gone does nothing. */
@@ -86,14 +115,22 @@ export function stepsOf(draft: Draft): DraftStep[] {
   return draft.changes.reduce(apply, draft.base);
 }
 
-/** Whether the steps on screen are the saved ones exactly: same steps, order, names and who does them. */
+/** Whether the steps on screen are the saved ones exactly: same steps, order, names, who does them, rules and payout step. */
 function unchanged(draft: Draft): boolean {
   const steps = stepsOf(draft);
   return (
+    chosenPayout(draft) === draft.payoutStep &&
     steps.length === draft.base.length &&
     steps.every((step, index) => {
       const saved = draft.base[index]!;
-      return step.saved === saved.saved && step.key === saved.key && step.name === saved.name && step.doneBy === saved.doneBy;
+      return (
+        step.saved === saved.saved &&
+        step.key === saved.key &&
+        step.name === saved.name &&
+        step.doneBy === saved.doneBy &&
+        // Same shape and key order on both sides, so the text of each is the same exactly when the rules are.
+        JSON.stringify(step.rules) === JSON.stringify(saved.rules)
+      );
     })
   );
 }
@@ -146,10 +183,11 @@ export function added(draft: Draft): Set<string> {
   );
 }
 
-/** The saved payout step while it's still a partner step here. */
+/** The step partners are paid at (the latest `payout` change, else the saved one), while it's a partner step here. */
 export function payoutKey(draft: Draft): string | null {
-  if (draft.payoutStep === null) return null;
-  const step = stepsOf(draft).find((one) => one.key === draft.payoutStep);
+  const chosen = chosenPayout(draft);
+  if (chosen === null) return null;
+  const step = stepsOf(draft).find((one) => one.key === chosen);
   return step?.doneBy === "partner" ? step.key : null;
 }
 
@@ -161,39 +199,51 @@ function found(draft: Draft): Found[] {
   const list: Found[] = [];
 
   steps.forEach((step, index) => {
-    const saved = step.saved;
-    if (saved === null) return;
-    for (const target of saved.rework_targets) {
+    const { rules } = step;
+    for (const target of rules.rework_targets) {
       if (target === step.key) continue;
       const at = steps.findIndex((one) => one.key === target);
       if (at >= 0 && at <= index) continue;
       const kind = at < 0 ? "rework_gone" : "rework_later";
       const tail = at < 0 ? "which isn't in the workflow anymore." : "which now comes after it.";
-      const defects = saved.defects.filter((defect) => defect.rework_to === target);
+      const defects = rules.defects.filter((defect) => defect.rework_to === target);
       // A defect is one thing ("Porosity goes back"); with none named, the subject is plural ("Failed pieces go back").
       const subjects = defects.length > 0 ? defects.map((defect) => `${defect.name} goes`) : ["Failed pieces go"];
       for (const subject of subjects) {
-        list.push({ stepKey: step.key, kind, text: `${subject} back to ${nameOf(target)}, ${tail}` });
+        list.push({ stepKey: step.key, kind, text: `${subject} back to ${nameOf(target)}, ${tail}`, section: "failing" });
       }
     }
-    if (step.doneBy === "partner" && saved.required_skill_id !== null) {
-      list.push({ stepKey: step.key, kind: "skill_on_partner", text: "Only in-house steps can require a skill, and this one does." });
+    // Section values can't produce this, but a saved version made elsewhere could.
+    for (const defect of rules.defects) {
+      if (defect.rework_to === null || rules.rework_targets.includes(defect.rework_to)) continue;
+      list.push({
+        stepKey: step.key,
+        kind: "rework_target_missing",
+        text: `${defect.name} goes back to ${nameOf(defect.rework_to)}, which this step doesn't allow.`,
+        section: "failing",
+      });
+    }
+    if (step.doneBy === "partner" && rules.required_skill_id !== null) {
+      list.push({ stepKey: step.key, kind: "skill_on_partner", text: "Only in-house steps can require a skill, and this one does.", section: "skill" });
     }
   });
 
-  if (draft.payoutStep !== null) {
-    const payout = steps.find((step) => step.key === draft.payoutStep);
+  const payoutStep = chosenPayout(draft);
+  if (payoutStep !== null) {
+    const payout = steps.find((step) => step.key === payoutStep);
     if (!payout) {
       list.push({
         stepKey: null,
         kind: "payout_gone",
-        text: `Partners were paid when ${nameOf(draft.payoutStep)} passed, and it’s gone from the workflow.`,
+        text: `Partners were paid when ${nameOf(payoutStep)} passed, and it’s gone from the workflow.`,
+        section: null,
       });
     } else if (payout.doneBy !== "partner") {
       list.push({
         stepKey: payout.key,
         kind: "payout_in_house",
         text: `Partners are paid when ${payout.name} passes, so it has to stay a partner step.`,
+        section: null,
       });
     }
   }
@@ -217,28 +267,59 @@ export function problems(draft: Draft): Problem[] {
   });
 }
 
+/** The section titles as the change list names them, lowercased. */
+const SECTION_WORDS: Record<SectionKey, string> = {
+  checks: "checks",
+  failing: "when a piece fails",
+  evidence: "photos, comments and sampling",
+  skill: "who may do it",
+  customer: "customer and timing",
+};
+
+/** One change in words, for the list of unsaved changes: "Final QC: checks changed", "Finish: partners paid here". */
+export function changeText(change: Change, steps: DraftStep[]): string {
+  const name = steps.find((step) => step.key === change.key)?.name ?? change.key;
+  switch (change.kind) {
+    case "section":
+      return `${name}: ${SECTION_WORDS[change.section]} changed`;
+    case "payout":
+      return `${name}: partners paid here`;
+    case "add":
+      return `${name}: added`;
+    case "move":
+      return `${name}: moved`;
+    case "remove":
+      return `${name}: removed`;
+    case "rename":
+      return `${name}: renamed`;
+    case "who":
+      return `${name}: who does it changed`;
+  }
+}
+
 function inputOf(step: DraftStep): StepInput {
-  const { saved } = step;
-  if (saved === null) return { key: step.key, name: step.name, step_type_id: step.stepType.id, done_by: step.doneBy };
+  const { rules } = step;
   return {
     key: step.key,
     name: step.name,
     step_type_id: step.stepType.id,
-    checklist: saved.checklist,
-    defects: saved.defects.map((defect) => ({
+    checklist: rules.checklist,
+    defects: rules.defects.map((defect) => ({
       defect_id: defect.defect_id,
       outcome: defect.outcome,
       ...(defect.rework_to === null ? {} : { rework_to: defect.rework_to }),
     })),
-    rework_targets: saved.rework_targets,
-    pass: saved.pass,
-    fail: saved.fail,
-    sop_file_version_id: saved.sop_file_version_id,
-    expected_minutes: saved.expected_minutes,
-    customer: saved.customer,
+    rework_targets: rules.rework_targets,
+    pass: rules.pass,
+    fail: rules.fail,
+    // A saved SOP's version, or the one uploaded in this draft; a saved step from before `sop` existed counts as none.
+    sop_file_version_id: rules.sop?.file_version_id ?? null,
+    expected_minutes: rules.expected_minutes,
+    customer: rules.customer,
     done_by: step.doneBy,
-    required_skill_id: saved.required_skill_id,
-    sampling: saved.sampling,
+    // A partner step that has a skill still sends it, so the problem shows it instead of the skill being dropped quietly.
+    ...(step.doneBy === "workspace" || step.saved !== null || rules.required_skill_id !== null ? { required_skill_id: rules.required_skill_id } : {}),
+    sampling: rules.sampling,
   };
 }
 

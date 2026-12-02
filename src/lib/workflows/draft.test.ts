@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkflowDetail, WorkflowStepType } from "@/lib/api/schema-types";
+import type { StepTypeRef, WorkflowDetail } from "@/lib/api/schema-types";
 
 import { STEPS, WORKFLOW } from "../../../test/fake-erp-api/production";
+import { EMPTY_RULES, rulesOf } from "./rules";
 import {
   added,
+  changeText,
   draftFrom,
   moved,
   newStepKey,
@@ -27,7 +29,7 @@ function detail(steps = STEPS, payout: string | null = "finish"): WorkflowDetail
   } as WorkflowDetail;
 }
 
-const ENGRAVING: WorkflowStepType = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", priced: false };
+const ENGRAVING: StepTypeRef = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", priced: false };
 
 const add: Change = { kind: "add", key: "engraving", stepType: ENGRAVING, doneBy: "workspace" };
 
@@ -63,7 +65,7 @@ describe("problems", () => {
     expect(keys(draft)).toEqual(["print", "final_qc", "finish", "packing"]);
     expect(moved(draft)).toEqual(new Set(["finish", "final_qc"]));
     expect(problems(draft)).toEqual([
-      { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Finish, which now comes after it.", cause: 0 },
+      { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Finish, which now comes after it.", section: "failing", cause: 0 },
     ]);
   });
 
@@ -77,12 +79,14 @@ describe("problems", () => {
       stepKey: "final_qc",
       kind: "rework_gone",
       text: "Porosity goes back to Finish, which isn't in the workflow anymore.",
+      section: "failing",
       cause: 0,
     });
     expect(list).toContainEqual({
       stepKey: null,
       kind: "payout_gone",
       text: "Partners were paid when Finish passed, and it’s gone from the workflow.",
+      section: null,
       cause: 0,
     });
   });
@@ -95,7 +99,7 @@ describe("problems", () => {
 
   it("stops a payout step from becoming in-house", () => {
     expect(problems(edited({ kind: "who", key: "finish", doneBy: "workspace" }))).toEqual([
-      { stepKey: "finish", kind: "payout_in_house", text: "Partners are paid when Finish passes, so it has to stay a partner step.", cause: 0 },
+      { stepKey: "finish", kind: "payout_in_house", text: "Partners are paid when Finish passes, so it has to stay a partner step.", section: null, cause: 0 },
     ]);
   });
 
@@ -103,7 +107,7 @@ describe("problems", () => {
     const steps = STEPS.map((step) => (step.key === "final_qc" ? { ...step, required_skill_id: "22222222-2222-4222-8222-222222222222" } : step));
     const draft = withChange(draftFrom(detail(steps)), { kind: "who", key: "final_qc", doneBy: "partner" });
     expect(problems(draft)).toEqual([
-      { stepKey: "final_qc", kind: "skill_on_partner", text: "Only in-house steps can require a skill, and this one does.", cause: 0 },
+      { stepKey: "final_qc", kind: "skill_on_partner", text: "Only in-house steps can require a skill, and this one does.", section: "skill", cause: 0 },
     ]);
   });
 
@@ -224,7 +228,8 @@ describe("stepsBody", () => {
       rework_targets: ["finish"],
       pass: finish.pass,
       fail: finish.fail,
-      sop_file_version_id: finish.sop_file_version_id,
+      // A step's SOP is read from `sop`, which the fake only gains in Task 3; until then it counts as none.
+      sop_file_version_id: finish.sop?.file_version_id ?? null,
       expected_minutes: null,
       customer: { visible: false },
       done_by: "partner",
@@ -246,10 +251,25 @@ describe("stepsBody", () => {
     expect(body.steps[0]).toMatchObject({ key: "print", name: "Printing", done_by: "partner" });
   });
 
-  it("sends a new step with only its name, type and who", () => {
+  it("sends a new step with its name, type and who, and empty rules", () => {
     const body = stepsBody(edited(add));
     expect(body.steps).toHaveLength(5);
-    expect(body.steps[4]).toEqual({ key: "engraving", name: "Engraving", step_type_id: ENGRAVING.id, done_by: "workspace" });
+    expect(body.steps[4]).toEqual({
+      key: "engraving",
+      name: "Engraving",
+      step_type_id: ENGRAVING.id,
+      checklist: [],
+      defects: [],
+      rework_targets: [],
+      pass: { min_photos: 0, comment_required: false },
+      fail: { min_photos: 0, comment_required: false },
+      sop_file_version_id: null,
+      expected_minutes: null,
+      customer: { visible: false },
+      done_by: "workspace",
+      required_skill_id: null,
+      sampling: null,
+    });
   });
 
   it("sends no payout step and a null version for a workflow with none", () => {
@@ -257,6 +277,149 @@ describe("stepsBody", () => {
     const body = stepsBody(draft);
     expect(body.based_on_version).toBeNull();
     expect("payout_step" in body).toBe(false);
+  });
+});
+
+const SURFACE = { key: "surface", label: "Surface", kind: "yes_no", required: true, passing_answer: true } as const;
+
+const finalQc = (draft: Draft) => stepsOf(draft).find((step) => step.key === "final_qc")!;
+
+describe("a step's rules", () => {
+  it("replaces only the checklist in a checks change, names it, and undoes to nothing", () => {
+    const draft = edited({ kind: "section", key: "final_qc", section: "checks", value: { checklist: [SURFACE] } });
+    const saved = STEPS[2]!;
+    expect(finalQc(draft).rules.checklist).toEqual([SURFACE]);
+    expect(finalQc(draft).rules.defects).toEqual(saved.defects.map(({ defect_id, name, outcome, rework_to }) => ({ defect_id, name, outcome, rework_to })));
+    expect(finalQc(draft).rules.fail).toEqual(saved.fail);
+    expect(draft.changes).toHaveLength(1);
+    expect(changeText(draft.changes[0]!, stepsOf(draft))).toBe("Final QC: checks changed");
+
+    const undone = undoLast(draft);
+    expect(undone.changes).toEqual([]);
+    expect(finalQc(undone).rules).toEqual(rulesOf(saved));
+  });
+
+  it("settles a section changed and changed back to 0 changes", () => {
+    const draft = edited(
+      { kind: "section", key: "final_qc", section: "checks", value: { checklist: [SURFACE] } },
+      { kind: "section", key: "final_qc", section: "checks", value: { checklist: [] } },
+    );
+    expect(draft.changes).toEqual([]);
+  });
+
+  it("leaves 0 changes when a section is saved exactly as it was", () => {
+    const saved = STEPS[1]!;
+    const draft = edited({ kind: "section", key: "finish", section: "checks", value: { checklist: saved.checklist.map((item) => ({ ...item })) } });
+    expect(draft.changes).toEqual([]);
+  });
+
+  it("words each section's change after its title", () => {
+    const steps = stepsOf(edited());
+    expect(changeText({ kind: "section", key: "packing", section: "skill", value: { required_skill_id: null } }, steps)).toBe("Packing: who may do it changed");
+    expect(changeText({ kind: "payout", key: "finish" }, steps)).toBe("Finish: partners paid here");
+  });
+
+  it("flags a defect sent back to a step after it, in When a piece fails", () => {
+    const porosity = STEPS[2]!.defects[0]!;
+    const draft = edited({
+      kind: "section",
+      key: "final_qc",
+      section: "failing",
+      value: {
+        defects: [{ defect_id: porosity.defect_id, name: porosity.name, outcome: "rework", rework_to: "packing" }],
+        rework_targets: ["finish", "packing"],
+      },
+    });
+    expect(problems(draft)).toEqual([
+      { stepKey: "final_qc", kind: "rework_later", text: "Porosity goes back to Packing, which now comes after it.", section: "failing", cause: 0 },
+    ]);
+  });
+
+  it("flags a defect whose rework step the step doesn't allow", () => {
+    const steps = STEPS.map((step) => (step.key === "final_qc" ? { ...step, rework_targets: [] } : step));
+    expect(problems(draftFrom(detail(steps)))).toEqual([
+      { stepKey: "final_qc", kind: "rework_target_missing", text: "Porosity goes back to Finish, which this step doesn't allow.", section: "failing", cause: 0 },
+    ]);
+  });
+
+  it("moves who is paid to the chosen step, and flags it when that step turns in-house", () => {
+    const toPrint = edited({ kind: "who", key: "print", doneBy: "partner" }, { kind: "payout", key: "print" });
+    expect(payoutKey(toPrint)).toBe("print");
+    expect(stepsBody(toPrint).payout_step).toBe("print");
+    expect(problems(toPrint)).toEqual([]);
+
+    const inHouse = withChange(toPrint, { kind: "who", key: "print", doneBy: "workspace" });
+    expect(payoutKey(inHouse)).toBeNull();
+    expect(problems(inHouse)).toEqual([
+      { stepKey: "print", kind: "payout_in_house", text: "Partners are paid when Print passes, so it has to stay a partner step.", section: null, cause: 2 },
+    ]);
+  });
+
+  it("settles choosing the saved payout step again to 0 changes", () => {
+    expect(edited({ kind: "payout", key: "print" }, { kind: "payout", key: "finish" }).changes).toEqual([]);
+  });
+
+  it("gives an added step its own empty rules, and sends a section change on it", () => {
+    const draft = edited(add);
+    const engraving = stepsOf(draft).find((step) => step.key === "engraving")!;
+    expect(engraving.rules).toEqual(EMPTY_RULES);
+    expect(engraving.rules.checklist).not.toBe(EMPTY_RULES.checklist);
+
+    const evidence = { pass: { min_photos: 2, comment_required: true }, fail: { min_photos: 0, comment_required: false }, sampling: { inspect: 1, of_every: 10 } };
+    const body = stepsBody(withChange(draft, { kind: "section", key: "engraving", section: "evidence", value: evidence }));
+    expect(body.steps[4]).toMatchObject(evidence);
+    expect(EMPTY_RULES.pass.min_photos).toBe(0);
+    expect(EMPTY_RULES.sampling).toBeNull();
+  });
+
+  it("keeps a turned-off defect and an archived skill through an unrelated edit, and brings them back on Undo", () => {
+    const archivedSkill = "33333333-3333-4333-8333-333333333333";
+    const oldCrack = { ...STEPS[2]!.defects[0]!, defect_id: "44444444-4444-4444-8444-444444444444", key: "old_crack", name: "Old crack", outcome: "continue" as const, rework_to: null };
+    const steps = STEPS.map((step) => (step.key === "final_qc" ? { ...step, defects: [...step.defects, oldCrack], required_skill_id: archivedSkill } : step));
+    const draft = withChange(draftFrom(detail(steps)), { kind: "section", key: "final_qc", section: "checks", value: { checklist: [SURFACE] } });
+
+    const sent = stepsBody(draft).steps[2]!;
+    expect(sent.required_skill_id).toBe(archivedSkill);
+    expect(sent.defects).toContainEqual({ defect_id: oldCrack.defect_id, outcome: "continue" });
+
+    const porosity = steps[2]!.defects[0]!;
+    const removed = withChange(draft, {
+      kind: "section",
+      key: "final_qc",
+      section: "failing",
+      value: {
+        defects: [{ defect_id: porosity.defect_id, name: porosity.name, outcome: porosity.outcome, rework_to: porosity.rework_to }],
+        rework_targets: ["finish"],
+      },
+    });
+    expect(stepsBody(removed).steps[2]!.defects).toEqual([{ defect_id: porosity.defect_id, outcome: "rework", rework_to: "finish" }]);
+    expect(stepsBody(undoLast(removed)).steps[2]!.defects).toContainEqual({ defect_id: oldCrack.defect_id, outcome: "continue" });
+  });
+
+  it("sends an unchanged draft as the saved steps, plus each step's SOP version", () => {
+    const body = stepsBody(edited());
+    expect(body.steps).toEqual(
+      STEPS.map((step) => ({
+        key: step.key,
+        name: step.name,
+        step_type_id: step.step_type.id,
+        checklist: step.checklist,
+        defects: step.defects.map((defect) => ({
+          defect_id: defect.defect_id,
+          outcome: defect.outcome,
+          ...(defect.rework_to === null ? {} : { rework_to: defect.rework_to }),
+        })),
+        rework_targets: step.rework_targets,
+        pass: step.pass,
+        fail: step.fail,
+        sop_file_version_id: step.sop?.file_version_id ?? null,
+        expected_minutes: step.expected_minutes,
+        customer: step.customer,
+        done_by: step.done_by,
+        required_skill_id: step.required_skill_id,
+        sampling: step.sampling,
+      })),
+    );
   });
 });
 
