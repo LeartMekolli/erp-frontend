@@ -368,15 +368,24 @@ describe("fake erp-api workflow routes", () => {
     expect((await clerk("GET", "/workflow/workflows")).status).toBe(403);
     expect((await clerk("GET", `/workflow/workflows/${standardId}`)).status).toBe(403);
     expect((await clerk("GET", "/workflow/step-types")).status).toBe(403);
+    const reads = ["/workflow/step-types?include_inactive=true", "/workflow/skills", "/workflow/defects", `/workflow/workflows/${standardId}/steps/finish/sop`];
+    for (const path of reads) expect([path, (await clerk("GET", path)).status]).toEqual([path, 403]);
 
     const reader = await signedIn(WORKFLOW_READER.email);
     expect((await reader("GET", "/workflow/workflows")).status).toBe(200);
     expect((await reader("GET", `/workflow/workflows/${standardId}`)).status).toBe(200);
     expect((await reader("GET", "/workflow/step-types")).status).toBe(200);
+    for (const path of reads) expect([path, (await reader("GET", path)).status]).toEqual([path, 200]);
+    const someId = "b1b1b1b1-0000-4000-8000-000000000001";
     const writes: [string, string, unknown][] = [
       ["POST", "/workflow/workflows", { name: "Engraved rings" }],
       ["PATCH", `/workflow/workflows/${standardId}`, { name: "Printing" }],
       ["POST", "/workflow/step-types", { name: "Engraving" }],
+      ["PATCH", `/workflow/step-types/${someId}`, { active: false }],
+      ["POST", "/workflow/defects", { name: "Bubbles" }],
+      ["PATCH", `/workflow/defects/${someId}`, { active: false }],
+      ["POST", `/workflow/workflows/${standardId}/sop-uploads`, { name: "a.pdf", content_type: "application/pdf", size: 1 }],
+      ["POST", `/workflow/workflows/${standardId}/sop-uploads/${someId}/versions/${someId}/complete`, undefined],
       ["PUT", `/workflow/workflows/${standardId}/steps`, { steps: [], based_on_version: 1 }],
     ];
     for (const [method, path, body] of writes) expect([method, path, (await reader(method, path, body)).status]).toEqual([method, path, 403]);
@@ -396,6 +405,90 @@ describe("fake erp-api workflow routes", () => {
     expect(taken.headers.get("content-type")).toContain("application/problem+json");
     expect(await taken.json()).toMatchObject({ status: 409, code: "name_taken", step_type: { name: "Polishing", priced: true } });
     expect((await call("POST", "/workflow/step-types", { name: "" })).status).toBe(400);
+  });
+
+  it("leaves turned-off step types out unless include_inactive is true, and refuses turning off one in use", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    type Listed = { data: { id: string; key: string; active: boolean; used_by: { workflows: unknown[] } }[] };
+    const list = async (query: string) => (await (await call("GET", `/workflow/step-types${query}`)).json()) as Listed;
+    const all = await list("?include_inactive=true");
+    const polishing = all.data.find((type) => type.key === "polishing")!;
+    const finish = all.data.find((type) => type.key === "finish")!;
+    expect(finish.used_by.workflows).toHaveLength(1);
+
+    const off = await call("PATCH", `/workflow/step-types/${polishing.id}`, { active: false }, { "idempotency-key": "k1" });
+    expect(off.status).toBe(200);
+    expect(await off.json()).toMatchObject({ key: "polishing", active: false });
+    for (const query of ["", "?include_inactive=false"]) expect((await list(query)).data.map((type) => type.key)).not.toContain("polishing");
+    expect((await list("?include_inactive=true")).data.map((type) => type.key)).toContain("polishing");
+    expect((await call("GET", "/workflow/step-types?include_inactive=yes")).status).toBe(400);
+
+    const used = await call("PATCH", `/workflow/step-types/${finish.id}`, { active: false });
+    expect(used.status).toBe(409);
+    expect(await used.json()).toMatchObject({ code: "in_use", used_by: { categories: [{ name: "Printed parts" }], workflows: [{ step: { key: "finish" } }] } });
+    expect((await call("PATCH", `/workflow/step-types/${finish.id}`, {})).status).toBe(400);
+  });
+
+  it("lists the skills and the defects, and makes, renames and turns off a defect", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const skills = (await (await call("GET", "/workflow/skills")).json()) as { data: { name: string; archived: boolean }[] };
+    expect(skills.data.filter((skill) => skill.archived).map((skill) => skill.name)).toEqual(["Engraving"]);
+
+    const made = await call("POST", "/workflow/defects", { name: "Bubbles" }, { "idempotency-key": "d1" });
+    expect(made.status).toBe(201);
+    const bubbles = (await made.json()) as { id: string };
+    expect(bubbles).toMatchObject({ key: "bubbles", name: "Bubbles", active: true });
+    const taken = await call("POST", "/workflow/defects", { name: "porosity" });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ code: "name_taken", defect: { name: "Porosity" } });
+    expect((await call("POST", "/workflow/defects", { name: "" })).status).toBe(400);
+
+    const renamed = await call("PATCH", `/workflow/defects/${bubbles.id}`, { name: "Air bubbles", active: false });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toEqual({ id: bubbles.id, key: "bubbles", name: "Air bubbles", active: false });
+    const listed = (await (await call("GET", "/workflow/defects")).json()) as { data: { key: string; active: boolean; used_by: { workflows: unknown[] } }[] };
+    expect(listed.data.map((defect) => defect.key)).toEqual(["bubbles", "crack", "old_crack", "porosity", "scratch"]);
+    expect(listed.data.find((defect) => defect.key === "old_crack")).toMatchObject({ active: false, used_by: { workflows: [] } });
+    expect((await call("PATCH", "/workflow/defects/b3b3b3b3-0000-4000-8000-000000000099", { active: true })).status).toBe(404);
+  });
+
+  it("uploads a step's instructions, puts them on a step, and signs a link for them", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const started = await call("POST", `/workflow/workflows/${standardId}/sop-uploads`, { name: "Print.pdf", content_type: "application/pdf", size: 12 }, { "idempotency-key": "s1" });
+    expect(started.status).toBe(201);
+    const { file, version, upload } = (await started.json()) as { file: { id: string }; version: { id: string }; upload: { url: string; headers: Record<string, string> } };
+    expect(upload.url).toContain(`/__storage/uploads/${file.id}/${version.id}`);
+    const complete = `/workflow/workflows/${standardId}/sop-uploads/${file.id}/versions/${version.id}/complete`;
+    expect((await call("POST", complete)).status).toBe(409);
+
+    const stored = await fetch(upload.url, { method: "PUT", headers: { "content-type": "application/pdf" }, body: new Uint8Array(12) });
+    expect(stored.status).toBe(200);
+    const done = await call("POST", complete);
+    expect(done.status).toBe(200);
+    expect(await done.json()).toMatchObject({ id: version.id, status: "uploaded" });
+
+    const current = (await (await call("GET", `/workflow/workflows/${standardId}`)).json()) as { current_version: { steps: { key: string; step_type: { id: string } }[] } };
+    const steps = current.current_version.steps.map((step) => ({ key: step.key, name: step.key, step_type_id: step.step_type.id, done_by: "workspace", ...(step.key === "print" ? { sop_file_version_id: version.id } : {}) }));
+    const saved = await call("PUT", `/workflow/workflows/${standardId}/steps`, { steps, based_on_version: 1 }, { "idempotency-key": "s2" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ steps: [{ key: "print", sop: { file_id: file.id, file_version_id: version.id, name: "Print.pdf" } }, {}, {}, {}] });
+
+    const link = await call("GET", `/workflow/workflows/${standardId}/steps/print/sop`);
+    expect(link.status).toBe(200);
+    expect(await link.json()).toMatchObject({ url: expect.stringContaining(version.id) as string });
+    expect((await call("GET", `/workflow/workflows/${standardId}/steps/packing/sop`)).status).toBe(404);
+  });
+
+  it("answers the same save sent twice with the same version", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const current = (await (await call("GET", `/workflow/workflows/${standardId}`)).json()) as { current_version: { steps: { key: string; step_type: { id: string } }[] } };
+    const steps = current.current_version.steps.map((step) => ({ key: step.key, name: step.key, step_type_id: step.step_type.id, done_by: "workspace" }));
+    const send = () => call("PUT", `/workflow/workflows/${standardId}/steps`, { steps, based_on_version: 1 }, { "idempotency-key": "same" });
+    const first = await send();
+    const second = await send();
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(await second.json()).toEqual(await first.json());
+    expect(await (await call("GET", `/workflow/workflows/${standardId}`)).json()).toMatchObject({ current_version: { number: 2 } });
   });
 
   it("makes, renames and saves a workflow, and refuses a save from an old version", async () => {

@@ -19,7 +19,9 @@ export type UploadTarget =
       declaredUnit?: NonNullable<StartFileBody["declared_unit"]>;
       customerId?: string;
     }
-  | { area: "partner"; partnerId: string };
+  | { area: "partner"; partnerId: string }
+  /** A step's how-to document for a workflow. Any `type/subtype`; it is ready once completed (nothing is measured). */
+  | { area: "sop"; workflowId: string };
 
 /** The clients uploads go through; tests pass ones signed in to the fake erp-api. */
 export interface UploadClients {
@@ -143,6 +145,15 @@ export async function startUpload(clients: UploadClients, target: UploadTarget, 
     return { fileId: data.file.id, versionId: data.version.id, upload: data.upload };
   }
 
+  if (target.area === "sop") {
+    const { data, error, response } = await clients.api.POST("/workflow/workflows/{id}/sop-uploads", {
+      params: { path: { id: target.workflowId }, header: idempotencyHeader(key) },
+      body: declared,
+    });
+    if (!data) throw startFailure(error, response);
+    return { fileId: data.file.id, versionId: data.version.id, upload: data.upload };
+  }
+
   const { data, error, response } = await clients.api.POST("/files", {
     body: {
       ...declared,
@@ -206,14 +217,21 @@ export async function completeUpload(
   fileId: string,
   versionId: string,
 ): Promise<void> {
-  const { data, response } =
-    target.area === "partner"
-      ? await clients.partnerApi.POST("/partner-portal/partners/{partnerId}/files/{id}/versions/{versionId}/complete", {
-          params: { path: { partnerId: target.partnerId, id: fileId, versionId } },
-        })
-      : await clients.api.POST("/files/{id}/versions/{versionId}/complete", {
-          params: { path: { id: fileId, versionId } },
-        });
+  let result: { data?: unknown; response: Response };
+  if (target.area === "partner") {
+    result = await clients.partnerApi.POST("/partner-portal/partners/{partnerId}/files/{id}/versions/{versionId}/complete", {
+      params: { path: { partnerId: target.partnerId, id: fileId, versionId } },
+    });
+  } else if (target.area === "sop") {
+    result = await clients.api.POST("/workflow/workflows/{id}/sop-uploads/{fileId}/versions/{versionId}/complete", {
+      params: { path: { id: target.workflowId, fileId, versionId } },
+    });
+  } else {
+    result = await clients.api.POST("/files/{id}/versions/{versionId}/complete", {
+      params: { path: { id: fileId, versionId } },
+    });
+  }
+  const { data, response } = result;
   if (data) return;
   if (response.status === 409) throw new UploadMismatchError();
   throw new UploadError();
@@ -221,6 +239,8 @@ export async function completeUpload(
 
 /** The file with its versions, newest first, for following the measuring. */
 export async function readFile(clients: UploadClients, target: UploadTarget, fileId: string): Promise<FileResponse> {
+  // A SOP is never measured, so nothing reads it (`useUpload` is done once it is completed).
+  if (target.area === "sop") throw new Error("A step's how-to document has no measuring to read.");
   const { data, response } =
     target.area === "partner"
       ? await clients.partnerApi.GET("/partner-portal/partners/{partnerId}/files/{id}", {

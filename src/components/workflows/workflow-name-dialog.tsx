@@ -37,10 +37,12 @@ export interface WorkflowNameDialogProps {
   onClose: () => void;
   /** Called with erp-api's answer once the workflow is made or renamed, before the dialog closes. */
   onSaved: (summary: WorkflowSummary) => void;
+  /** Where focus goes once it closes, when what had it can't be said as the dialog opens (a row's ⋯ menu closes first). */
+  returnFocus?: () => void;
 }
 
 /** New workflow and Rename workflow (Workflows mock shot 2): one Name field. Create stays off until there is a name. */
-export function WorkflowNameDialog({ mode, initial, id, open, onClose, onSaved }: WorkflowNameDialogProps) {
+export function WorkflowNameDialog({ mode, initial, id, open, onClose, onSaved, returnFocus }: WorkflowNameDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
   // While the request runs, Esc and an outside click don't close the dialog, so its result or error is seen.
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,8 @@ export function WorkflowNameDialog({ mode, initial, id, open, onClose, onSaved }
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (opener.current?.isConnected) opener.current.focus();
+          if (returnFocus) returnFocus();
+          else if (opener.current?.isConnected) opener.current.focus();
         }}
         className={cn(DIALOG_SHEET, "sm:max-w-md")}
       >

@@ -2,7 +2,7 @@
 
 import { closestCenter, DndContext, type Announcements, type UniqueIdentifier } from "@dnd-kit/core";
 import { cn } from "cn";
-import { TriangleAlert } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ export interface OutlineProps {
   changes: Change[];
   /** Replay the draft without the change at this index in `changes`. */
   onUndo: (cause: number) => void;
+  /** Take the keyboard to the first partner step's row; missing when there is no partner step. */
+  onChoosePartner?: () => void;
   /** Keys of saved steps that now sit in another place. */
   moved: Set<string>;
   /** Keys of steps added in this draft. */
@@ -35,13 +37,17 @@ export interface OutlineProps {
   addSlot?: ReactNode;
   /** Keys of steps erp-api refused on the last save: their rows say Fix too. */
   flagged?: Set<string>;
+  /** A section of the step panel is open: handles and the undo of a problem wait until it is closed. */
+  waiting?: boolean;
+  /** The words under the list while a section is open ("Finish editing Checks first"); visual only, the save bar's copy is the one announced. */
+  waitNote?: string | null;
 }
 
 /**
  * The steps of the workflow in order, one row each: a handle, the number, the name and under it who does it
  * and when it runs. The selected row is lilac. Dragging a handle, or Space and the arrows on it, reorders.
  */
-export function Outline({ steps, selected, onSelect, problems, changes, moved, added, payoutKey, editable, onMove, onUndo, addSlot, flagged }: OutlineProps) {
+export function Outline({ steps, selected, onSelect, problems, changes, moved, added, payoutKey, editable, onMove, onUndo, onChoosePartner, addSlot, flagged, waiting = false, waitNote = null }: OutlineProps) {
   const { sensors, onDragEnd } = useOutlineDrag(
     steps.map((step) => step.key),
     onMove,
@@ -81,9 +87,16 @@ export function Outline({ steps, selected, onSelect, problems, changes, moved, a
                 {problem.text}
               </p>
               {editable && (
-                <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => onUndo(problem.cause)}>
-                  {undoText(changes[problem.cause]?.kind ?? "remove")}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onChoosePartner && (
+                    <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={waiting} onClick={onChoosePartner}>
+                      Choose another partner step
+                    </Button>
+                  )}
+                  <Button variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={waiting} onClick={() => onUndo(problem.cause)}>
+                    {undoText(changes[problem.cause]?.kind ?? "remove")}
+                  </Button>
+                </div>
               )}
             </div>
           ))}
@@ -113,12 +126,19 @@ export function Outline({ steps, selected, onSelect, problems, changes, moved, a
                 isNew={added.has(step.key)}
                 line={stepLine(step, { paid: step.key === payoutKey, moved: moved.has(step.key) })}
                 draggable={editable}
+                waiting={waiting}
               />
             ))}
           </ol>
         </DndContext>
       )}
       {addSlot}
+      {waitNote && (
+        <p aria-hidden="true" className="flex items-center gap-2 rounded-xl bg-panel-soft px-3.5 py-2.5 text-caption text-ink-2">
+          <Info aria-hidden className="size-4 shrink-0" />
+          {waitNote}
+        </p>
+      )}
     </div>
   );
 }
@@ -132,6 +152,7 @@ function OutlineRow({
   isNew,
   line,
   draggable,
+  waiting,
 }: {
   step: DraftStep;
   index: number;
@@ -141,8 +162,9 @@ function OutlineRow({
   isNew: boolean;
   line: string;
   draggable: boolean;
+  waiting: boolean;
 }) {
-  const { setNodeRef, style, handle, isDragging } = useOutlineRow(step.key, step.name, draggable);
+  const { setNodeRef, style, handle, isDragging } = useOutlineRow(step.key, step.name, draggable, waiting);
 
   return (
     <li
@@ -157,6 +179,7 @@ function OutlineRow({
       {handle}
       <button
         type="button"
+        data-step-key={step.key}
         onClick={onSelect}
         aria-current={selected ? "true" : undefined}
         className={cn(

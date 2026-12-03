@@ -5,6 +5,7 @@ import type { SetStepsBody, StepInput, WorkflowStep, WorkflowVersion } from "../
 import type { Answer } from "./orders";
 import { uuid } from "./orders-seed";
 import { CASTING_SKILL_ID, ENGRAVING_SKILL_ID } from "./seed";
+import { fakeState } from "./state";
 import { createWorkflowsStore } from "./workflows";
 
 /** Saturday 28 November 2026, 10:00 UTC. */
@@ -94,7 +95,11 @@ describe("fake erp-api workflows", () => {
     expect(standard.current_version!.steps.map((step) => step.key)).toEqual(["print", "finish", "final_qc", "packing"]);
     // The step types are the ones the list of step types answers, with their pricing as they have it now.
     const types = new Map(ok(s.stepTypes()).data.map((type) => [type.id, type]));
-    for (const step of standard.current_version!.steps) expect(step.step_type).toEqual(types.get(step.step_type.id));
+    // A saved step carries the type without `active` or `used_by`.
+    for (const step of standard.current_version!.steps) {
+      const { id, key, name, priced } = types.get(step.step_type.id)!;
+      expect(step.step_type).toEqual({ id, key, name, priced });
+    }
 
     expect(ok(s.get(CAST_ID))).toMatchObject({ current_version: null, steps_count: 0, changed_at: null });
     expect(refusal(s.get(UNKNOWN_ID))).toEqual({ status: 404, paths: [] });
@@ -152,7 +157,7 @@ describe("fake erp-api workflows", () => {
   it("makes a step type that is not priced, and names the one to use when a name is taken in any case", () => {
     const s = store();
     const made = ok(s.createStepType({ name: "Engraving" }));
-    expect(made).toEqual({ id: expect.any(String) as string, key: "engraving", name: "Engraving", priced: false });
+    expect(made).toEqual({ id: expect.any(String) as string, key: "engraving", name: "Engraving", priced: false, active: true });
     expect(ok(s.stepTypes()).data.map((type) => type.name)).toContain("Engraving");
 
     const answer = s.createStepType({ name: "polishing" });
@@ -302,6 +307,14 @@ describe("fake erp-api workflows", () => {
     ]);
   });
 
+  it("refuses expected minutes of 0, as erp-api does", () => {
+    const s = store();
+    const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
+    for (const expected_minutes of ["0", "0.000"]) {
+      expect(refusal(save(s, [{ ...print, expected_minutes }, ...rest])).paths).toEqual(["steps.0.expected_minutes"]);
+    }
+  });
+
   it("keeps who does a step when the body leaves it out, and gives a new step to the partner", () => {
     const s = store();
     const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
@@ -338,5 +351,237 @@ describe("fake erp-api workflows", () => {
     const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
     const saved = ok(save(s, [{ ...print, customer: { visible: true, name: " Printing " }, expected_minutes: "012.50" }, ...rest]));
     expect(saved.steps[0]).toMatchObject({ customer: { visible: true, name: "Printing", email: false }, expected_minutes: "12.5" });
+  });
+
+  it("makes a key from a name the way AMI does, ß as ss", () => {
+    expect(ok(store().createStepType({ name: "Straße" })).key).toBe("strasse");
+  });
+
+  it("answers the same body and key twice with the same version, and makes one version", () => {
+    const s = store();
+    const body: SetStepsBody = { steps: currentOf(s).steps.map(inputOf), payout_step: "finish", based_on_version: 1 };
+    const first = ok(s.setSteps(STANDARD_ID, body, "k1"));
+    expect(first.number).toBe(2);
+    expect(ok(s.setSteps(STANDARD_ID, body, "k1"))).toEqual(first);
+    expect(currentOf(s).number).toBe(2);
+    // The same key with another body is erp-api's 409, not a second save.
+    expect(s.setSteps(STANDARD_ID, { ...body, payout_step: undefined }, "k1")).toMatchObject({ ok: false, status: 409, code: "idempotency_key_reused" });
+    expect(currentOf(s).number).toBe(2);
+  });
+
+  describe("step types", () => {
+    const typeId = (s: Store, key: string) => ok(s.stepTypes(true)).data.find((type) => type.key === key)!.id;
+
+    it("leaves turned-off step types out unless asked, and says where each one is used", () => {
+      const s = store();
+      ok(s.updateStepType(typeId(s, "polishing"), { active: false }));
+      expect(ok(s.stepTypes(false)).data.map((type) => type.key)).not.toContain("polishing");
+      expect(ok(s.stepTypes(true)).data.find((type) => type.key === "polishing")).toMatchObject({ active: false });
+
+      const finalQc = ok(s.stepTypes(false)).data.find((type) => type.key === "final_qc")!;
+      expect(finalQc.used_by).toEqual({
+        workflows: [{ workflow: { id: STANDARD_ID, name: "Standard production" }, step: { key: "final_qc", name: "Final QC" } }],
+        products: [],
+        categories: [],
+        option_values: [],
+      });
+      const finish = ok(s.stepTypes(false)).data.find((type) => type.key === "finish")!;
+      expect(finish.used_by.categories).toEqual([{ id: uuid("3c111111", 2), name: "Printed parts" }]);
+    });
+
+    it("lets a step type change its own case, names the one that has a name, and refuses turning off one in use", () => {
+      const s = store();
+      expect(ok(s.updateStepType(typeId(s, "final_qc"), { name: "final qc" }))).toMatchObject({ name: "final qc", active: true });
+      expect(s.updateStepType(typeId(s, "final_qc"), { name: "Print" })).toMatchObject({
+        ok: false,
+        status: 409,
+        code: "name_taken",
+        extensions: { step_type: { name: "Print" } },
+      });
+
+      expect(s.updateStepType(typeId(s, "finish"), { active: false })).toMatchObject({
+        ok: false,
+        status: 409,
+        code: "in_use",
+        extensions: {
+          used_by: {
+            workflows: [{ workflow: { name: "Standard production" }, step: { key: "finish" } }],
+            categories: [{ name: "Printed parts" }],
+          },
+        },
+      });
+      expect(ok(s.stepTypes(false)).data.map((type) => type.key)).toContain("finish");
+
+      const off = ok(s.updateStepType(typeId(s, "polishing"), { active: false }));
+      expect(off).toMatchObject({ key: "polishing", active: false });
+      expect(ok(s.stepTypes(false)).data.map((type) => type.key)).not.toContain("polishing");
+      expect(ok(s.updateStepType(typeId(s, "polishing"), { active: true })).active).toBe(true);
+
+      expect(refusal(s.updateStepType(typeId(s, "print"), {}))).toEqual({ status: 400, paths: [""] });
+      expect(refusal(s.updateStepType(uuid("b1b1b1b1", 99), { name: "Other" }))).toEqual({ status: 404, paths: [] });
+    });
+
+    it("refuses a save that adds a step of a turned-off step type", () => {
+      const s = store();
+      const polishing = typeId(s, "polishing");
+      ok(s.updateStepType(polishing, { active: false }));
+      const steps = currentOf(s).steps.map(inputOf);
+      const added: StepInput = { key: "polishing", name: "Polishing", step_type_id: polishing };
+      expect(refusal(save(s, [...steps, added]))).toEqual({ status: 400, paths: ["steps.4.step_type_id"] });
+    });
+  });
+
+  describe("defects", () => {
+    it("lists every defect by key, active or not, with the steps that have it", () => {
+      const { data } = ok(store().defects());
+      expect(data.map((defect) => [defect.key, defect.active])).toEqual([
+        ["crack", true],
+        ["old_crack", false],
+        ["porosity", true],
+        ["scratch", true],
+      ]);
+      expect(data.find((defect) => defect.key === "scratch")!.used_by).toEqual({
+        workflows: [{ workflow: { id: STANDARD_ID, name: "Standard production" }, step: { key: "finish", name: "Finish" } }],
+      });
+      expect(data.find((defect) => defect.key === "crack")!.used_by).toEqual({ workflows: [] });
+    });
+
+    it("makes a defect with a key from its name, and names the one to use when a name is taken", () => {
+      const s = store();
+      expect(ok(s.createDefect({ name: "Bubbles" }))).toEqual({ id: expect.any(String) as string, key: "bubbles", name: "Bubbles", active: true });
+      expect(ok(s.defects()).data.map((defect) => defect.key)).toEqual(["bubbles", "crack", "old_crack", "porosity", "scratch"]);
+      expect(s.createDefect({ name: "porosity" })).toMatchObject({
+        ok: false,
+        status: 409,
+        code: "name_taken",
+        extensions: { defect: { key: "porosity", name: "Porosity", active: true } },
+      });
+      expect(refusal(s.createDefect({ name: "" }))).toEqual({ status: 400, paths: ["name"] });
+    });
+
+    it("renames a defect and turns off one that is used, which its steps keep", () => {
+      const s = store();
+      const scratch = ok(s.defects()).data.find((defect) => defect.key === "scratch")!;
+      expect(ok(s.updateDefect(scratch.id, { active: false }))).toEqual({ id: scratch.id, key: "scratch", name: "Scratch", active: false });
+      expect(currentOf(s).steps[1]!.defects.map((defect) => defect.key)).toEqual(["scratch"]);
+      expect(ok(s.defects()).data.find((defect) => defect.key === "scratch")!.used_by.workflows).toHaveLength(1);
+      // The step still saves with it.
+      expect(ok(save(s, currentOf(s).steps.map(inputOf))).steps[1]!.defects.map((defect) => defect.key)).toEqual(["scratch"]);
+
+      expect(ok(s.updateDefect(scratch.id, { name: "Scuff" })).name).toBe("Scuff");
+      expect(s.updateDefect(scratch.id, { name: "POROSITY" })).toMatchObject({ ok: false, status: 409, code: "name_taken", extensions: { defect: { name: "Porosity" } } });
+      expect(ok(s.updateDefect(scratch.id, { name: "SCUFF" })).name).toBe("SCUFF");
+      expect(refusal(s.updateDefect(uuid("b3b3b3b3", 99), { active: true }))).toEqual({ status: 404, paths: [] });
+    });
+  });
+
+  it("lists the skills by name, the archived one included", () => {
+    const { data } = ok(store().skills());
+    expect(data.map((skill) => skill.name)).toEqual(["Assembly", "Casting", "Engraving", "Final QC", "Plating", "Polishing", "Printing", "Resin handling"]);
+    expect(data.filter((skill) => skill.archived).map((skill) => skill.id)).toEqual([ENGRAVING_SKILL_ID]);
+  });
+
+  it("lets a step keep a turned-off defect and an archived skill it has, and refuses them on any other step", () => {
+    const s = store();
+    const oldCrack = ok(s.defects()).data.find((defect) => defect.key === "old_crack")!;
+    const written = currentOf(s).steps.map((step): WorkflowStep => {
+      if (step.key === "final_qc") {
+        return { ...step, rework_targets: [], defects: [{ defect_id: oldCrack.id, key: oldCrack.key, name: oldCrack.name, outcome: "continue", rework_to: null }] };
+      }
+      return step.key === "packing" ? { ...step, required_skill_id: ENGRAVING_SKILL_ID } : step;
+    });
+    s.writeVersionAsIs(STANDARD_ID, written);
+    expect(currentOf(s).number).toBe(2);
+    const [print, finish, finalQc, packing] = currentOf(s).steps.map(inputOf) as [StepInput, StepInput, StepInput, StepInput];
+    const from2 = { based_on_version: 2 };
+
+    const onPrint = { ...print, defects: [{ defect_id: oldCrack.id, outcome: "continue" as const }] };
+    expect(refusal(save(s, [onPrint, finish, finalQc, packing], from2))).toEqual({ status: 400, paths: ["steps.0.defects.0.defect_id"] });
+    const skillOnPrint = { ...print, required_skill_id: ENGRAVING_SKILL_ID };
+    expect(refusal(save(s, [skillOnPrint, finish, finalQc, packing], from2))).toEqual({ status: 400, paths: ["steps.0.required_skill_id"] });
+
+    const saved = ok(save(s, [print, finish, finalQc, packing], from2));
+    expect(saved.number).toBe(3);
+    expect(saved.steps[2]!.defects.map((defect) => defect.key)).toEqual(["old_crack"]);
+    expect(saved.steps[3]!.required_skill_id).toBe(ENGRAVING_SKILL_ID);
+  });
+
+  describe("step instructions", () => {
+    const PDF = "application/pdf";
+    const ORIGIN = "http://fake.test";
+
+    /** Starts an upload for `workflowId`, and puts its bytes in storage unless told not to. */
+    function startUpload(workflowId: string, put = true) {
+      const state = fakeState();
+      const started = ok(state.workflows.startSop(workflowId, { name: "Print.pdf", content_type: PDF, size: 12 }, ORIGIN));
+      if (put) state.storeObject(started.file.id, started.version.id, { contentType: PDF, size: 12 });
+      return started;
+    }
+
+    it("shows Finish's seeded instructions on its step and signs a link for them, and has none for a step without", () => {
+      const s = store();
+      expect(currentOf(s).steps.map((step) => step.sop)).toEqual([null, { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1), name: "Finish SOP.pdf" }, null, null]);
+      expect(ok(s.sopLink(STANDARD_ID, "finish")).url).toContain(uuid("c4c4c4c4", 1));
+      expect(refusal(s.sopLink(STANDARD_ID, "print"))).toEqual({ status: 404, paths: [] });
+      expect(refusal(s.sopLink(STANDARD_ID, "gone")).status).toBe(404);
+      expect(refusal(s.sopLink(CAST_ID, "print")).status).toBe(404);
+      expect(refusal(s.sopLink(UNKNOWN_ID, "print")).status).toBe(404);
+      // A save that leaves it as it is keeps it.
+      expect(ok(save(s, currentOf(s).steps.map(inputOf))).steps[1]!.sop).toMatchObject({ name: "Finish SOP.pdf" });
+    });
+
+    it("refuses an upload that has no name, type or size, or no workflow", () => {
+      const s = store();
+      expect(refusal(s.startSop(STANDARD_ID, { name: " ", content_type: "pdf", size: 0 }, ORIGIN))).toEqual({ status: 400, paths: ["name", "content_type", "size"] });
+      expect(refusal(s.startSop(STANDARD_ID, { name: "a.pdf", content_type: PDF, size: 104_857_601 }, ORIGIN))).toEqual({ status: 400, paths: ["size"] });
+      expect(refusal(s.startSop(UNKNOWN_ID, { name: "a.pdf", content_type: PDF, size: 1 }, ORIGIN))).toEqual({ status: 404, paths: [] });
+    });
+
+    it("takes an upload from start to complete, and a save then accepts it as a step's SOP", () => {
+      const state = fakeState();
+      const s = state.workflows;
+      const started = startUpload(STANDARD_ID, false);
+      expect(started.version.status).toBe("pending");
+      expect(started.upload.url).toBe(`${ORIGIN}/__storage/uploads/${started.file.id}/${started.version.id}`);
+      // Nothing has reached storage yet.
+      expect(s.completeSop(STANDARD_ID, started.file.id, started.version.id)).toMatchObject({ ok: false, status: 409 });
+      state.storeObject(started.file.id, started.version.id, { contentType: PDF, size: 12 });
+      const done = ok(s.completeSop(STANDARD_ID, started.file.id, started.version.id));
+      expect(done).toMatchObject({ id: started.version.id, status: "uploaded" });
+      // Completing again answers the version as it is.
+      expect(ok(s.completeSop(STANDARD_ID, started.file.id, started.version.id))).toEqual(done);
+
+      const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
+      const saved = ok(save(s, [{ ...print, sop_file_version_id: done.id }, ...rest]));
+      expect(saved.steps[0]).toMatchObject({
+        sop_file_version_id: done.id,
+        sop: { file_id: started.file.id, file_version_id: done.id, name: "Print.pdf" },
+      });
+      expect(ok(s.sopLink(STANDARD_ID, "print")).url).toContain(done.id);
+    });
+
+    it("refuses a SOP that is unknown (404), unfinished or another workflow's (400 under the step)", () => {
+      const s = fakeState().workflows;
+      const [print, ...rest] = currentOf(s).steps.map(inputOf) as [StepInput, ...StepInput[]];
+      expect(refusal(save(s, [{ ...print, sop_file_version_id: uuid("c4c4c4c4", 99) }, ...rest])).status).toBe(404);
+
+      const pending = startUpload(STANDARD_ID, false);
+      expect(refusal(save(s, [{ ...print, sop_file_version_id: pending.version.id }, ...rest]))).toEqual({ status: 400, paths: ["steps.0.sop_file_version_id"] });
+
+      const other = startUpload(CAST_ID);
+      ok(s.completeSop(CAST_ID, other.file.id, other.version.id));
+      expect(refusal(save(s, [{ ...print, sop_file_version_id: other.version.id }, ...rest]))).toEqual({ status: 400, paths: ["steps.0.sop_file_version_id"] });
+      // Completing a file through a workflow that doesn't own it is a 404.
+      expect(refusal(s.completeSop(STANDARD_ID, other.file.id, other.version.id)).status).toBe(404);
+      expect(currentOf(s).number).toBe(1);
+    });
+
+    it("answers 409 for the link of a step whose upload has not finished", () => {
+      const s = fakeState().workflows;
+      const pending = startUpload(STANDARD_ID, false);
+      const steps = currentOf(s).steps.map((step): WorkflowStep => (step.key === "print" ? { ...step, sop_file_version_id: pending.version.id } : step));
+      s.writeVersionAsIs(STANDARD_ID, steps);
+      expect(refusal(s.sopLink(STANDARD_ID, "print")).status).toBe(409);
+    });
   });
 });

@@ -39,15 +39,31 @@ describe("WorkflowsPage", () => {
     const standard = within(row("Standard production"));
     expect(standard.getByText("4")).toBeInTheDocument();
     expect(standard.getByText("Printed parts")).toBeInTheDocument();
-    expect(standard.getByText(/^1 · saved /)).toBeInTheDocument();
+    expect(standard.getByText(/^Version 1 · saved \d{1,2} \w{3}$/)).toBeInTheDocument();
+    expect(standard.getByText("In use")).toBeInTheDocument();
+    for (const name of ["Workflow", "Used in", "Steps", "Status"]) expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Used by" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Version" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Standard production" })).toHaveAttribute("href", expect.stringMatching(/^\/workflows\/[0-9a-f-]{36}$/));
 
     const cast = within(row("Cast metal parts"));
     expect(cast.getByText("None yet")).toBeInTheDocument();
     expect(cast.getByText("Nothing yet")).toBeInTheDocument();
     expect(cast.getByText("Not saved yet")).toBeInTheDocument();
+    expect(cast.getByText("Not used")).toBeInTheDocument();
 
     expect(screen.getByText("2 workflows")).toBeInTheDocument();
+  });
+
+  it("clamps a long name to two lines that wrap anywhere, instead of cutting it to one", async () => {
+    renderAs(STAFF, <WorkflowsPage />);
+    const link = await screen.findByRole("link", { name: "Standard production" });
+    expect(link.className).toContain("line-clamp-2");
+    expect(link.className).toContain("[overflow-wrap:anywhere]");
+    expect(link.className).not.toContain("truncate");
+    // The cell keeps `max-w-0`, so a long name is cut to the column and never widens the table.
+    expect(link.closest("td")!.className).toContain("max-w-0");
+    expect(link).toHaveAttribute("title", "Standard production");
   });
 
   it("opens a workflow from anywhere on its row", async () => {

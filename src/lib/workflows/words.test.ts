@@ -1,21 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import type { WorkflowStep } from "@/lib/api/schema-types";
+import type { StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 
 import type { DraftStep } from "./draft";
+import { EMPTY_RULES } from "./rules";
 import {
   cancelledWords,
   changesText,
+  checkKindText,
   checkText,
   customerText,
   defectText,
+  defectUsedIn,
   droppedWords,
   evidenceText,
+  inUseText,
   minutesText,
   overWords,
   pickedUpWords,
   samplingText,
+  sectionTitle,
+  skillText,
   stepLine,
+  stepUsedIn,
   usedByText,
   versionText,
 } from "./words";
@@ -28,6 +35,7 @@ const step = (doneBy: DraftStep["doneBy"], priced: boolean): DraftStep => ({
   name: "Casting",
   stepType: { id: "t1", key: "casting", name: "Casting", priced },
   doneBy,
+  rules: structuredClone(EMPTY_RULES),
   saved: null,
 });
 
@@ -60,8 +68,8 @@ describe("stepLine", () => {
 describe("checkText", () => {
   it("words each kind of check", () => {
     const yesNo: Check = { key: "a", label: "A", required: true, kind: "yes_no", passing_answer: true };
-    expect(checkText(yesNo)).toBe("Yes or no; must be yes · Required");
-    expect(checkText({ ...yesNo, passing_answer: false })).toBe("Yes or no; must be no · Required");
+    expect(checkText(yesNo)).toBe("Yes/No: Yes passes · Required");
+    expect(checkText({ ...yesNo, passing_answer: false })).toBe("Yes/No: No passes · Required");
 
     const choice: Check = {
       key: "s",
@@ -73,7 +81,7 @@ describe("checkText", () => {
         { key: "pitted", label: "Pitted", passing: false },
       ],
     };
-    expect(checkText(choice)).toBe("Smooth or pitted; must be smooth · Required");
+    expect(checkText(choice)).toBe("Pick one: Smooth ✓ · Pitted · Required");
 
     const three: Check = {
       ...choice,
@@ -84,17 +92,18 @@ describe("checkText", () => {
         { key: "c", label: "Polished", passing: true },
       ],
     };
-    expect(checkText(three)).toBe("Fine, rough or polished; must be fine or polished · Optional");
+    expect(checkText(three)).toBe("Pick one: Fine ✓ · Rough · Polished ✓ · Optional");
 
     expect(checkText({ key: "n", label: "N", required: false, kind: "text" })).toBe("Text · Optional");
   });
 
   it("words the range of a number", () => {
     const number: Check = { key: "n", label: "Size", required: false, kind: "number", unit: "mm", min: "2", max: "3" };
-    expect(checkText(number)).toBe("Number in mm, 2 to 3 · Optional");
-    expect(checkText({ ...number, max: null })).toBe("Number in mm, at least 2 · Optional");
-    expect(checkText({ ...number, min: null })).toBe("Number in mm, at most 3 · Optional");
-    expect(checkText({ ...number, min: null, max: null, unit: null, required: true })).toBe("Number · Required");
+    expect(checkText(number)).toBe("A number: 2 to 3 mm · Optional");
+    expect(checkText({ ...number, max: null })).toBe("A number: at least 2 mm · Optional");
+    expect(checkText({ ...number, min: null })).toBe("A number: at most 3 mm · Optional");
+    expect(checkText({ ...number, min: null, max: null })).toBe("A number: in mm · Optional");
+    expect(checkText({ ...number, min: null, max: null, unit: null, required: true })).toBe("A number · Required");
   });
 });
 
@@ -112,10 +121,10 @@ describe("defectText", () => {
   });
 
   it("says what happens to the piece", () => {
-    expect(defectText(defect("rework", "casting"), "polishing", names)).toBe("Goes back to Casting");
-    expect(defectText(defect("rework", "polishing"), "polishing", names)).toBe("Redone at Polishing");
-    expect(defectText(defect("scrap", null), "polishing", names)).toBe("Scrapped");
-    expect(defectText(defect("continue", null), "polishing", names)).toBe("Carries on");
+    expect(defectText(defect("rework", "casting"), "polishing", names)).toBe("Rework: back to Casting");
+    expect(defectText(defect("rework", "polishing"), "polishing", names)).toBe("Rework: back to Polishing");
+    expect(defectText(defect("scrap", null), "polishing", names)).toBe("Scrap");
+    expect(defectText(defect("continue", null), "polishing", names)).toBe("Continue");
   });
 });
 
@@ -130,24 +139,23 @@ describe("evidenceText", () => {
 
 describe("samplingText", () => {
   it("words the sample, or nothing", () => {
-    expect(samplingText({ inspect: 1, of_every: 10 })).toBe("1 in every 10 pieces of a line");
+    expect(samplingText({ inspect: 1, of_every: 10 })).toBe("1 of every 10 pieces");
     expect(samplingText(null)).toBeNull();
   });
 });
 
 describe("customerText", () => {
   it("says whether the customer sees the step", () => {
-    expect(customerText({ visible: false })).toBe("Hidden from the customer");
-    expect(customerText({ visible: true, name: "Casting", email: true })).toBe(
-      "Shown as “Casting”, with an email when it’s done",
-    );
-    expect(customerText({ visible: true, name: "Casting", email: false })).toBe("Shown as “Casting”");
+    expect(customerText({ visible: false })).toBe("Nothing");
+    expect(customerText({ visible: true, name: "Casting", email: true })).toBe("“Casting”, with an email when it’s done");
+    expect(customerText({ visible: true, name: "Casting", email: false })).toBe("“Casting”");
   });
 });
 
 describe("minutesText", () => {
   it("says the minutes a piece, or that none are set", () => {
-    expect(minutesText("45")).toBe("45 min a piece");
+    expect(minutesText("45")).toBe("45 minutes a piece");
+    expect(minutesText("1")).toBe("1 minute a piece");
     expect(minutesText(null)).toBe("Not set");
   });
 });
@@ -167,5 +175,113 @@ describe("changesText", () => {
   it("counts the changes", () => {
     expect(changesText(1)).toBe("1 unsaved change");
     expect(changesText(2)).toBe("2 unsaved changes");
+  });
+});
+
+const use = (workflow: string, stepName: string) => ({
+  workflow: { id: `w-${workflow}`, name: workflow },
+  step: { key: stepName.toLowerCase().replace(/ /g, "_"), name: stepName },
+});
+
+const usage = (over: Partial<StepTypeUsage> = {}): StepTypeUsage => ({
+  workflows: [],
+  products: [],
+  categories: [],
+  option_values: [],
+  ...over,
+});
+
+describe("stepUsedIn", () => {
+  it("lists the workflows and says where a workflow calls the step something else", () => {
+    const result = stepUsedIn(usage({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Inspection")] }), "Final QC");
+    expect(result.line).toBe("Cast metal parts, Printed parts");
+    expect(result.renamed).toEqual(["Called “Inspection” in Printed parts"]);
+  });
+
+  it("lists each workflow once, then chains and option values, with “and” from three on", () => {
+    const result = stepUsedIn(
+      usage({
+        workflows: [use("Cast metal parts", "Plating"), use("Cast metal parts", "Plating")],
+        categories: [{ id: "c1", name: "Cast metal parts" }],
+        option_values: [{ id: "v1", name: "Gold plating", option: { id: "o1", name: "Finish" } }],
+      }),
+      "Plating",
+    );
+    expect(result.line).toBe("Cast metal parts, the Cast metal parts chain and Finish: Gold plating");
+    expect(result.renamed).toEqual([]);
+  });
+
+  it("names a product's chain, and is null when nothing uses the step", () => {
+    expect(stepUsedIn(usage({ products: [{ id: "p1", name: "Ring" }] }), "Print").line).toBe("the Ring chain");
+    expect(stepUsedIn(usage(), "Engraving")).toEqual({ line: null, renamed: [] });
+  });
+
+  it("matches the step's name to the list's name exactly, case and all", () => {
+    expect(stepUsedIn(usage({ workflows: [use("Printed parts", "final qc")] }), "Final QC").renamed).toEqual([
+      "Called “final qc” in Printed parts",
+    ]);
+  });
+});
+
+describe("defectUsedIn", () => {
+  it("groups a defect's steps by workflow", () => {
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Casting"), use("Cast metal parts", "Final QC")] })).toBe(
+      "Casting and Final QC in Cast metal parts",
+    );
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Polishing")] })).toBe(
+      "Final QC in Cast metal parts, Polishing in Printed parts",
+    );
+  });
+
+  it("is null when no step has it", () => {
+    expect(defectUsedIn({ workflows: [] })).toBeNull();
+  });
+});
+
+describe("inUseText", () => {
+  it("names the workflows, the chains, or both, then what to do", () => {
+    const tail = " Change those first, then turn it off.";
+    expect(inUseText(usage({ workflows: [use("Cast metal parts", "Casting")] }))).toBe(`Used in Cast metal parts.${tail}`);
+    expect(inUseText(usage({ categories: [{ id: "c1", name: "Cast metal parts" }] }))).toBe(`Used in the Cast metal parts chain.${tail}`);
+    expect(
+      inUseText(usage({ workflows: [use("Cast metal parts", "Casting")], categories: [{ id: "c1", name: "Cast metal parts" }] })),
+    ).toBe(`Used in Cast metal parts and the Cast metal parts chain.${tail}`);
+  });
+});
+
+describe("skillText", () => {
+  const skills = new Map<string, WorkflowSkill>([
+    ["s1", { id: "s1", name: "Casting certified", archived: false }],
+    ["s2", { id: "s2", name: "Hand polishing", archived: true }],
+  ]);
+
+  it("says Anyone, or what the step requires", () => {
+    expect(skillText(null, skills)).toBe("Anyone");
+    expect(skillText("s1", skills)).toBe("Requires Casting certified");
+  });
+
+  it("says when the skill is archived", () => {
+    expect(skillText("s2", skills)).toBe("Requires Hand polishing, which is archived: only the owner can pass pieces here.");
+  });
+
+  it("says when the skill isn't listed at all", () => {
+    expect(skillText("gone", skills)).toBe("Requires a skill that’s no longer listed");
+  });
+});
+
+describe("sectionTitle and checkKindText", () => {
+  it("title the sections", () => {
+    expect(sectionTitle("checks")).toBe("Checks");
+    expect(sectionTitle("failing")).toBe("When a piece fails");
+    expect(sectionTitle("evidence")).toBe("Photos, comments and sampling");
+    expect(sectionTitle("skill")).toBe("Who may do it");
+    expect(sectionTitle("customer")).toBe("Customer and timing");
+  });
+
+  it("name the kinds of check", () => {
+    expect(checkKindText("choice")).toBe("Pick one");
+    expect(checkKindText("yes_no")).toBe("Yes/No");
+    expect(checkKindText("number")).toBe("A number");
+    expect(checkKindText("text")).toBe("Text");
   });
 });

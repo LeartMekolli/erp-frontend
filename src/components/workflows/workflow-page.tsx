@@ -31,12 +31,14 @@ import {
   undoLast,
   withChange,
   without,
+  changeText,
   type Change,
   type DoneBy,
   type Draft,
 } from "@/lib/workflows/draft";
-import { useSaveSteps, useWorkflow, workflowKeys } from "@/lib/workflows/queries";
-import { usedByText } from "@/lib/workflows/words";
+import { useDefects, useSaveSteps, useWorkflow, useWorkflowSkills, workflowKeys } from "@/lib/workflows/queries";
+import { sectionOf, type SectionKey } from "@/lib/workflows/rules";
+import { sectionTitle, usedByText } from "@/lib/workflows/words";
 
 import { AddStepButton } from "./add-step";
 import { Outline } from "./outline";
@@ -89,8 +91,19 @@ const SAVE_FAILED = "The workflow couldn't be saved. Try again.";
 /** What erp-api refused about one step on a save, kept by the step's key so a reorder afterwards doesn't move it. */
 interface StepError {
   stepKey: string;
+  /** The section the refused field belongs to; null when no section owns it, and the message stays on the step. */
+  section: SectionKey | null;
   text: string;
 }
+
+/** The section whose form is open, and the step it is on. */
+interface OpenSection {
+  stepKey: string;
+  section: SectionKey;
+}
+
+/** What the person was doing when the "Stop editing" question came up. */
+type Pending = { kind: "step"; key: string } | { kind: "close" };
 
 /** Someone else saved first: the version they made, when erp-api says, and how many changes weren't saved. */
 interface Conflict {
@@ -116,6 +129,13 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   const [stepOpen, setStepOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [focusPanel, setFocusPanel] = useState(false);
+  // One section's form is open at a time, on the selected step. While it is, the outline and the save bar wait.
+  const [open, setOpenState] = useState<OpenSection | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  // The last section that was open, so the "Stop editing" dialog keeps its words while it fades out.
+  const [lastSection, setLastSection] = useState<SectionKey | null>(null);
+  const skills = useWorkflowSkills(true);
+  const defects = useDefects();
   const stepsSection = useRef<HTMLElement>(null);
   const online = useOnline();
   // While a save is in flight the steps can't change: what's sent is what gets saved, and nothing made meanwhile is lost.
@@ -124,12 +144,26 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   const desktop = useMediaQuery("(min-width: 1024px)");
   const phone = !useMediaQuery("(min-width: 640px)");
 
-  const draft = stored !== null && stored.changes.length > 0 ? stored : draftFrom(workflow);
+  // While a section is open the draft stays on the version it was opened against, even with no changes yet: a newer
+  // version read meanwhile mustn't slip under what's being typed, or Save would send the new base and overwrite it.
+  const draft = stored !== null && (stored.changes.length > 0 || open !== null) ? stored : draftFrom(workflow);
   const steps = stepsOf(draft);
   // The first step is open until another is picked; a step that's gone (undone, removed) leaves the first.
   const current = steps.find((step) => step.key === selectedKey) ?? steps[0] ?? null;
 
-  const guard = useLeaveGuard(draft.changes.length > 0);
+  // A form that's open is unsaved work too: links ask first, as they do for a draft with changes.
+  const guard = useLeaveGuard(draft.changes.length > 0 || open !== null);
+
+  /** Opens a section's form on the selected step, or closes the open one. A question about leaving it is moot either way. */
+  function setOpen(section: SectionKey | null) {
+    setPending(null);
+    if (section !== null) {
+      setLastSection(section);
+      // Opening freezes the draft as it is now (see `draft` above). One already open keeps its own.
+      if (open === null) setStored(draft);
+    }
+    setOpenState(section !== null && current ? { stepKey: current.key, section } : null);
+  }
 
   // Removing the only step leaves no panel to take the keyboard's place, so the list of steps takes it.
   const noStep = current === null;
@@ -137,10 +171,21 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
     if (focusPanel && noStep) stepsSection.current?.focus();
   }, [focusPanel, noStep]);
 
-  /** Every edit to the draft goes through here: what erp-api refused last time no longer describes it. */
-  function edit(next: Draft | null) {
+  /**
+   * Every edit to the draft goes through here. What erp-api refused about the step the edit touched may be fixed now, so
+   * it goes (for a section change, only what that section owns, and what no section owns); what it refused about other
+   * steps still stands. With no `touched` change (Discard, "See their version") every refusal goes.
+   */
+  function edit(next: Draft | null, touched?: Change) {
     setStored(next);
-    setStepErrors([]);
+    const alive = new Set(stepsOf(next ?? draftFrom(workflow)).map((step) => step.key));
+    setStepErrors((now) =>
+      touched === undefined
+        ? []
+        : now.filter(
+            (one) => alive.has(one.stepKey) && (one.stepKey !== touched.key || (touched.kind === "section" && one.section !== null && one.section !== touched.section)),
+          ),
+    );
     setSaveError(null);
     setFocusPanel(false);
     // With nothing left to save, a "someone saved first" notice no longer describes the draft (a new one is based on their version).
@@ -162,7 +207,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       // A sheet left "open" while there was no step to show would pop up over the outline now.
       if (steps.length === 0) setStepOpen(false);
     }
-    edit(after);
+    edit(after, next);
     // The removed step's panel goes with it: the keyboard's place moves to the step that opens.
     if (next.kind === "remove") setFocusPanel(true);
   }
@@ -177,7 +222,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   // Undoing replays the draft without the one change that caused a problem, not the latest one.
   function undo(cause: number) {
     if (saving) return;
-    edit(without(draft, cause));
+    edit(without(draft, cause), draft.changes[cause]);
   }
 
   const found = problems(draft);
@@ -221,10 +266,13 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       for (const refusal of error.status === 400 ? (error.errors ?? []) : []) {
         const place = /^steps\.(\d+)(?:\.|$)/.exec(refusal.path);
         const stepKey = place ? keys[Number(place[1])] : undefined;
-        if (stepKey) mapped.push({ stepKey, text: refusal.message });
+        if (stepKey) mapped.push({ stepKey, section: sectionOf(refusal.path), text: refusal.message });
         else rest.push(refusal.message);
       }
       setStepErrors(mapped);
+      // The first refused step in the outline opens, as a click on its row would, so the message under its section is in view.
+      const first = keys.find((key) => mapped.some((one) => one.stepKey === key));
+      if (first) openStep(first);
       if (rest.length > 0) setSaveError(rest.join(" "));
       else if (mapped.length === 0) setSaveError(error.detail ?? SAVE_FAILED);
     }
@@ -238,9 +286,23 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
     void client.invalidateQueries({ queryKey: workflowKeys.one(workflow.id) });
   }
 
+  const hasPartner = steps.some((step) => step.doneBy === "partner");
+
+  /** "Choose another partner step": the keyboard goes to the first partner step's row, to pick it and press Pay here. */
+  function choosePartner() {
+    const first = steps.find((step) => step.doneBy === "partner");
+    if (!first) return;
+    // On a phone the step's sheet is open over the list: it closes first, then the row takes the focus.
+    if (!desktop) setStepOpen(false);
+    setTimeout(() => stepsSection.current?.querySelector<HTMLElement>(`[data-step-key="${first.key}"]`)?.focus(), 0);
+  }
+
   /** The selected step's panel; it starts over when another step is picked. */
   function stepPanel(hideTitle: boolean) {
     if (!current) return null;
+    const own = stepErrors.filter((one) => one.stepKey === current.key);
+    const bySection = new Map<SectionKey, string[]>();
+    for (const one of own) if (one.section !== null) bySection.set(one.section, [...(bySection.get(one.section) ?? []), one.text]);
     return (
       <StepPanel
         key={current.key}
@@ -254,19 +316,56 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         phone={phone}
         defectNames={defectNames}
         stepNames={stepNames}
+        order={steps.map((one) => ({ key: one.key, name: one.name }))}
         hideTitle={hideTitle}
         focusOnMount={focusPanel}
-        serverErrors={stepErrors.filter((one) => one.stepKey === current.key).map((one) => one.text)}
+        serverErrors={own.filter((one) => one.section === null).map((one) => one.text)}
+        sectionErrors={bySection}
+        open={open?.stepKey === current.key ? open.section : null}
+        onOpen={setOpen}
+        skills={new Map((skills.data ?? []).map((skill) => [skill.id, skill] as const))}
+        defects={defects.data ?? []}
+        workflowId={workflow.id}
+        payoutName={steps.find((step) => step.key === payout)?.name ?? null}
+        onChoosePartner={hasPartner ? choosePartner : undefined}
         onChange={change}
         onUndo={undo}
       />
     );
   }
 
-  function select(key: string) {
+  function openStep(key: string) {
     setFocusPanel(false);
     setSelectedKey(key);
     if (!desktop) setStepOpen(true);
+  }
+
+  // Another step, or the sheet closing, would drop what was typed in the open section: ask first.
+  function select(key: string) {
+    if (open !== null && key !== current?.key) setPending({ kind: "step", key });
+    else openStep(key);
+  }
+
+  const stoppedName = sectionTitle(open?.section ?? lastSection ?? "checks");
+
+  function closeSheet() {
+    if (open !== null) setPending({ kind: "close" });
+    else setStepOpen(false);
+  }
+
+  /** "Keep editing": whatever asked is dropped, the section stays. */
+  function keepEditing() {
+    setPending(null);
+    guard.dialog.stay();
+  }
+
+  /** "Stop editing": the section's form goes, then what was asked for happens (a link with changes still asks about those). */
+  function stopEditing() {
+    const asked = pending;
+    setOpen(null);
+    if (asked?.kind === "step") openStep(asked.key);
+    else if (asked?.kind === "close") setStepOpen(false);
+    else if (count === 0) guard.dialog.leave();
   }
 
   return (
@@ -309,7 +408,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
             </div>
           }
         >
-          {`${conflict.version === null ? "Someone saved a newer version" : `Someone saved version ${conflict.version}`} while you were editing. Your ${changesText(conflict.count)} aren't saved.`}
+          {`${conflict.version === null ? "Someone saved a newer version" : `Someone saved version ${conflict.version}`} while you were editing. Your ${changesText(conflict.count)} ${conflict.count === 1 ? "isn't" : "aren't"} saved.`}
         </SettingsNotice>
       )}
 
@@ -327,8 +426,11 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
             editable={canEdit}
             onMove={(key, to) => change({ kind: "move", key, to })}
             onUndo={undo}
-            addSlot={canEdit ?<AddStepButton onAdd={addStep} /> : undefined}
+            onChoosePartner={hasPartner ? choosePartner : undefined}
+            addSlot={canEdit ? <AddStepButton onAdd={addStep} disabled={open !== null} /> : undefined}
             flagged={new Set(stepErrors.map((one) => one.stepKey))}
+            waiting={open !== null}
+            waitNote={open ? `Finish editing ${sectionTitle(open.section)} first.` : null}
           />
         </section>
         {desktop && (
@@ -351,7 +453,9 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
           empty={steps.length === 0}
           saving={saving}
           offline={!online}
-          onUndo={() => edit(undoLast(draft))}
+          editing={open ? sectionTitle(open.section) : null}
+          changes={draft.changes.map((one) => changeText(one, [...steps, ...draft.base]))}
+          onUndo={() => edit(undoLast(draft), draft.changes.at(-1))}
           onDiscard={() => {
             setConflict(null);
             edit(null);
@@ -361,7 +465,18 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       )}
 
       {!desktop && current && (
-        <SidePanel open={stepOpen} width="narrow" label={current.name} onClose={() => setStepOpen(false)}>
+        <SidePanel
+          open={stepOpen}
+          width="narrow"
+          label={current.name}
+          onClose={closeSheet}
+          // As on desktop, Esc is the open section's Cancel and the sheet stays; with none open it closes the sheet.
+          onEscapeKeyDown={(event) => {
+            if (open === null) return;
+            event.preventDefault();
+            setOpen(null);
+          }}
+        >
           <SidePanelHead>
             <h2 className="min-w-0 flex-1 text-[17px] font-semibold [overflow-wrap:anywhere]">{current.name}</h2>
           </SidePanelHead>
@@ -371,7 +486,16 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
       )}
 
       <LeaveDialog
-        open={guard.dialog.open}
+        open={open !== null && (pending !== null || guard.dialog.open)}
+        leave={stopEditing}
+        stay={keepEditing}
+        title={`Stop editing ${stoppedName}?`}
+        text={`What you typed in ${stoppedName} will be lost. Your other changes stay.`}
+        stayLabel="Keep editing"
+        leaveLabel="Stop editing"
+      />
+      <LeaveDialog
+        open={guard.dialog.open && open === null}
         leave={guard.dialog.leave}
         stay={guard.dialog.stay}
         title="Leave without saving?"

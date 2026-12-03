@@ -7,7 +7,22 @@ import { WORKFLOW } from "../../../test/fake-erp-api/production";
 import { STAFF, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
 import { renderHookAs } from "../../../test/render";
 
-import { useCreateStepType, useCreateWorkflow, useRenameWorkflow, useSaveSteps, useStepTypes, useWorkflow, useWorkflows } from "./queries";
+import {
+  useCreateDefect,
+  useCreateStepType,
+  useCreateWorkflow,
+  useDefects,
+  useRenameWorkflow,
+  useSaveSteps,
+  useSopLink,
+  useStepTypeList,
+  useStepTypes,
+  useUpdateDefect,
+  useUpdateStepType,
+  useWorkflow,
+  useWorkflowSkills,
+  useWorkflows,
+} from "./queries";
 
 describe("workflow reads", () => {
   it("lists the workflows by name", async () => {
@@ -76,7 +91,9 @@ describe("step types", () => {
     await act(async () => {
       outcome = await result.current.create.mutateAsync({ name: "polishing" });
     });
-    expect(outcome).toEqual({ stepType: existing, existed: true });
+    // The 409 carries the step type as POST answers it: no `used_by`.
+    const { id, key, name, priced, active } = existing;
+    expect(outcome).toEqual({ stepType: { id, key, name, priced, active }, existed: true });
   });
 
   it("puts a new step type into the list, by name, as not priced", async () => {
@@ -94,6 +111,30 @@ describe("step types", () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
   });
 
+  it("puts a new step type into the Steps tab's list too, used nowhere, and leaves a taken name out of it", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ list: useStepTypeList(), create: useCreateStepType() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    const before = result.current.list.data!.length;
+
+    await act(async () => {
+      await result.current.create.mutateAsync({ name: "Engraving" });
+    });
+    const added = result.current.list.data!.find((type) => type.name === "Engraving");
+    expect(added).toMatchObject({ priced: false, active: true, used_by: { workflows: [], products: [], categories: [], option_values: [] } });
+    expect(result.current.list.data).toHaveLength(before + 1);
+
+    await act(async () => {
+      await result.current.create.mutateAsync({ name: "print" });
+    });
+    expect(result.current.list.data).toHaveLength(before + 1);
+  });
+
+  it("only asks for the Steps tab's list when enabled", async () => {
+    const { result } = renderHookAs(STAFF, () => useStepTypeList(false));
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(result.current.data).toBeUndefined();
+  });
+
   it("rejects with the problem for a name that is too long", async () => {
     const { result } = renderHookAs(STAFF, () => useCreateStepType());
     let error: unknown;
@@ -102,6 +143,138 @@ describe("step types", () => {
     });
     expect(isApiProblem(error) && error.status).toBe(400);
     expect(isApiProblem(error) && error.errors?.[0]?.path).toBe("name");
+  });
+});
+
+describe("the steps tab's reads and writes", () => {
+  it("lists turned-off step types in the full list, and the picker's read leaves them out", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ list: useStepTypeList(), picker: useStepTypes(true), update: useUpdateStepType() }));
+    await waitFor(() => expect(result.current.list.isSuccess && result.current.picker.isSuccess).toBe(true));
+    const polishing = result.current.list.data!.find((type) => type.name === "Polishing")!;
+    expect(polishing.active).toBe(true);
+    expect(polishing.used_by.workflows).toEqual([]);
+
+    await act(async () => {
+      await result.current.update.mutateAsync({ id: polishing.id, active: false });
+    });
+    await waitFor(() => expect(result.current.picker.data!.map((type) => type.name)).not.toContain("Polishing"));
+    expect(result.current.list.data!.find((type) => type.name === "Polishing")?.active).toBe(false);
+    const names = result.current.list.data!.map((type) => type.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it("rejects turning off a used step type with in_use and where it is used", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ list: useStepTypeList(), update: useUpdateStepType() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    const finish = result.current.list.data!.find((type) => type.name === "Finish")!;
+
+    let error: unknown;
+    await act(async () => {
+      error = await result.current.update.mutateAsync({ id: finish.id, active: false }).catch((caught: unknown) => caught);
+    });
+    expect(isApiProblem(error) && error.status).toBe(409);
+    expect(isApiProblem(error) && error.code).toBe("in_use");
+    const usedBy = (error as { used_by: { categories: { name: string }[] } }).used_by;
+    expect(usedBy.categories[0]!.name).toBe("Printed parts");
+  });
+
+  it("renames a step type and the full list reads again", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ list: useStepTypeList(), update: useUpdateStepType() }));
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
+    const polishing = result.current.list.data!.find((type) => type.name === "Polishing")!;
+    await act(async () => {
+      await result.current.update.mutateAsync({ id: polishing.id, name: "Buffing" });
+    });
+    await waitFor(() => expect(result.current.list.data!.map((type) => type.name)).toContain("Buffing"));
+  });
+});
+
+describe("defects", () => {
+  it("reads every defect by name, turned-off ones too, only when enabled", async () => {
+    const off = renderHookAs(STAFF, () => useDefects(false));
+    expect(off.result.current.fetchStatus).toBe("idle");
+
+    const on = renderHookAs(STAFF, () => useDefects());
+    await waitFor(() => expect(on.result.current.isSuccess).toBe(true));
+    const names = on.result.current.data!.map((defect) => defect.name);
+    expect(names).toContain("Porosity");
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(on.result.current.data!.some((defect) => !defect.active)).toBe(true);
+  });
+
+  it("resolves a name that is taken, in any case, to the existing defect", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), create: useCreateDefect() }));
+    await waitFor(() => expect(result.current.defects.isSuccess).toBe(true));
+    const before = result.current.defects.data!;
+    const porosity = before.find((defect) => defect.name === "Porosity")!;
+
+    let outcome: Awaited<ReturnType<typeof result.current.create.mutateAsync>> | undefined;
+    await act(async () => {
+      outcome = await result.current.create.mutateAsync({ name: "porosity" });
+    });
+    expect(outcome).toEqual({ defect: { id: porosity.id, key: porosity.key, name: "Porosity", active: true }, existed: true });
+    // The list keeps its own entry, with its usage.
+    expect(result.current.defects.data).toEqual(before);
+  });
+
+  it("puts a new defect into the list, by name, used nowhere", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), create: useCreateDefect() }));
+    await waitFor(() => expect(result.current.defects.isSuccess).toBe(true));
+
+    let outcome: Awaited<ReturnType<typeof result.current.create.mutateAsync>> | undefined;
+    await act(async () => {
+      outcome = await result.current.create.mutateAsync({ name: "Warping" });
+    });
+    expect(outcome!.existed).toBe(false);
+    expect(outcome!.defect).toMatchObject({ name: "Warping", active: true });
+    const added = result.current.defects.data!.find((defect) => defect.name === "Warping");
+    expect(added?.used_by).toEqual({ workflows: [] });
+    const names = result.current.defects.data!.map((defect) => defect.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it("turns a defect off and the list reads again", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), update: useUpdateDefect() }));
+    await waitFor(() => expect(result.current.defects.isSuccess).toBe(true));
+    const porosity = result.current.defects.data!.find((defect) => defect.name === "Porosity")!;
+    await act(async () => {
+      await result.current.update.mutateAsync({ id: porosity.id, active: false });
+    });
+    await waitFor(() => expect(result.current.defects.data!.find((defect) => defect.name === "Porosity")?.active).toBe(false));
+  });
+
+  it("rejects a rename to a taken name with the defect that has it", async () => {
+    const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), update: useUpdateDefect() }));
+    await waitFor(() => expect(result.current.defects.isSuccess).toBe(true));
+    const scratch = result.current.defects.data!.find((defect) => defect.name === "Scratch")!;
+    let error: unknown;
+    await act(async () => {
+      error = await result.current.update.mutateAsync({ id: scratch.id, name: "porosity" }).catch((caught: unknown) => caught);
+    });
+    expect(isApiProblem(error) && error.code).toBe("name_taken");
+    expect((error as { defect: { name: string } }).defect.name).toBe("Porosity");
+  });
+});
+
+describe("skills and SOP links", () => {
+  it("reads the skills by name, archived ones included, only when enabled", async () => {
+    const off = renderHookAs(STAFF, () => useWorkflowSkills(false));
+    expect(off.result.current.fetchStatus).toBe("idle");
+
+    const on = renderHookAs(STAFF, () => useWorkflowSkills(true));
+    await waitFor(() => expect(on.result.current.isSuccess).toBe(true));
+    expect(on.result.current.data!.find((skill) => skill.name === "Engraving")?.archived).toBe(true);
+    const names = on.result.current.data!.map((skill) => skill.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it("rejects a link for a step the workflow doesn't have with a 404", async () => {
+    const { result } = renderHookAs(STAFF, () => useSopLink(WORKFLOW.id));
+    let error: unknown;
+    await act(async () => {
+      error = await result.current.mutateAsync({ stepKey: "no_such_step" }).catch((caught: unknown) => caught);
+    });
+    expect(isApiProblem(error) && error.status).toBe(404);
   });
 });
 

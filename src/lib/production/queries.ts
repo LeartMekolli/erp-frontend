@@ -6,7 +6,6 @@ import { api } from "@/lib/api/client";
 import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
 import type {
-  Defect,
   Group,
   LineAction,
   MoveActor,
@@ -63,8 +62,6 @@ export const productionKeys = {
   piece: (id: string) => ["production", "piece", id] as const,
   moveList: (query: MoveListQueryParams) => ["production", "move-list", query] as const,
   movePieces: (moveId: string, groupId: string) => ["production", "move-pieces", moveId, groupId] as const,
-  // Outside Production: a move never changes the catalogue, so it doesn't read it again.
-  defects: () => ["workflow-defects"] as const,
   // Under Production, so someone's first move puts them in the Person filter.
   actors: (workflowId: string | null) => ["production", "actors", workflowId] as const,
 };
@@ -102,18 +99,6 @@ export function useMoveRows(moveId: string, groupId: string, enabled: boolean) {
       return data;
     },
     enabled,
-  });
-}
-
-/** Every defect in the catalogue, by key, for History's Defect filter. */
-export function useDefects() {
-  return useQuery({
-    queryKey: productionKeys.defects(),
-    queryFn: async (): Promise<Defect[]> => {
-      const { data, error, response } = await api.GET("/workflow/defects");
-      if (!data) throw problemFrom(error, response);
-      return data.data;
-    },
   });
 }
 

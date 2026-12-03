@@ -32,6 +32,7 @@ export function SidePanel({
   children,
   footer,
   fallbackFocus,
+  onEscapeKeyDown,
 }: {
   open: boolean;
   width: "narrow" | "wide";
@@ -40,6 +41,8 @@ export function SidePanel({
   children: ReactNode;
   footer?: ReactNode;
   fallbackFocus?: () => HTMLElement | null | undefined;
+  /** Esc reaches this first, from the panel's topmost layer; `preventDefault()` keeps the panel open. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -73,6 +76,7 @@ export function SidePanel({
         aria-describedby={undefined}
         // Clicks and focus on the list behind leave it open; the list switches what it shows.
         onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={onEscapeKeyDown}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           if (opener.current?.isConnected) opener.current.focus();

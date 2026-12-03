@@ -1,4 +1,4 @@
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -9,11 +9,11 @@ import { server } from "../../../test/msw";
 import { renderHookAs, signInAs, testQueryClient } from "../../../test/render";
 
 import type { WorkOrderListItem } from "../api/schema-types";
+import { useDefects, useUpdateDefect } from "../workflows/queries";
 
 import {
   fetchLinePieces,
   productionKeys,
-  useDefects,
   useMoveActors,
   useMoveList,
   useMovePieces,
@@ -139,12 +139,30 @@ describe("History's queries", () => {
     expect(Object.fromEntries(asked.searchParams)).toEqual({ move_id: "11111111-0000-4000-8000-000000000001", group_id: GROUP, limit: "200" });
   });
 
-  it("lists the defects and who has moved pieces of a product type", async () => {
+  it("lists the defects, turned-off ones too, and who has moved pieces of a product type", async () => {
     const { result } = renderHookAs(STAFF, () => ({ defects: useDefects(), people: useMoveActors(WORKFLOW_ID) }));
     await waitFor(() => expect(result.current.people.isSuccess && result.current.defects.isSuccess).toBe(true));
-    expect(result.current.defects.data?.map((defect) => defect.key)).toEqual(["crack", "porosity", "scratch"]);
+    // Old moves may have recorded a defect that has since been turned off, so History can still filter by it.
+    expect(result.current.defects.data?.map((defect) => defect.key)).toEqual(["crack", "old_crack", "porosity", "scratch"]);
     expect(result.current.people.data?.map((person) => person.name)).toEqual(["Ana Ruiz"]);
     expect(urls.find((u) => u.pathname === "/workflow/moves/actors")!.searchParams.get("workflow_id")).toBe(WORKFLOW_ID);
+  });
+
+  it("shares the defects with the Defects tab, so History reads a rename straight away", async () => {
+    // History's filter and the Defects tab are two readers of one list: a rename through one shows in the other.
+    const { result } = renderHookAs(STAFF, () => ({ history: useDefects(), tab: useDefects(), update: useUpdateDefect() }));
+    await waitFor(() => expect(result.current.history.isSuccess).toBe(true));
+    expect(count("/workflow/defects")).toBe(1);
+    const scratch = result.current.history.data!.find((defect) => defect.key === "scratch")!;
+    await act(async () => {
+      await result.current.update.mutateAsync({ id: scratch.id, name: "Surface scratch" });
+    });
+    await waitFor(() => expect(result.current.history.data!.find((defect) => defect.key === "scratch")?.name).toBe("Surface scratch"));
+    expect(result.current.tab.data).toBe(result.current.history.data);
+
+    function count(path: string) {
+      return urls.filter((u) => u.pathname === path).length;
+    }
   });
 
   it("reads who has moved again after a move, but not the defects, which a move never changes", async () => {

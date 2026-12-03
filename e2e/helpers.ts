@@ -36,6 +36,16 @@ export async function settled(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
 }
 
+/**
+ * Waits until dnd-kit's keyboard sensor listens for keys after a pick-up. It announces "Picked up…" first and only then
+ * adds its keydown listener on a `setTimeout` (`KeyboardSensor.attach`, `@dnd-kit/core`), so an arrow pressed as soon as
+ * the announcement shows can be lost. A timer set now runs after dnd-kit's, since timers with the same delay run in
+ * the order they were set: once it has run, the listener is there. Call it after waiting for the "Picked up" text.
+ */
+export async function keyboardDragReady(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve)));
+}
+
 /** WCAG 2.2 AA, the level the spec commits to. */
 export async function expectNoAxeViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page })

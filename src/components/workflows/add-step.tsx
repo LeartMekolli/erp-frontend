@@ -31,7 +31,7 @@ export interface AddStepProps {
  * Add step at the end of the outline: a trigger that opens the form, and the notice that a created step
  * turned out to exist already (the form is closed by then, so the notice sits beside the trigger).
  */
-export function AddStepButton({ onAdd }: { onAdd: AddStepProps["onAdd"] }) {
+export function AddStepButton({ onAdd, disabled = false }: { onAdd: AddStepProps["onAdd"]; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -50,7 +50,7 @@ export function AddStepButton({ onAdd }: { onAdd: AddStepProps["onAdd"] }) {
         }}
       >
         <PopoverTrigger asChild>
-          <Button variant="secondary" className="w-fit">
+          <Button variant="secondary" className="w-fit" disabled={disabled}>
             <Plus aria-hidden />
             Add step
           </Button>

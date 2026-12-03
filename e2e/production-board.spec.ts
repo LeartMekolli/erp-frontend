@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { STAFF } from "../test/fake-erp-api/seed";
 
-import { expect, signIn, test } from "./helpers";
+import { expect, keyboardDragReady, signIn, test } from "./helpers";
 
 // Each size is set below; Safari at phone size would repeat the 375 run.
 test.skip(({ browserName }) => browserName === "webkit", "sizes are set per block");
@@ -97,6 +97,7 @@ test.describe("dragging at 1280 px", () => {
     // What dnd-kit announces says where the drag is at each step.
     await expect(page.getByText("Picked up #1041, 10 pieces.")).toBeAttached();
     await expect(column(page, "Finish").getByText("Pass here")).toBeVisible();
+    await keyboardDragReady(page);
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Over Finish: pass.")).toBeAttached();
     await page.keyboard.press("Space");

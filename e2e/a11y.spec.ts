@@ -502,6 +502,78 @@ test("workflow page: accessible and fits the screen", async ({ page }) => {
   await expectAccessibleAndFits(page);
 });
 
+test("workflow page, a section open: accessible and fits the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/workflows");
+  await page.getByRole("link", { name: "Standard production", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Standard production" })).toBeVisible();
+  // Beside the outline from 1024 px, a sheet over it below.
+  const width = page.viewportSize()!.width;
+  await page.getByRole("region", { name: "Steps", exact: true }).getByRole("button", { name: /^Final QC\b/ }).click();
+  const panel = width >= 1024 ? page.getByRole("region", { name: "Step", exact: true }) : page.getByRole("dialog", { name: "Final QC", exact: true });
+  await expect(panel.getByRole("heading", { name: "Final QC", exact: true })).toBeVisible();
+
+  // Checks open, with a Pick one check being edited: the rest of the panel waits.
+  const checks = panel.getByRole("region", { name: "Checks", exact: true });
+  await checks.getByRole("button", { name: "Edit", exact: true }).click();
+  await checks.getByRole("button", { name: "Add check", exact: true }).click();
+  await expect(checks.getByRole("button", { name: /^Pick one/ })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await checks.getByRole("button", { name: /^Pick one/ }).click();
+  await expect(checks.getByLabel("Answer 2", { exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await checks.getByRole("button", { name: "Cancel this check", exact: true }).click();
+  await checks.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // When a piece fails open, with its defects and May go back to.
+  const failing = panel.getByRole("region", { name: "When a piece fails", exact: true });
+  await failing.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(failing.getByRole("button", { name: "Add defect", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
+test("workflows, steps and defects tables and their dialogs: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/workflows");
+  await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  await expect(page.getByRole("button", { name: "More for Packing", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  await page.getByRole("tab", { name: /^Defects/ }).click();
+  await expect(page.getByRole("button", { name: "More for Scratch", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Rename.
+  await page.getByRole("button", { name: "More for Scratch", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Rename Scratch", exact: true })).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectAccessibleAndFits(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Turn off, then a step that is refused with where it is used.
+  await page.getByRole("button", { name: "More for Scratch", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Turn off Scratch?", exact: true })).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectAccessibleAndFits(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Steps/ }).click();
+  await page.getByRole("button", { name: "More for Packing", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
+  const turnOff = page.getByRole("alertdialog", { name: "Turn off Packing?", exact: true });
+  await turnOff.getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Packing is still used", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
 test("partner job tabs: accessible and fits the screen", async ({ page }) => {
   await openPartnerJobs(page);
   await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);

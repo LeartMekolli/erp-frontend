@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { STAFF, WORKFLOW_READER } from "../test/fake-erp-api/seed";
 
-import { expect, expectNoSideScroll, settled, signIn, test } from "./helpers";
+import { expect, expectNoSideScroll, keyboardDragReady, settled, signIn, test } from "./helpers";
 
 // Each size is set below; Safari at phone size would repeat the 375 run.
 test.skip(({ browserName }) => browserName === "webkit", "sizes are set per block");
@@ -74,6 +74,9 @@ async function addStep(page: Page, { name, create, who }: { name: string; create
   await expect(rowButton(page, name)).toBeVisible();
 }
 
+/** One section of a step's panel (Checks, When a piece fails…): its title names the region. */
+const sectionOf = (panel: Locator, title: string) => panel.getByRole("region", { name: title, exact: true });
+
 const saveBar = (page: Page) => page.getByRole("region", { name: "Unsaved changes", exact: true });
 
 for (const size of [375, 768, 1280] as const) {
@@ -114,9 +117,9 @@ for (const size of [375, 768, 1280] as const) {
       await handle.focus();
       await page.keyboard.press("Space");
       await expect(handle).toHaveAttribute("aria-pressed", "true");
-      // What a screen reader hears at each step; waiting for it, as the board's test does, also gives dnd-kit's
-      // keyboard sensor the moment it takes to start listening after the pick-up (it attaches on a timer).
+      // What a screen reader hears at each step. dnd-kit starts listening for keys only after it announces the pick-up.
       await expect(page.getByText("Picked up Engraving, step 2 of 2.")).toBeAttached();
+      await keyboardDragReady(page);
       await page.keyboard.press("ArrowUp");
       await expect(page.getByText("Engraving is over Print, step 1.")).toBeAttached();
       await page.keyboard.press("Space");
@@ -190,6 +193,105 @@ for (const size of [375, 768, 1280] as const) {
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
     });
 
+    test("sets a step's checks and a new defect, saves them, then renames and turns off the defect in the lists", async ({ page }) => {
+      await signedIn(page);
+      await openFromSidebar(page);
+      await page.getByRole("link", { name: "Standard production", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Standard production" })).toBeVisible();
+      await expect(page).toHaveURL(WORKFLOW_ADDRESS);
+
+      // Final QC is in-house and comes after Finish, so a defect there may go back to Finish.
+      let finalQc = await openStep(page, "Final QC");
+      let checks = sectionOf(finalQc, "Checks");
+      await checks.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(page).toHaveURL(WORKFLOW_ADDRESS);
+
+      // A Yes/No check, then a Pick one check with Smooth passing.
+      await checks.getByRole("button", { name: "Add check", exact: true }).click();
+      await checks.getByRole("button", { name: /^Yes\/No/ }).click();
+      await checks.getByLabel("Label", { exact: true }).fill("Clasp works");
+      await checks.getByRole("button", { name: "Keep check", exact: true }).click();
+      await checks.getByRole("button", { name: "Add check", exact: true }).click();
+      await checks.getByRole("button", { name: /^Pick one/ }).click();
+      await checks.getByLabel("Label", { exact: true }).fill("Surface");
+      await checks.getByLabel("Answer 1", { exact: true }).fill("Smooth");
+      await checks.getByLabel("Answer 2", { exact: true }).fill("Pitted");
+      await checks.getByRole("group", { name: "Answer 1: passes or fails" }).getByRole("button", { name: "Passes", exact: true }).click();
+      await checks.getByRole("button", { name: "Keep check", exact: true }).click();
+      await checks.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(checks.getByText("Clasp works", { exact: true })).toBeVisible();
+      await expect(checks.getByText("Surface", { exact: true })).toBeVisible();
+
+      // When a piece fails: Create "Bubbles" from Add defect, and send it back to Finish.
+      const failing = sectionOf(finalQc, "When a piece fails");
+      await failing.getByRole("button", { name: "Edit", exact: true }).click();
+      await failing.getByRole("button", { name: "Add defect", exact: true }).click();
+      await page.getByRole("combobox", { name: "Defect" }).fill("Bubbles");
+      await page.getByRole("option", { name: "Create “Bubbles”", exact: true }).click();
+      await failing.getByRole("group", { name: "Bubbles: what happens" }).getByRole("button", { name: "Rework", exact: true }).click();
+      await failing.getByLabel("Bubbles: goes back to").selectOption({ label: "Finish" });
+      await failing.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(failing.getByText("Bubbles", { exact: true })).toBeVisible();
+      await expect(failing.getByText("Rework: back to Finish", { exact: true }).first()).toBeVisible();
+      await closeStep(page);
+
+      await expect(saveBar(page)).toContainText("2 unsaved changes");
+      await saveBar(page).getByRole("button", { name: "Save as version 2" }).click();
+      await expect(page.getByText(/^Saved as version 2/)).toBeVisible();
+      await expect(saveBar(page)).toHaveCount(0);
+      await expect(page).toHaveURL(WORKFLOW_ADDRESS);
+
+      // A reload opens the saved version, with both checks and Bubbles in it.
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1, name: "Standard production" })).toBeVisible();
+      await expect(page.getByText(/^Version 2 · saved /)).toBeVisible();
+      finalQc = await openStep(page, "Final QC");
+      checks = sectionOf(finalQc, "Checks");
+      await expect(checks.getByText("Clasp works", { exact: true })).toBeVisible();
+      await expect(checks.getByText("Surface", { exact: true })).toBeVisible();
+      await expect(sectionOf(finalQc, "When a piece fails").getByText("Bubbles", { exact: true })).toBeVisible();
+      await closeStep(page);
+      await expect(page).toHaveURL(WORKFLOW_ADDRESS);
+
+      // The Defects tab: Bubbles is used in Final QC; rename it, then turn it off.
+      await page.getByRole("main").getByRole("link", { name: "Workflows", exact: true }).click();
+      await expect(page).toHaveURL(LIST_ADDRESS);
+      await page.getByRole("tab", { name: /^Defects/ }).click();
+      await expect(page).toHaveURL(LIST_ADDRESS);
+      await expect(page.getByRole("row").filter({ hasText: "Bubbles" }).getByText("Final QC in Standard production")).toBeVisible();
+
+      await page.getByRole("button", { name: "More for Bubbles", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+      const renaming = page.getByRole("dialog", { name: "Rename Bubbles", exact: true });
+      await renaming.getByLabel("Name", { exact: true }).fill("Air bubbles");
+      await renaming.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "More for Air bubbles", exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: "More for Air bubbles", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
+      const turningOff = page.getByRole("alertdialog", { name: "Turn off Air bubbles?", exact: true });
+      await turningOff.getByRole("button", { name: "Turn off", exact: true }).click();
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      await page.getByRole("button", { name: "More for Air bubbles", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: "Turn on", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL(LIST_ADDRESS);
+
+      // A reload opens the Workflows tab, not the one that was open.
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /^Workflows/, selected: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(LIST_ADDRESS);
+
+      // The turned-off defect is still on the list, marked Off, and still on the step.
+      await page.getByRole("tab", { name: /^Defects/ }).click();
+      await expect(page.getByRole("button", { name: "More for Air bubbles", exact: true })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "Air bubbles" }).getByText("Off", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(LIST_ADDRESS);
+    });
+
     test("a name of 200 characters and a step typed in another case", async ({ page }) => {
       await signedIn(page);
       await openFromSidebar(page);
@@ -244,8 +346,24 @@ for (const size of [375, 768, 1280] as const) {
       await expect(print.getByText("In-house", { exact: true })).toBeVisible();
       await expect(print.getByRole("button", { name: "Move down", exact: true })).toHaveCount(0);
       await expect(print.getByRole("button", { name: "A partner", exact: true })).toHaveCount(0);
+      // No section has Edit.
+      await expect(sectionOf(print, "Checks")).toBeVisible();
+      await expect(print.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
       await expect(saveBar(page)).toHaveCount(0);
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
+
+      // The lists read too: no New step or New defect, and no ⋯ menu on a row.
+      await closeStep(page);
+      await page.getByRole("main").getByRole("link", { name: "Workflows", exact: true }).click();
+      await expect(page).toHaveURL(LIST_ADDRESS);
+      await page.getByRole("tab", { name: /^Defects/ }).click();
+      await expect(page.getByText("Scratch", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^New / })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
+      await page.getByRole("tab", { name: /^Steps/ }).click();
+      await expect(page.getByRole("row").filter({ hasText: "Packing" }).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
+      await expect(page).toHaveURL(LIST_ADDRESS);
     });
   });
 }

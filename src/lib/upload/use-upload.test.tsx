@@ -8,6 +8,7 @@ import { createQueryClient } from "@/lib/query/query-client";
 
 import { signedInClients } from "../../../test/api-clients";
 import { FAKE_API_URL, NORTHCAST_ID, PARTNER, STAFF, type FakeUser } from "../../../test/fake-erp-api/seed";
+import { WORKFLOW } from "../../../test/fake-erp-api/production";
 import { server } from "../../../test/msw";
 
 import type { UploadTarget } from "./upload";
@@ -117,5 +118,28 @@ describe("useUpload", () => {
       .filter((path) => !path.startsWith("/__storage/"));
     expect(apiPaths.length).toBeGreaterThan(0);
     for (const path of apiPaths) expect(path.startsWith(`/partner-portal/partners/${NORTHCAST_ID}/files`)).toBe(true);
+  });
+
+  it("uploads a step's SOP through the workflow routes and is done once completed, without reading the file", async () => {
+    const sop = new File(["%PDF-1.7"], "how-to.pdf", { type: "application/pdf" });
+    const { result } = renderUpload({ area: "sop", workflowId: WORKFLOW.id }, STAFF);
+    act(() => result.current.upload(sop));
+    await waitFor(() => expect(result.current.phase).toBe("done"), done);
+    expect(result.current.versionId).toBeTruthy();
+    expect(result.current.measures).toEqual([]);
+    const apiRequests = requests.filter((r) => !new URL(r.url).pathname.startsWith("/__storage/") && r.method !== "OPTIONS");
+    expect(apiRequests.map((r) => `${r.method} ${new URL(r.url).pathname.replace(/[0-9a-f-]{36}/g, ":id")}`)).toEqual([
+      "POST /workflow/workflows/:id/sop-uploads",
+      "POST /workflow/workflows/:id/sop-uploads/:id/versions/:id/complete",
+    ]);
+    expect(requests.some((r) => r.method === "GET" && new URL(r.url).pathname.startsWith("/files/"))).toBe(false);
+  });
+
+  it("sends application/octet-stream for a SOP the browser has no type for", async () => {
+    const { result } = renderUpload({ area: "sop", workflowId: WORKFLOW.id }, STAFF);
+    act(() => result.current.upload(new File(["steps"], "how-to.xyz")));
+    await waitFor(() => expect(result.current.phase).toBe("done"), done);
+    const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname.endsWith("/sop-uploads"));
+    expect(await start!.json()).toMatchObject({ name: "how-to.xyz", content_type: "application/octet-stream", size: 5 });
   });
 });

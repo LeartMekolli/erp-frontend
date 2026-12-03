@@ -511,10 +511,6 @@ describe("fake erp-api: every line's moves (History)", () => {
     expect(s.transitions(new URLSearchParams({ kind: "pass" }))).toMatchObject({ ok: false, status: 400 });
   });
 
-  it("lists the defects in the catalogue, by key", () => {
-    expect(ok(store().defects()).data.map((defect) => defect.key)).toEqual(["crack", "porosity", "scratch"]);
-  });
-
   it("lists who has moved, staff and a partner's people, by name", () => {
     const s = store();
     expect(ok(s.actors(new URLSearchParams())).data).toEqual([{ id: "55555555-0000-4000-8000-000000000001", name: "Ana Ruiz", kind: "staff", partners: [] }]);

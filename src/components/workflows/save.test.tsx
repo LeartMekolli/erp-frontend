@@ -1,11 +1,13 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- the plain link stands in for any same-site link, which is
    what the leave guard listens for; next/link would route through the mocked router instead. */
+import type { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { draftFrom, stepsBody } from "@/lib/workflows/draft";
+import { workflowKeys } from "@/lib/workflows/queries";
 
 import { UNSAVED_WORKFLOW_ID, WORKFLOW } from "../../../test/fake-erp-api/production";
 import { FAKE_API_URL, STAFF } from "../../../test/fake-erp-api/seed";
@@ -251,6 +253,52 @@ describe("someone else saved first", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
     expect(await screen.findByText("Someone saved version 2 while you were editing. Your 2 changes aren't saved.")).toBeInTheDocument();
     await waitFor(() => expect(sent.map((body) => body.based_on_version)).toEqual([1, 1]));
+  });
+
+  describe("with a section open", () => {
+    const TITLE = "Photos, comments and sampling";
+    const section = () => within(screen.getByRole("region", { name: TITLE }));
+
+    async function openPhotosOnPrint() {
+      const { client } = renderAs(STAFF, <WorkflowPage />);
+      await open();
+      await userEvent.click(section().getByRole("button", { name: "Edit" }));
+      return client;
+    }
+
+    /** A colleague saves version 2, and this page reads it, as its minute timer or a return to the tab would. */
+    async function colleagueSavesAndPageReads(client: QueryClient) {
+      someoneElseSaves();
+      await client.refetchQueries({ queryKey: workflowKeys.one(WORKFLOW.id) });
+      expect(await screen.findByText(/^Version 2 · saved /)).toBeInTheDocument();
+    }
+
+    it("stays on the version it was opened against, so saving after Done meets the conflict instead of overwriting", async () => {
+      const client = await openPhotosOnPrint();
+      await colleagueSavesAndPageReads(client);
+
+      const form = within(screen.getByRole("form", { name: TITLE }));
+      const photos = within(form.getByRole("group", { name: "To fail" })).getByRole("textbox", { name: "Photos" });
+      await userEvent.clear(photos);
+      await userEvent.type(photos, "1");
+      await userEvent.click(form.getByRole("button", { name: "Done" }));
+
+      // Still version 1 underneath: it would be saved as version 2, not 3.
+      await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+      expect(await screen.findByText("Someone saved version 2 while you were editing. Your 1 change isn't saved.")).toBeInTheDocument();
+      await waitFor(() => expect(sent.map((body) => body.based_on_version)).toEqual([1]));
+      expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+    });
+
+    it("follows the server again once the section is cancelled with nothing changed", async () => {
+      const client = await openPhotosOnPrint();
+      await colleagueSavesAndPageReads(client);
+      await userEvent.click(section().getByRole("button", { name: "Cancel" }));
+
+      expect(bar()).not.toBeInTheDocument();
+      await rename("Packing", "Boxing");
+      expect(screen.getByRole("button", { name: "Save as version 3" })).toBeEnabled();
+    });
   });
 
   it("asks before See their version drops the draft, then shows their version", async () => {
