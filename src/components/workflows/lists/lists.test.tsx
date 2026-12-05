@@ -375,7 +375,7 @@ describe("the Defects tab", () => {
     expect(screen.getByText("4 defects")).toBeInTheDocument();
     expect(within(rowOf("Crack")).getByText("Nothing yet")).toBeInTheDocument();
     expect(within(rowOf("Porosity")).getByText("Final QC in Standard production")).toBeInTheDocument();
-    expect(within(rowOf("Scratch")).getByText("Finish in Standard production")).toBeInTheDocument();
+    expect(within(rowOf("Scratch")).getByText("Finish in Standard production, Polishing (usual)")).toBeInTheDocument();
     expect(within(rowOf("Old crack")).getByText("Off")).toBeInTheDocument();
     expect(within(rowOf("Old crack")).getByText("Nothing uses it")).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Priced" })).not.toBeInTheDocument();
@@ -421,18 +421,18 @@ describe("the Defects tab", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("button", { name: "More for Scuff" })).toBeInTheDocument();
-    expect(within(rowOf("Scuff")).getByText("Finish in Standard production")).toBeInTheDocument();
+    expect(within(rowOf("Scuff")).getByText("Finish in Standard production, Polishing (usual)")).toBeInTheDocument();
   });
 
   it("turns a used defect off, naming where it stays, and turns it on again", async () => {
     await showDefects();
     await pick("Scratch", "Turn off");
     const dialog = await screen.findByRole("alertdialog", { name: "Turn off Scratch?" });
-    expect(dialog).toHaveTextContent("It can’t be added to workflows any more. Where it’s used now, it stays: Finish in Standard production.");
+    expect(dialog).toHaveTextContent("It can’t be added to workflows any more. Where it’s used now, it stays: Finish in Standard production, Polishing (usual).");
     await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(within(rowOf("Scratch")).getByText("Off")).toBeInTheDocument());    expect(within(rowOf("Scratch")).getByText("Finish in Standard production")).toBeInTheDocument();
+    await waitFor(() => expect(within(rowOf("Scratch")).getByText("Off")).toBeInTheDocument());    expect(within(rowOf("Scratch")).getByText("Finish in Standard production, Polishing (usual)")).toBeInTheDocument();
 
     await pick("Scratch", "Turn on");
     await waitFor(() => expect(within(rowOf("Scratch")).getByText("Active")).toBeInTheDocument());
@@ -528,7 +528,7 @@ describe("screen sizes", () => {
     await showDefects();
     const defect = rowOf("Scratch").querySelectorAll("td");
     expect(defect).toHaveLength(2);
-    expect(within(defect[0]! as HTMLElement).getByText("Finish in Standard production")).toBeInTheDocument();
+    expect(within(defect[0]! as HTMLElement).getByText("Finish in Standard production, Polishing (usual)")).toBeInTheDocument();
     expect(within(defect[0]! as HTMLElement).getByText("Active")).toBeInTheDocument();
   });
 

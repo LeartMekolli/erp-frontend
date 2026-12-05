@@ -4,7 +4,7 @@ import type { SetStepsBody, StepInput, WorkflowStep, WorkflowVersion } from "../
 
 import type { Answer } from "./orders";
 import { uuid } from "./orders-seed";
-import { CASTING_SKILL_ID, ENGRAVING_SKILL_ID } from "./seed";
+import { CASTING_SKILL_ID, ENGRAVING_SKILL_ID, POLISHING_SKILL_ID } from "./seed";
 import { fakeState } from "./state";
 import { createWorkflowsStore } from "./workflows";
 
@@ -13,6 +13,10 @@ const NOW = Date.parse("2026-11-28T10:00:00Z");
 const STANDARD_ID = uuid("b2b2b2b2", 1);
 const CAST_ID = uuid("b2b2b2b2", 2);
 const UNKNOWN_ID = uuid("b2b2b2b2", 99);
+const POLISHING_ID = uuid("b1b1b1b1", 5);
+const SCRATCH_ID = uuid("b3b3b3b3", 1);
+const POROSITY_ID = uuid("b3b3b3b3", 2);
+const OLD_CRACK_ID = uuid("b3b3b3b3", 4);
 
 type Store = ReturnType<typeof store>;
 
@@ -460,7 +464,7 @@ describe("fake erp-api workflows", () => {
       ]);
       expect(data.find((defect) => defect.key === "scratch")!.used_by).toEqual({
         workflows: [{ workflow: { id: STANDARD_ID, name: "Standard production" }, step: { key: "finish", name: "Finish" } }],
-        step_types: [],
+        step_types: [{ id: POLISHING_ID, key: "polishing", name: "Polishing" }],
       });
       expect(data.find((defect) => defect.key === "crack")!.used_by).toEqual({ workflows: [], step_types: [] });
     });
@@ -494,7 +498,7 @@ describe("fake erp-api workflows", () => {
         key: "scratch",
         name: "Scratch",
         active: false,
-        description: null,
+        description: "A visible line or mark on a finished surface.",
         outcome: "rework",
         rework_to_step_type: null,
       });
@@ -617,6 +621,286 @@ describe("fake erp-api workflows", () => {
       const steps = currentOf(s).steps.map((step): WorkflowStep => (step.key === "print" ? { ...step, sop_file_version_id: pending.version.id } : step));
       s.writeVersionAsIs(STANDARD_ID, steps);
       expect(refusal(s.sopLink(STANDARD_ID, "print")).status).toBe(409);
+    });
+  });
+
+  it("keeps a step's run rule when a save leaves runs out, and runs a new step always", () => {
+    const s = store();
+    const rule = { when: "chosen", option_values: [] } as WorkflowStep["runs"];
+    s.writeVersionAsIs(STANDARD_ID, currentOf(s).steps.map((step) => (step.key === "print" ? { ...step, runs: rule } : step)));
+    const added: StepInput = { key: "polishing", name: "Polishing", step_type_id: POLISHING_ID };
+    const saved = ok(save(s, [...currentOf(s).steps.map(inputOf), added], { based_on_version: 2 }));
+    expect(saved.steps.map((step) => step.runs)).toEqual([rule, { when: "always" }, { when: "always" }, { when: "always" }, { when: "always" }]);
+  });
+
+  describe("step type defaults", () => {
+    const YES_NO = { key: "clean", label: "Clean", kind: "yes_no", required: true, passing_answer: true };
+    const typeId = (s: Store, key: string) => ok(s.stepTypes(true)).data.find((type) => type.key === key)!.id;
+
+    it("answers Polishing's seeded defaults, and a list that carries them in short", () => {
+      const s = store();
+      expect(ok(s.stepType(POLISHING_ID))).toMatchObject({
+        key: "polishing",
+        done_by: "workspace",
+        expected_minutes: "12",
+        checklist: [{ key: "surface_smooth", kind: "yes_no" }],
+        defects: [{ defect: { id: SCRATCH_ID, key: "scratch" }, outcome: "rework", rework_to_step_type: null }],
+      });
+      expect(ok(s.stepTypes()).data.find((type) => type.id === POLISHING_ID)).toMatchObject({ done_by: "workspace", checks_count: 1, defects_count: 1, has_sop: false });
+      expect(refusal(s.stepType(uuid("b1b1b1b1", 99)))).toEqual({ status: 404, paths: [] });
+      expect(refusal(s.stepType("nope"))).toEqual({ status: 400, paths: ["id"] });
+    });
+
+    it("makes a step type with its defaults, which the list and the defect's usage then show", () => {
+      const s = store();
+      const made = ok(
+        s.createStepType({
+          name: "Lacquering",
+          description: "Clear coat",
+          done_by: "workspace",
+          checklist: [YES_NO],
+          defects: [{ defect_id: SCRATCH_ID, outcome: "rework", rework_to_step_type_id: null }],
+        }),
+      );
+      expect(made).toMatchObject({
+        key: "lacquering",
+        priced: false,
+        active: true,
+        description: "Clear coat",
+        done_by: "workspace",
+        required_skill: null,
+        checklist: [YES_NO],
+        defects: [{ defect: { id: SCRATCH_ID, key: "scratch", name: "Scratch", active: true }, outcome: "rework", rework_to_step_type: null }],
+        pass: { min_photos: 0, comment_required: false },
+        sop: null,
+      });
+      expect(ok(s.stepType(made.id))).toEqual(made);
+      expect(ok(s.stepTypes()).data.find((type) => type.id === made.id)).toMatchObject({ checks_count: 1, defects_count: 1, has_sop: false });
+      const scratch = ok(s.defects()).data.find((defect) => defect.key === "scratch")!;
+      expect(scratch.used_by.step_types.map((type) => type.name)).toEqual(["Lacquering", "Polishing"]);
+    });
+
+    it("refuses what the schema or the service refuses, each under its path", () => {
+      const s = store();
+      expect(refusal(s.createStepType({ name: "A", required_skill_id: CASTING_SKILL_ID }))).toEqual({ status: 400, paths: ["required_skill_id"] });
+      expect(refusal(s.createStepType({ name: "A", defects: [{ defect_id: SCRATCH_ID, outcome: "scrap", rework_to_step_type_id: POLISHING_ID }] }))).toEqual({
+        status: 400,
+        paths: ["defects.0.rework_to_step_type_id"],
+      });
+      expect(refusal(s.createStepType({ name: "A", defects: [{ defect_id: OLD_CRACK_ID, outcome: "continue" }] }))).toEqual({ status: 400, paths: ["defects.0.defect_id"] });
+      const twice = { defect_id: SCRATCH_ID, outcome: "continue" };
+      expect(refusal(s.createStepType({ name: "A", defects: [twice, twice] }))).toEqual({ status: 400, paths: ["defects"] });
+      expect(refusal(s.createStepType({ name: "A", defects: [{ defect_id: uuid("b3b3b3b3", 99), outcome: "continue" }] }))).toEqual({ status: 404, paths: [] });
+      // A new step type has no instructions to name, and the object is strict.
+      expect(refusal(s.createStepType({ name: "A", sop_file_version_id: uuid("c4c4c4c4", 1) }))).toEqual({ status: 400, paths: [""] });
+      expect(refusal(s.createStepType({ name: "A", expected_minutes: "0" }))).toEqual({ status: 400, paths: ["expected_minutes"] });
+      expect(refusal(s.createStepType({ name: "A", checklist: [YES_NO, YES_NO] }))).toEqual({ status: 400, paths: ["checklist"] });
+      expect(refusal(s.createStepType({ name: "A", customer: { visible: true, name: " " } }))).toEqual({ status: 400, paths: ["customer.name"] });
+      expect(refusal(s.createStepType({ name: "A", skill: 1 }))).toEqual({ status: 400, paths: [""] });
+    });
+
+    it("lets a turned-off defect stay in the saved defaults but not be newly named", () => {
+      const s = store();
+      const dent = ok(s.createDefect({ name: "Dent" }));
+      const body = { name: "Lacquering", defects: [{ defect_id: dent.id, outcome: "continue" }] };
+      const made = ok(s.createStepType(body));
+      ok(s.updateDefect(dent.id, { active: false }));
+      expect(ok(s.replaceStepType(made.id, body)).defects).toHaveLength(1);
+      expect(refusal(s.replaceStepType(POLISHING_ID, { name: "Polishing", defects: [{ defect_id: dent.id, outcome: "continue" }] }))).toEqual({
+        status: 400,
+        paths: ["defects.0.defect_id"],
+      });
+    });
+
+    it("replaces every default: what is left out resets, and active, the key and the price stay", () => {
+      const s = store();
+      ok(s.updateStepType(POLISHING_ID, { active: false }));
+      const replaced = ok(s.replaceStepType(POLISHING_ID, { name: "Polishing" }));
+      expect(replaced).toMatchObject({
+        key: "polishing",
+        priced: true,
+        active: false,
+        description: null,
+        done_by: "partner",
+        expected_minutes: null,
+        checklist: [],
+        defects: [],
+        sop_file_version_id: null,
+      });
+      expect(ok(s.stepType(POLISHING_ID))).toEqual(replaced);
+      const scratch = ok(s.defects()).data.find((defect) => defect.key === "scratch")!;
+      expect(scratch.used_by.step_types).toEqual([]);
+    });
+
+    it("renames on a replace, names the step type that has the name, and takes a new case of its own name", () => {
+      const s = store();
+      expect(s.replaceStepType(POLISHING_ID, { name: "print" })).toMatchObject({ ok: false, status: 409, code: "name_taken", extensions: { step_type: { key: "print" } } });
+      expect(ok(s.replaceStepType(POLISHING_ID, { name: "polishing" })).name).toBe("polishing");
+      expect(ok(s.replaceStepType(POLISHING_ID, { name: "Buffing" }))).toMatchObject({ key: "polishing", name: "Buffing" });
+      expect(refusal(s.replaceStepType(uuid("b1b1b1b1", 99), { name: "Other" }))).toEqual({ status: 404, paths: [] });
+      expect(refusal(s.replaceStepType("nope", { name: "Other" }))).toEqual({ status: 400, paths: ["id"] });
+      expect(refusal(s.replaceStepType(POLISHING_ID, {}))).toEqual({ status: 400, paths: ["name"] });
+    });
+
+    it("takes a skill only when it exists, and an archived one only when the step type already has it", () => {
+      const s = store();
+      const inHouse = { name: "Polishing", done_by: "workspace" };
+      expect(ok(s.replaceStepType(POLISHING_ID, { ...inHouse, required_skill_id: POLISHING_SKILL_ID })).required_skill).toEqual({ id: POLISHING_SKILL_ID, name: "Polishing", archived: false });
+      expect(ok(s.skills()).data.find((skill) => skill.id === POLISHING_SKILL_ID)!.used_by.step_types.map((type) => type.key)).toEqual(["polishing"]);
+      expect(refusal(s.replaceStepType(POLISHING_ID, { ...inHouse, required_skill_id: ENGRAVING_SKILL_ID }))).toEqual({ status: 400, paths: ["required_skill_id"] });
+      expect(refusal(s.replaceStepType(POLISHING_ID, { ...inHouse, required_skill_id: uuid("5b111111", 99) })).status).toBe(404);
+      expect(refusal(s.replaceStepType(POLISHING_ID, { name: "Polishing", required_skill_id: POLISHING_SKILL_ID }))).toEqual({ status: 400, paths: ["required_skill_id"] });
+    });
+
+    it("replays a replace made again with the same key, and refuses the key with another body", () => {
+      const s = store();
+      const first = ok(s.replaceStepType(POLISHING_ID, { name: "Polishing" }, "k1"));
+      expect(ok(s.replaceStepType(POLISHING_ID, { name: "Polishing" }, "k1"))).toEqual(first);
+      expect(s.replaceStepType(POLISHING_ID, { name: "Buffing" }, "k1")).toMatchObject({ ok: false, status: 409, code: "idempotency_key_reused" });
+      expect(typeId(s, "polishing")).toBe(POLISHING_ID);
+    });
+  });
+
+  describe("defect defaults", () => {
+    it("makes a defect that goes back to a step type, reads it back, and lists it on the step type", () => {
+      const s = store();
+      const dent = ok(s.createDefect({ name: "Dent", outcome: "rework", rework_to_step_type_id: POLISHING_ID }));
+      expect(dent).toMatchObject({
+        key: "dent",
+        active: true,
+        description: null,
+        outcome: "rework",
+        rework_to_step_type: { id: POLISHING_ID, key: "polishing", name: "Polishing", active: true },
+      });
+      expect(ok(s.defect(dent.id))).toEqual(dent);
+      expect(ok(s.stepTypes()).data.find((type) => type.id === POLISHING_ID)!.used_by.defects).toEqual([{ id: dent.id, key: "dent", name: "Dent" }]);
+      expect(refusal(s.defect(uuid("b3b3b3b3", 99)))).toEqual({ status: 404, paths: [] });
+      expect(refusal(s.defect("nope"))).toEqual({ status: 400, paths: ["id"] });
+    });
+
+    it("answers the seeded defaults of Porosity and Crack", () => {
+      const { data } = ok(store().defects());
+      expect(data.find((defect) => defect.key === "porosity")).toMatchObject({ outcome: "rework", description: "Small holes or voids in a cast surface." });
+      expect(data.find((defect) => defect.key === "crack")).toMatchObject({ outcome: "scrap", rework_to_step_type: null });
+    });
+
+    it("refuses a step type that is unknown, turned off, or named by a defect that isn't a rework", () => {
+      const s = store();
+      expect(refusal(s.createDefect({ name: "A", outcome: "scrap", rework_to_step_type_id: POLISHING_ID }))).toEqual({ status: 400, paths: ["rework_to_step_type_id"] });
+      expect(refusal(s.createDefect({ name: "A", outcome: "nope" }))).toEqual({ status: 400, paths: ["outcome"] });
+      expect(refusal(s.createDefect({ name: "A", rework_to_step_type_id: uuid("b1b1b1b1", 99) }))).toEqual({ status: 404, paths: [] });
+
+      const dent = ok(s.createDefect({ name: "Dent", rework_to_step_type_id: POLISHING_ID }));
+      ok(s.updateStepType(POLISHING_ID, { active: false }));
+      expect(refusal(s.createDefect({ name: "A", rework_to_step_type_id: POLISHING_ID }))).toEqual({ status: 400, paths: ["rework_to_step_type_id"] });
+      // The defect that already names it keeps it, and any other defect can't take it.
+      expect(ok(s.replaceDefect(dent.id, { name: "Dent", rework_to_step_type_id: POLISHING_ID })).rework_to_step_type).toMatchObject({ id: POLISHING_ID, active: false });
+      const scratch = ok(s.defects()).data.find((defect) => defect.key === "scratch")!;
+      expect(refusal(s.replaceDefect(scratch.id, { name: "Scratch", rework_to_step_type_id: POLISHING_ID }))).toEqual({ status: 400, paths: ["rework_to_step_type_id"] });
+    });
+
+    it("replaces every default: what is left out resets, and active and the key stay", () => {
+      const s = store();
+      const crack = ok(s.defects()).data.find((defect) => defect.key === "crack")!;
+      ok(s.updateDefect(crack.id, { active: false }));
+      expect(ok(s.replaceDefect(crack.id, { name: "Crack" }))).toEqual({
+        id: crack.id,
+        key: "crack",
+        name: "Crack",
+        active: false,
+        description: null,
+        outcome: "rework",
+        rework_to_step_type: null,
+      });
+      expect(s.replaceDefect(crack.id, { name: "scratch" })).toMatchObject({ ok: false, status: 409, code: "name_taken", extensions: { defect: { key: "scratch" } } });
+      expect(ok(s.replaceDefect(crack.id, { name: "CRACK", description: " A split " })).description).toBe("A split");
+      expect(refusal(s.replaceDefect(uuid("b3b3b3b3", 99), { name: "Other" }))).toEqual({ status: 404, paths: [] });
+      expect(refusal(s.replaceDefect(crack.id, { name: "Crack", key: "other" }))).toEqual({ status: 400, paths: [""] });
+    });
+
+    it("replays a replace made again with the same key, and refuses the key with another body", () => {
+      const s = store();
+      const first = ok(s.replaceDefect(SCRATCH_ID, { name: "Scratch", outcome: "continue" }, "k1"));
+      expect(ok(s.replaceDefect(SCRATCH_ID, { name: "Scratch", outcome: "continue" }, "k1"))).toEqual(first);
+      expect(s.replaceDefect(SCRATCH_ID, { name: "Scratch" }, "k1")).toMatchObject({ ok: false, status: 409, code: "idempotency_key_reused" });
+      expect(ok(s.defect(POROSITY_ID)).outcome).toBe("rework");
+    });
+  });
+
+  describe("step type instructions", () => {
+    const PDF = "application/pdf";
+    const ORIGIN = "http://fake.test";
+    const PRINT_ID = uuid("b1b1b1b1", 1);
+
+    /** Starts an upload for the step type, and puts its bytes in storage unless told not to. */
+    function startUpload(stepTypeId: string, put = true) {
+      const state = fakeState();
+      const started = ok(state.workflows.startStepTypeSop(stepTypeId, { name: "Polish.pdf", content_type: PDF, size: 12 }, ORIGIN));
+      if (put) state.storeObject(started.file.id, started.version.id, { contentType: PDF, size: 12 });
+      return started;
+    }
+
+    it("starts, completes and saves an upload as the step type's SOP, and signs a link for it", () => {
+      const state = fakeState();
+      const s = state.workflows;
+      const started = startUpload(POLISHING_ID, false);
+      expect(started).toMatchObject({ file: { name: "Polish.pdf", kind: "document" }, version: { status: "pending" }, upload: { method: "PUT" } });
+      expect(started.upload.url).toBe(`${ORIGIN}/__storage/uploads/${started.file.id}/${started.version.id}`);
+
+      // Before it is complete the step type can't take it, and has no instructions to link to.
+      expect(refusal(s.replaceStepType(POLISHING_ID, { name: "Polishing", sop_file_version_id: started.version.id }))).toEqual({ status: 400, paths: ["sop_file_version_id"] });
+      expect(refusal(s.stepTypeSop(POLISHING_ID)).status).toBe(404);
+      expect(s.completeStepTypeSop(POLISHING_ID, started.file.id, started.version.id)).toMatchObject({ ok: false, status: 409 });
+
+      state.storeObject(started.file.id, started.version.id, { contentType: PDF, size: 12 });
+      const done = ok(s.completeStepTypeSop(POLISHING_ID, started.file.id, started.version.id));
+      expect(done).toMatchObject({ id: started.version.id, status: "uploaded" });
+      // Completing again answers the version as it is.
+      expect(ok(s.completeStepTypeSop(POLISHING_ID, started.file.id, started.version.id))).toEqual(done);
+
+      const saved = ok(s.replaceStepType(POLISHING_ID, { name: "Polishing", sop_file_version_id: done.id }));
+      expect(saved).toMatchObject({ sop_file_version_id: done.id, sop: { file_id: started.file.id, file_version_id: done.id, name: "Polish.pdf" } });
+      expect(ok(s.stepTypes()).data.find((type) => type.id === POLISHING_ID)!.has_sop).toBe(true);
+      const link = ok(s.stepTypeSop(POLISHING_ID));
+      expect(link.url).toContain(done.id);
+      expect(link.expires_at).toEqual(expect.any(String));
+
+      // Leaving it out of the next replace takes it off again.
+      expect(ok(s.replaceStepType(POLISHING_ID, { name: "Polishing" })).sop).toBeNull();
+      expect(refusal(s.stepTypeSop(POLISHING_ID)).status).toBe(404);
+    });
+
+    it("refuses an upload with no name, type or size, or no step type, and a version that isn't this step type's", () => {
+      const s = fakeState().workflows;
+      expect(refusal(s.startStepTypeSop(POLISHING_ID, { name: " ", content_type: "pdf", size: 0 }, ORIGIN))).toEqual({ status: 400, paths: ["name", "content_type", "size"] });
+      expect(refusal(s.startStepTypeSop(uuid("b1b1b1b1", 99), { name: "a.pdf", content_type: PDF, size: 1 }, ORIGIN))).toEqual({ status: 404, paths: [] });
+
+      const mine = startUpload(POLISHING_ID);
+      ok(s.completeStepTypeSop(POLISHING_ID, mine.file.id, mine.version.id));
+      // Another step type can't complete it or take it, and a version that doesn't exist is a 404.
+      expect(refusal(s.completeStepTypeSop(PRINT_ID, mine.file.id, mine.version.id)).status).toBe(404);
+      expect(refusal(s.replaceStepType(PRINT_ID, { name: "Print", sop_file_version_id: mine.version.id }))).toEqual({ status: 400, paths: ["sop_file_version_id"] });
+      expect(refusal(s.replaceStepType(PRINT_ID, { name: "Print", sop_file_version_id: uuid("c4c4c4c4", 99) })).status).toBe(404);
+      // A workflow's file isn't a step type's either.
+      const theirs = ok(s.startSop(STANDARD_ID, { name: "Flow.pdf", content_type: PDF, size: 12 }, ORIGIN));
+      fakeState().storeObject(theirs.file.id, theirs.version.id, { contentType: PDF, size: 12 });
+      ok(s.completeSop(STANDARD_ID, theirs.file.id, theirs.version.id));
+      expect(refusal(s.replaceStepType(PRINT_ID, { name: "Print", sop_file_version_id: theirs.version.id }))).toEqual({ status: 400, paths: ["sop_file_version_id"] });
+    });
+
+    it("lets a workflow step of that step type take its version on a save, and no other step", () => {
+      const s = fakeState().workflows;
+      const started = startUpload(POLISHING_ID);
+      const done = ok(s.completeStepTypeSop(POLISHING_ID, started.file.id, started.version.id));
+      ok(s.replaceStepType(POLISHING_ID, { name: "Polishing", sop_file_version_id: done.id }));
+
+      const steps = currentOf(s).steps.map(inputOf);
+      const added: StepInput = { key: "polishing", name: "Polishing", step_type_id: POLISHING_ID, sop_file_version_id: done.id };
+      const saved = ok(save(s, [...steps, added]));
+      expect(saved.steps[4]).toMatchObject({ sop_file_version_id: done.id, sop: { file_version_id: done.id, name: "Polish.pdf" } });
+
+      const [print, ...rest] = steps as [StepInput, ...StepInput[]];
+      expect(refusal(save(s, [{ ...print, sop_file_version_id: done.id }, ...rest], { based_on_version: 2 }))).toEqual({ status: 400, paths: ["steps.0.sop_file_version_id"] });
     });
   });
 });

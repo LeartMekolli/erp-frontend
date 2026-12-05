@@ -117,16 +117,18 @@ export function createFakeState(now: () => number = Date.now) {
     USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
   );
 
-  /** `POST /files`, or the partner route with `partnerId` (`files.service.ts:96`, `:446-453`), or a workflow's SOP with `workflowId`. */
-  function startFileFor(body: StartFileBody, at: { origin: string; partnerId?: string; workflowId?: string }): StartFileResponse {
+  /** `POST /files`, or the partner route with `partnerId` (`files.service.ts:96`, `:446-453`), or the SOP of a workflow (`workflowId`) or a step type (`stepTypeId`). */
+  function startFileFor(body: StartFileBody, at: { origin: string; partnerId?: string; workflowId?: string; stepTypeId?: string }): StartFileResponse {
     const createdAt = new Date(now()).toISOString();
     const owner = at.partnerId
       ? { type: "partner", id: at.partnerId }
       : at.workflowId
         ? { type: "workflow", id: at.workflowId }
-        : body.customer_id
-          ? { type: "customer", id: body.customer_id }
-          : null;
+        : at.stepTypeId
+          ? { type: "step_type", id: at.stepTypeId }
+          : body.customer_id
+            ? { type: "customer", id: body.customer_id }
+            : null;
     const file: FakeFile["view"] = {
       id: crypto.randomUUID(),
       kind: body.kind,
@@ -175,12 +177,13 @@ export function createFakeState(now: () => number = Date.now) {
     return version.view;
   }
 
-  /** A workflow's step instructions: `document` files the workflow owns, started and completed through the same file rules. */
+  /** Step instructions: `document` files a workflow or a step type owns, started and completed through the same file rules. */
   const sopFiles: SopFiles = {
-    start: (workflowId, body, origin) => startFileFor({ ...body, kind: "document" }, { origin, workflowId }),
-    complete(workflowId, fileId, versionId) {
-      const owner = files.get(fileId)?.view.owner;
-      if (owner?.type !== "workflow" || owner.id !== workflowId) return { status: 404 };
+    start: (owner, body, origin) =>
+      startFileFor({ ...body, kind: "document" }, owner.type === "workflow" ? { origin, workflowId: owner.id } : { origin, stepTypeId: owner.id }),
+    complete(owner, fileId, versionId) {
+      const held = files.get(fileId)?.view.owner;
+      if (held?.type !== owner.type || held.id !== owner.id) return { status: 404 };
       return completeFileFor(fileId, versionId);
     },
     version(versionId) {
@@ -188,7 +191,14 @@ export function createFakeState(now: () => number = Date.now) {
         const version = file.versions.find((v) => v.view.id === versionId);
         if (version) {
           const { owner } = file.view;
-          return { fileId: file.view.id, name: file.view.name, kind: file.view.kind, workflowId: owner?.type === "workflow" ? owner.id : null, status: version.view.status };
+          return {
+            fileId: file.view.id,
+            name: file.view.name,
+            kind: file.view.kind,
+            workflowId: owner?.type === "workflow" ? owner.id : null,
+            stepTypeId: owner?.type === "step_type" ? owner.id : null,
+            status: version.view.status,
+          };
         }
       }
       return null;

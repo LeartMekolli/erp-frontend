@@ -98,8 +98,8 @@ function step(position: number, key: string, name: string, config: Partial<Workf
 export const SOP = { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1) };
 export const SOP_NAME = "Finish SOP.pdf";
 
-const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", description: null, outcome: "rework" as const, rework_to: "finish" };
-const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", description: null, outcome: "rework" as const, rework_to: "finish" };
+const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", description: "A visible line or mark on a finished surface.", outcome: "rework" as const, rework_to: "finish" };
+const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", description: "Small holes or voids in a cast surface.", outcome: "rework" as const, rework_to: "finish" };
 
 export const STEPS: WorkflowStep[] = [
   step(0, "print", "Print"),
