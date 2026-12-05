@@ -14,7 +14,7 @@ import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/s
 import { useMe } from "@/components/session/session-gate";
 import { Button } from "@/components/ui/button";
 import { isApiProblem } from "@/lib/api/problem";
-import type { WorkflowDetail, WorkflowStepType } from "@/lib/api/schema-types";
+import type { StepTypeRef, WorkflowDetail } from "@/lib/api/schema-types";
 import { can } from "@/lib/auth/permissions";
 import { formatDayMonth } from "@/lib/format/dates";
 import { useOnline } from "@/lib/query/use-online";
@@ -213,7 +213,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   }
 
   // A key is never reused, even one a removed or undone step had: undoing that removal would bring it back beside the new one.
-  function addStep(stepType: WorkflowStepType, doneBy: DoneBy) {
+  function addStep(stepType: StepTypeRef, doneBy: DoneBy) {
     const taken = new Set([...draft.base, ...steps].map((step) => step.key));
     for (const one of draft.changes) if (one.kind === "add") taken.add(one.key);
     change({ kind: "add", key: newStepKey(stepType.key, taken), stepType, doneBy });

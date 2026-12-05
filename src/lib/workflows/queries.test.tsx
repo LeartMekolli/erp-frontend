@@ -91,7 +91,7 @@ describe("step types", () => {
     await act(async () => {
       outcome = await result.current.create.mutateAsync({ name: "polishing" });
     });
-    // The 409 carries the step type as POST answers it: no `used_by`.
+    // The 409 carries the step type without its defaults or `used_by`.
     const { id, key, name, priced, active } = existing;
     expect(outcome).toEqual({ stepType: { id, key, name, priced, active }, existed: true });
   });
@@ -120,7 +120,7 @@ describe("step types", () => {
       await result.current.create.mutateAsync({ name: "Engraving" });
     });
     const added = result.current.list.data!.find((type) => type.name === "Engraving");
-    expect(added).toMatchObject({ priced: false, active: true, used_by: { workflows: [], products: [], categories: [], option_values: [] } });
+    expect(added).toMatchObject({ priced: false, active: true, used_by: { workflows: [], step_types: [], defects: [] } });
     expect(result.current.list.data).toHaveLength(before + 1);
 
     await act(async () => {
@@ -174,8 +174,9 @@ describe("the steps tab's reads and writes", () => {
     });
     expect(isApiProblem(error) && error.status).toBe(409);
     expect(isApiProblem(error) && error.code).toBe("in_use");
-    const usedBy = (error as { used_by: { categories: { name: string }[] } }).used_by;
-    expect(usedBy.categories[0]!.name).toBe("Printed parts");
+    const usedBy = (error as { used_by: { workflows: { workflow: { name: string }; step: { key: string } }[] } }).used_by;
+    expect(usedBy.workflows[0]!.workflow.name).toBe("Standard production");
+    expect(usedBy.workflows[0]!.step.key).toBe("finish");
   });
 
   it("renames a step type and the full list reads again", async () => {
@@ -228,7 +229,7 @@ describe("defects", () => {
     expect(outcome!.existed).toBe(false);
     expect(outcome!.defect).toMatchObject({ name: "Warping", active: true });
     const added = result.current.defects.data!.find((defect) => defect.name === "Warping");
-    expect(added?.used_by).toEqual({ workflows: [] });
+    expect(added?.used_by).toEqual({ workflows: [], step_types: [] });
     const names = result.current.defects.data!.map((defect) => defect.name);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
   });

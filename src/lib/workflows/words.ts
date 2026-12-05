@@ -1,6 +1,6 @@
 /** A workflow's steps and rules in plain English. Pure: the screens ask for a line and print it. */
 
-import type { ChecklistItem, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
+import type { ChecklistItem, DefectUsage, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 import { formatDayMonth } from "@/lib/format/dates";
 
 import type { Change, DraftStep } from "./draft";
@@ -19,14 +19,9 @@ function usedList(items: string[]): string {
   return items.length >= 3 ? andList(items) : items.join(", ");
 }
 
-/** Where a step type is used, in order: workflows (once each), category chains, product chains, option values. */
+/** Where a step type is used: the workflows that have it, once each. */
 function usageItems(usage: StepTypeUsage): string[] {
-  return [
-    ...new Set(usage.workflows.map((use) => use.workflow.name)),
-    ...usage.categories.map((category) => `the ${category.name} chain`),
-    ...usage.products.map((product) => `the ${product.name} chain`),
-    ...usage.option_values.map((value) => `${value.option.name}: ${value.name}`),
-  ];
+  return [...new Set(usage.workflows.map((use) => use.workflow.name))];
 }
 
 /**
@@ -41,16 +36,19 @@ export function stepUsedIn(usage: StepTypeUsage, listName: string): { line: stri
   return { line: items.length === 0 ? null : usedList(items), renamed: [...new Set(renamed)] };
 }
 
-/** A defect's Used in cell: its steps by workflow ("Casting and Final QC in Cast metal parts"); null when nowhere. */
-export function defectUsedIn(usage: { workflows: { workflow: { name: string }; step: { name: string } }[] }): string | null {
+/**
+ * A defect's Used in cell: its steps by workflow ("Casting and Final QC in Cast metal parts"), then the step types
+ * whose usual defects have it ("Casting (usual)"); null when nowhere.
+ */
+export function defectUsedIn(usage: DefectUsage): string | null {
   const byWorkflow = new Map<string, string[]>();
   for (const use of usage.workflows) {
     const steps = byWorkflow.get(use.workflow.name) ?? [];
     if (!steps.includes(use.step.name)) steps.push(use.step.name);
     byWorkflow.set(use.workflow.name, steps);
   }
-  if (byWorkflow.size === 0) return null;
-  return [...byWorkflow].map(([workflow, steps]) => `${andList(steps)} in ${workflow}`).join(", ");
+  const parts = [...[...byWorkflow].map(([workflow, steps]) => `${andList(steps)} in ${workflow}`), ...usage.step_types.map((type) => `${type.name} (usual)`)];
+  return parts.length === 0 ? null : parts.join(", ");
 }
 
 /** Why a step type can't be turned off yet. */

@@ -106,10 +106,18 @@ export type WorkflowDetail = JsonOk<"/workflow/workflows/{id}", "get">;
 /** A step type as a saved step carries it: no `active`, no `used_by`. */
 export type StepTypeRef = WorkflowStep["step_type"];
 
-/** `POST /workflow/step-types`' 201 (and what `PATCH` answers): a step type without its usage. */
-export type WorkflowStepType = JsonCreated<"/workflow/step-types", "post">;
+/** `GET /workflow/step-types/{id}`: a step type with every default (and what `POST`, `PUT` and `PATCH` answer). */
+export type StepTypeDetail = JsonOk<"/workflow/step-types/{id}", "get">;
+export type CreateStepTypeBody = JsonBody<"/workflow/step-types", "post">;
+export type ReplaceStepTypeBody = JsonBody<"/workflow/step-types/{id}", "put">;
 
-/** `GET /workflow/step-types`: a step type with whether it's on and what uses it. */
+/** One defect a step type's defaults allow, with its outcome and the step type it goes back to. */
+export type StepTypeDefaultDefect = StepTypeDetail["defects"][number];
+
+/** A step type as the 409 `name_taken` of `POST /workflow/step-types` carries it: no defaults, no usage. */
+export type NameTakenStepType = Pick<StepTypeDetail, "id" | "key" | "name" | "priced" | "active">;
+
+/** `GET /workflow/step-types`: a step type with its defaults in short, whether it's on and what uses it. */
 export type StepTypeListItem = JsonOk<"/workflow/step-types", "get">["data"][number];
 export type StepTypeUsage = StepTypeListItem["used_by"];
 
@@ -165,12 +173,18 @@ export type MoveListQueryParams = Omit<NonNullable<paths["/workflow/moves"]["get
 /** `GET /workflow/transitions`: one row per piece a move moved, naming the piece. */
 export type TransitionListItem = JsonOk<"/workflow/transitions", "get">["data"][number];
 
-/** `GET /workflow/defects`: every defect in the catalogue, turned-off ones too, by key; each with the steps that use it. */
+/** `GET /workflow/defects`: every defect in the catalogue, turned-off ones too, by key; each with its defaults and what uses it. */
 export type DefectListItem = JsonOk<"/workflow/defects", "get">["data"][number];
 export type Defect = DefectListItem;
+export type DefectUsage = DefectListItem["used_by"];
 
-/** `POST /workflow/defects`' 201 (and its 409 `name_taken`): a defect without its usage. `PATCH` answers the same. */
-export type CreatedDefect = JsonCreated<"/workflow/defects", "post">;
+/** `GET /workflow/defects/{id}`: a defect with its defaults, without its usage (and what `POST`, `PUT` and `PATCH` answer). */
+export type DefectDetail = JsonOk<"/workflow/defects/{id}", "get">;
+export type CreateDefectBody = JsonBody<"/workflow/defects", "post">;
+export type ReplaceDefectBody = JsonBody<"/workflow/defects/{id}", "put">;
+
+/** A defect as the 409 `name_taken` of `POST /workflow/defects` carries it: no defaults, no usage. */
+export type NameTakenDefect = Pick<DefectDetail, "id" | "key" | "name" | "active">;
 
 /** `GET /workflow/skills`: a skill a step can require, archived ones included. */
 export type WorkflowSkill = JsonOk<"/workflow/skills", "get">["data"][number];

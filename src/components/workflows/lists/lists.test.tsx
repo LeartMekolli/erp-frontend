@@ -210,7 +210,7 @@ describe("the Steps tab", () => {
     await pick("Polishing", "Turn off");
 
     const dialog = await screen.findByRole("alertdialog", { name: "Turn off Polishing?" });
-    expect(within(dialog).getByText("It can’t be added to workflows, chains or options any more.")).toBeInTheDocument();
+    expect(within(dialog).getByText("It can’t be added to workflows any more.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -255,8 +255,8 @@ describe("the Steps tab", () => {
     expect(within(dialog).getByText("Take it out of these first, then turn it off.")).toBeInTheDocument();
     expect(within(dialog).getByText("Workflows")).toBeInTheDocument();
     expect(within(dialog).getByText("Finish in Standard production")).toBeInTheDocument();
-    expect(within(dialog).getByText("Chains")).toBeInTheDocument();
-    expect(within(dialog).getByText("Printed parts (category)")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Chains")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Options")).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
 

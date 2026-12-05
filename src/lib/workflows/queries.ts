@@ -6,13 +6,15 @@ import { api } from "@/lib/api/client";
 import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
 import type {
-  CreatedDefect,
+  DefectDetail,
   DefectListItem,
+  NameTakenDefect,
+  NameTakenStepType,
   SetStepsBody,
+  StepTypeDetail,
   StepTypeListItem,
   WorkflowDetail,
   WorkflowSkill,
-  WorkflowStepType,
   WorkflowSummary,
   WorkflowVersion,
 } from "@/lib/api/schema-types";
@@ -31,6 +33,23 @@ export const workflowKeys = {
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
+/** A step type as the list shows it, from the detail `POST` or `PATCH` answered with. */
+export function listItemOf(detail: StepTypeDetail): StepTypeListItem {
+  return {
+    id: detail.id,
+    key: detail.key,
+    name: detail.name,
+    priced: detail.priced,
+    active: detail.active,
+    description: detail.description,
+    done_by: detail.done_by,
+    checks_count: detail.checklist.length,
+    defects_count: detail.defects.length,
+    has_sop: detail.sop !== null,
+    used_by: structuredClone(detail.used_by),
+  };
+}
 
 /** Every workflow, by name (erp-api sorts by key). Needs `workflow.read`. */
 export function useWorkflows() {
@@ -60,7 +79,7 @@ export function useWorkflow(id: string) {
 export function useStepTypes(enabled: boolean) {
   return useQuery({
     queryKey: workflowKeys.stepTypes,
-    queryFn: async (): Promise<WorkflowStepType[]> => {
+    queryFn: async (): Promise<StepTypeListItem[]> => {
       const { data, error, response } = await api.GET("/workflow/step-types", { params: { query: { include_inactive: "false" } } });
       if (!data) throw problemFrom(error, response);
       return data.data;
@@ -91,7 +110,7 @@ export function useStepTypeList(enabled = true) {
  */
 export function useUpdateStepType() {
   const client = useQueryClient();
-  return useApiMutation<{ id: string; name?: string; active?: boolean }, WorkflowStepType>(
+  return useApiMutation<{ id: string; name?: string; active?: boolean }, StepTypeDetail>(
     async ({ id, ...body }, key) => {
       const { data, error, response } = await api.PATCH("/workflow/step-types/{id}", {
         params: { path: { id }, header: idempotencyHeader(key) },
@@ -118,10 +137,7 @@ export function useDefects(enabled = true) {
 }
 
 /** What a new defect came to: `existed` when its name was already taken (in any case) and erp-api's own defect is the one to use. */
-export interface DefectResult {
-  defect: CreatedDefect;
-  existed: boolean;
-}
+export type DefectResult = { defect: DefectDetail; existed: false } | { defect: NameTakenDefect; existed: true };
 
 /**
  * Makes a defect from a name (erp-api makes its key). A 409 `name_taken` resolves to the defect that has the name
@@ -131,18 +147,16 @@ export function useCreateDefect() {
   const client = useQueryClient();
   return useApiMutation<{ name: string }, DefectResult>(async ({ name }, key) => {
     const { data, error, response } = await api.POST("/workflow/defects", { body: { name }, params: { header: idempotencyHeader(key) } });
-    // A new defect is used nowhere yet, and neither answer carries `used_by`.
-    const keep = (defect: CreatedDefect) =>
-      client.setQueryData<DefectListItem[]>(workflowKeys.defects, (defects) =>
-        defects ? [...defects.filter((one) => one.id !== defect.id), { ...defect, used_by: defects.find((one) => one.id === defect.id)?.used_by ?? { workflows: [] } }].sort(byName) : defects,
-      );
     if (data) {
-      keep(data);
+      // A new defect is used nowhere yet, and the answer carries no `used_by`.
+      client.setQueryData<DefectListItem[]>(workflowKeys.defects, (defects) =>
+        defects ? [...defects.filter((one) => one.id !== data.id), { ...data, used_by: { workflows: [], step_types: [] } }].sort(byName) : defects,
+      );
       return { defect: data, existed: false };
     }
     const problem = problemFrom(error, response);
+    // The 409 carries the defect without its defaults or usage, so the list keeps its own entry.
     if (problem.status === 409 && problem.code === "name_taken" && isDefect(problem.defect)) {
-      keep(problem.defect);
       return { defect: problem.defect, existed: true };
     }
     throw problem;
@@ -152,7 +166,7 @@ export function useCreateDefect() {
 /** Renames a defect or turns it on or off; a used defect may be turned off. Rejects with the problem: 400, 404, 409 `name_taken` (with `defect`). */
 export function useUpdateDefect() {
   const client = useQueryClient();
-  return useApiMutation<{ id: string; name?: string; active?: boolean }, CreatedDefect>(
+  return useApiMutation<{ id: string; name?: string; active?: boolean }, DefectDetail>(
     async ({ id, ...body }, key) => {
       const { data, error, response } = await api.PATCH("/workflow/defects/{id}", {
         params: { path: { id }, header: idempotencyHeader(key) },
@@ -217,10 +231,7 @@ export function useRenameWorkflow(id: string) {
 }
 
 /** What a new step type came to: `existed` when its name was already taken (in any case) and erp-api's own step type is the one to use. */
-export interface StepTypeResult {
-  stepType: WorkflowStepType;
-  existed: boolean;
-}
+export type StepTypeResult = { stepType: StepTypeDetail; existed: false } | { stepType: NameTakenStepType; existed: true };
 
 /**
  * Makes a step type from a name, not priced yet. A 409 `name_taken` resolves to the step type that has the name
@@ -231,20 +242,17 @@ export function useCreateStepType() {
   return useApiMutation<{ name: string }, StepTypeResult>(
     async ({ name }, key) => {
       const { data, error, response } = await api.POST("/workflow/step-types", { body: { name }, params: { header: idempotencyHeader(key) } });
-      // Either way the step type is put into the list read, so the list has it without another request.
-      const keep = (stepType: WorkflowStepType) =>
-        client.setQueryData<WorkflowStepType[]>(workflowKeys.stepTypes, (types) => (types ? [...types.filter((type) => type.id !== stepType.id), stepType].sort(byName) : types));
       if (data) {
-        keep(data);
-        // A new step type is used nowhere yet, and the answer carries no `used_by`: the Steps tab's list has it as it is.
-        client.setQueryData<StepTypeListItem[]>(workflowKeys.stepTypeList, (types) =>
-          types ? [...types.filter((type) => type.id !== data.id), { ...data, used_by: { workflows: [], products: [], categories: [], option_values: [] } }].sort(byName) : types,
-        );
+        // A created step type goes into both list reads, so they have it without another request.
+        const item = listItemOf(data);
+        const put = (types: StepTypeListItem[] | undefined) => (types ? [...types.filter((type) => type.id !== item.id), item].sort(byName) : types);
+        client.setQueryData<StepTypeListItem[]>(workflowKeys.stepTypes, put);
+        client.setQueryData<StepTypeListItem[]>(workflowKeys.stepTypeList, put);
         return { stepType: data, existed: false };
       }
       const problem = problemFrom(error, response);
+      // The 409 carries the step type without its defaults or usage, so the lists keep their own entry.
       if (problem.status === 409 && problem.code === "name_taken" && isStepType(problem.step_type)) {
-        keep(problem.step_type);
         return { stepType: problem.step_type, existed: true };
       }
       throw problem;
@@ -252,7 +260,7 @@ export function useCreateStepType() {
   );
 }
 
-function isStepType(value: unknown): value is WorkflowStepType {
+function isStepType(value: unknown): value is NameTakenStepType {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
@@ -260,7 +268,7 @@ function isStepType(value: unknown): value is WorkflowStepType {
   );
 }
 
-function isDefect(value: unknown): value is CreatedDefect {
+function isDefect(value: unknown): value is NameTakenDefect {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return typeof v.id === "string" && typeof v.key === "string" && typeof v.name === "string" && typeof v.active === "boolean";

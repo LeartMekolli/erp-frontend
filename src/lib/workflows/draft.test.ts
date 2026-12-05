@@ -29,7 +29,7 @@ function detail(steps = STEPS, payout: string | null = "finish"): WorkflowDetail
   } as WorkflowDetail;
 }
 
-const ENGRAVING: StepTypeRef = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", priced: false };
+const ENGRAVING: StepTypeRef = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", description: null, priced: false };
 
 const add: Change = { kind: "add", key: "engraving", stepType: ENGRAVING, doneBy: "workspace" };
 

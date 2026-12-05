@@ -425,7 +425,7 @@ describe("fake erp-api workflow routes", () => {
 
     const used = await call("PATCH", `/workflow/step-types/${finish.id}`, { active: false });
     expect(used.status).toBe(409);
-    expect(await used.json()).toMatchObject({ code: "in_use", used_by: { categories: [{ name: "Printed parts" }], workflows: [{ step: { key: "finish" } }] } });
+    expect(await used.json()).toMatchObject({ code: "in_use", used_by: { workflows: [{ step: { key: "finish" } }] } });
     expect((await call("PATCH", `/workflow/step-types/${finish.id}`, {})).status).toBe(400);
   });
 
@@ -445,7 +445,7 @@ describe("fake erp-api workflow routes", () => {
 
     const renamed = await call("PATCH", `/workflow/defects/${bubbles.id}`, { name: "Air bubbles", active: false });
     expect(renamed.status).toBe(200);
-    expect(await renamed.json()).toEqual({ id: bubbles.id, key: "bubbles", name: "Air bubbles", active: false });
+    expect(await renamed.json()).toEqual({ id: bubbles.id, key: "bubbles", name: "Air bubbles", active: false, description: null, outcome: "rework", rework_to_step_type: null });
     const listed = (await (await call("GET", "/workflow/defects")).json()) as { data: { key: string; active: boolean; used_by: { workflows: unknown[] } }[] };
     expect(listed.data.map((defect) => defect.key)).toEqual(["bubbles", "crack", "old_crack", "porosity", "scratch"]);
     expect(listed.data.find((defect) => defect.key === "old_crack")).toMatchObject({ active: false, used_by: { workflows: [] } });

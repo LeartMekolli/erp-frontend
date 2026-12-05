@@ -94,7 +94,7 @@ describe("StepPanel", () => {
   });
 
   it("reads a step added in this draft from the draft's own rules: none yet", () => {
-    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
+    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", description: null, priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
     panel("final_qc", { step: added, index: 4, count: 5 });
     expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "When a piece fails" })).getByText("None")).toBeInTheDocument();

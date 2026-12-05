@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandItem, CommandList, CommandInput } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { errorMessage } from "@/lib/api/error-message";
-import type { WorkflowStepType } from "@/lib/api/schema-types";
+import type { StepTypeRef } from "@/lib/api/schema-types";
 import type { DoneBy } from "@/lib/workflows/draft";
 import { useCreateStepType, useStepTypes } from "@/lib/workflows/queries";
 
@@ -18,9 +18,14 @@ const NAME_LIMIT = 200;
 /** The Create row's value in the list's selection; no step type's id looks like it. */
 const CREATE = "create-step";
 
+/** A step type as a workflow step carries it. erp-api's 409 `name_taken` has no description, so that one reads as none. */
+function refOf(type: { id: string; key: string; name: string; priced: boolean; description?: string | null }): StepTypeRef {
+  return { id: type.id, key: type.key, name: type.name, description: type.description ?? null, priced: type.priced };
+}
+
 export interface AddStepProps {
   /** Called with the step type to add and who does it, once it is known (a created one is made first). */
-  onAdd: (stepType: WorkflowStepType, doneBy: DoneBy) => void;
+  onAdd: (stepType: StepTypeRef, doneBy: DoneBy) => void;
   /** Called when the form is done or cancelled. */
   onClose: () => void;
   /** Called with the step type's name when a step of that name already existed and was added instead. */
@@ -103,14 +108,14 @@ export function AddStep({ onAdd, onClose, onExisting }: AddStepProps) {
     if (doneBy === null) return;
     setFailure(null);
     if (chosenType !== null) {
-      onAdd(chosenType, doneBy);
+      onAdd(refOf(chosenType), doneBy);
       onClose();
       return;
     }
     if (chosenId !== CREATE) return;
     try {
       const result = await create.mutateAsync({ name: query });
-      onAdd(result.stepType, doneBy);
+      onAdd(refOf(result.stepType), doneBy);
       if (result.existed) onExisting?.(result.stepType.name);
       onClose();
     } catch (error) {

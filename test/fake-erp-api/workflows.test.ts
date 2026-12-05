@@ -97,8 +97,8 @@ describe("fake erp-api workflows", () => {
     const types = new Map(ok(s.stepTypes()).data.map((type) => [type.id, type]));
     // A saved step carries the type without `active` or `used_by`.
     for (const step of standard.current_version!.steps) {
-      const { id, key, name, priced } = types.get(step.step_type.id)!;
-      expect(step.step_type).toEqual({ id, key, name, priced });
+      const { id, key, name, description, priced } = types.get(step.step_type.id)!;
+      expect(step.step_type).toEqual({ id, key, name, description, priced });
     }
 
     expect(ok(s.get(CAST_ID))).toMatchObject({ current_version: null, steps_count: 0, changed_at: null });
@@ -157,7 +157,27 @@ describe("fake erp-api workflows", () => {
   it("makes a step type that is not priced, and names the one to use when a name is taken in any case", () => {
     const s = store();
     const made = ok(s.createStepType({ name: "Engraving" }));
-    expect(made).toEqual({ id: expect.any(String) as string, key: "engraving", name: "Engraving", priced: false, active: true });
+    // The detail: a name alone gives empty defaults, and the step type is used nowhere yet.
+    expect(made).toEqual({
+      id: expect.any(String) as string,
+      key: "engraving",
+      name: "Engraving",
+      priced: false,
+      active: true,
+      description: null,
+      done_by: "partner",
+      required_skill: null,
+      expected_minutes: null,
+      checklist: [],
+      defects: [],
+      pass: { min_photos: 0, comment_required: false },
+      fail: { min_photos: 0, comment_required: false },
+      customer: { visible: false },
+      sampling: null,
+      sop_file_version_id: null,
+      sop: null,
+      used_by: { workflows: [], step_types: [], defects: [] },
+    });
     expect(ok(s.stepTypes()).data.map((type) => type.name)).toContain("Engraving");
 
     const answer = s.createStepType({ name: "polishing" });
@@ -381,12 +401,11 @@ describe("fake erp-api workflows", () => {
       const finalQc = ok(s.stepTypes(false)).data.find((type) => type.key === "final_qc")!;
       expect(finalQc.used_by).toEqual({
         workflows: [{ workflow: { id: STANDARD_ID, name: "Standard production" }, step: { key: "final_qc", name: "Final QC" } }],
-        products: [],
-        categories: [],
-        option_values: [],
+        step_types: [],
+        defects: [],
       });
       const finish = ok(s.stepTypes(false)).data.find((type) => type.key === "finish")!;
-      expect(finish.used_by.categories).toEqual([{ id: uuid("3c111111", 2), name: "Printed parts" }]);
+      expect(finish.used_by.workflows).toHaveLength(1);
     });
 
     it("lets a step type change its own case, names the one that has a name, and refuses turning off one in use", () => {
@@ -406,7 +425,6 @@ describe("fake erp-api workflows", () => {
         extensions: {
           used_by: {
             workflows: [{ workflow: { name: "Standard production" }, step: { key: "finish" } }],
-            categories: [{ name: "Printed parts" }],
           },
         },
       });
@@ -442,13 +460,22 @@ describe("fake erp-api workflows", () => {
       ]);
       expect(data.find((defect) => defect.key === "scratch")!.used_by).toEqual({
         workflows: [{ workflow: { id: STANDARD_ID, name: "Standard production" }, step: { key: "finish", name: "Finish" } }],
+        step_types: [],
       });
-      expect(data.find((defect) => defect.key === "crack")!.used_by).toEqual({ workflows: [] });
+      expect(data.find((defect) => defect.key === "crack")!.used_by).toEqual({ workflows: [], step_types: [] });
     });
 
     it("makes a defect with a key from its name, and names the one to use when a name is taken", () => {
       const s = store();
-      expect(ok(s.createDefect({ name: "Bubbles" }))).toEqual({ id: expect.any(String) as string, key: "bubbles", name: "Bubbles", active: true });
+      expect(ok(s.createDefect({ name: "Bubbles" }))).toEqual({
+        id: expect.any(String) as string,
+        key: "bubbles",
+        name: "Bubbles",
+        active: true,
+        description: null,
+        outcome: "rework",
+        rework_to_step_type: null,
+      });
       expect(ok(s.defects()).data.map((defect) => defect.key)).toEqual(["bubbles", "crack", "old_crack", "porosity", "scratch"]);
       expect(s.createDefect({ name: "porosity" })).toMatchObject({
         ok: false,
@@ -462,7 +489,15 @@ describe("fake erp-api workflows", () => {
     it("renames a defect and turns off one that is used, which its steps keep", () => {
       const s = store();
       const scratch = ok(s.defects()).data.find((defect) => defect.key === "scratch")!;
-      expect(ok(s.updateDefect(scratch.id, { active: false }))).toEqual({ id: scratch.id, key: "scratch", name: "Scratch", active: false });
+      expect(ok(s.updateDefect(scratch.id, { active: false }))).toEqual({
+        id: scratch.id,
+        key: "scratch",
+        name: "Scratch",
+        active: false,
+        description: null,
+        outcome: "rework",
+        rework_to_step_type: null,
+      });
       expect(currentOf(s).steps[1]!.defects.map((defect) => defect.key)).toEqual(["scratch"]);
       expect(ok(s.defects()).data.find((defect) => defect.key === "scratch")!.used_by.workflows).toHaveLength(1);
       // The step still saves with it.
@@ -486,7 +521,7 @@ describe("fake erp-api workflows", () => {
     const oldCrack = ok(s.defects()).data.find((defect) => defect.key === "old_crack")!;
     const written = currentOf(s).steps.map((step): WorkflowStep => {
       if (step.key === "final_qc") {
-        return { ...step, rework_targets: [], defects: [{ defect_id: oldCrack.id, key: oldCrack.key, name: oldCrack.name, outcome: "continue", rework_to: null }] };
+        return { ...step, rework_targets: [], defects: [{ defect_id: oldCrack.id, key: oldCrack.key, name: oldCrack.name, description: null, outcome: "continue", rework_to: null }] };
       }
       return step.key === "packing" ? { ...step, required_skill_id: ENGRAVING_SKILL_ID } : step;
     });

@@ -76,7 +76,8 @@ function step(position: number, key: string, name: string, config: Partial<Workf
     position,
     key,
     name,
-    step_type: { id: uuid("b1b1b1b1", position + 1), key, name, priced: false },
+    step_type: { id: uuid("b1b1b1b1", position + 1), key, name, description: null, priced: false },
+    runs: { when: "always" },
     checklist: [],
     defects: [],
     rework_targets: [],
@@ -97,8 +98,8 @@ function step(position: number, key: string, name: string, config: Partial<Workf
 export const SOP = { file_id: uuid("c3c3c3c3", 1), file_version_id: uuid("c4c4c4c4", 1) };
 export const SOP_NAME = "Finish SOP.pdf";
 
-const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", outcome: "rework" as const, rework_to: "finish" };
-const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", outcome: "rework" as const, rework_to: "finish" };
+const SCRATCH = { defect_id: uuid("b3b3b3b3", 1), key: "scratch", name: "Scratch", description: null, outcome: "rework" as const, rework_to: "finish" };
+const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Porosity", description: null, outcome: "rework" as const, rework_to: "finish" };
 
 export const STEPS: WorkflowStep[] = [
   step(0, "print", "Print"),
@@ -1084,9 +1085,10 @@ export function createProductionStore(now: () => number) {
           return {
             key: s.key,
             name: s.name,
+            description: null,
             sop_file_version_id: s.sop_file_version_id,
             checklist: s.checklist,
-            defects: s.defects.map((d) => ({ id: d.defect_id, key: d.key, name: d.name, outcome: d.outcome, rework_to: d.rework_to })),
+            defects: s.defects.map((d) => ({ id: d.defect_id, key: d.key, name: d.name, description: d.description, outcome: d.outcome, rework_to: d.rework_to })),
             rework_targets: s.rework_targets.map((key) => ({ key, name: ref(key)?.name ?? key })),
             pass: s.pass,
             fail: s.fail,

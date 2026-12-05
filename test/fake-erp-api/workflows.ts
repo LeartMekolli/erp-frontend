@@ -12,16 +12,19 @@
  */
 
 import type {
+  DefectDetail,
   DefectListItem,
+  NameTakenDefect,
+  NameTakenStepType,
   paths,
   SetStepsBody,
   SopRef,
   StepInput,
+  StepTypeDetail,
   StepTypeListItem,
   WorkflowDetail,
   WorkflowSkill,
   WorkflowStep,
-  WorkflowStepType,
   WorkflowSummary,
   WorkflowVersion,
 } from "../../src/lib/api/schema-types";
@@ -42,11 +45,11 @@ import {
 
 type DoneBy = WorkflowStep["done_by"];
 type CreateBody = { name: unknown; key?: unknown };
-type Named = { id: string; name: string };
+type Outcome = DefectDetail["outcome"];
+/** A skill without its usage: the part the people store knows. The workflows store adds `used_by`. */
+type SkillBase = Omit<WorkflowSkill, "used_by">;
 type StartSop = paths["/workflow/workflows/{id}/sop-uploads"]["post"]["responses"][201]["content"]["application/json"];
 type SopVersion = StartSop["version"];
-/** A defect as `POST` and `PATCH /workflow/defects` answer it: the list item without `used_by`. */
-type DefectView = Omit<DefectListItem, "used_by">;
 
 /** One uploaded SOP document as the fake's file store knows it. */
 export interface SopFile {
@@ -70,12 +73,28 @@ export interface SopFiles {
   downloadUrl(versionId: string): { url: string; expires_at: string };
 }
 
+/** What a step type fills a new workflow step with, apart from its description, who does it and its skill and duration. */
+interface StepTypeConfig {
+  checklist: StepTypeDetail["checklist"];
+  defects: { defectId: string; outcome: Outcome; reworkToStepTypeId: string | null }[];
+  pass: StepTypeDetail["pass"];
+  fail: StepTypeDetail["fail"];
+  customer: StepTypeDetail["customer"];
+  sampling: StepTypeDetail["sampling"];
+}
+
 interface StepTypeRecord {
   id: string;
   key: string;
   name: string;
   priced: boolean;
   active: boolean;
+  description: string | null;
+  doneBy: DoneBy;
+  requiredSkillId: string | null;
+  expectedMinutes: string | null;
+  sopFileVersionId: string | null;
+  config: StepTypeConfig;
 }
 
 interface DefectRecord {
@@ -83,6 +102,14 @@ interface DefectRecord {
   key: string;
   name: string;
   active: boolean;
+  description: string | null;
+  outcome: Outcome;
+  reworkToStepTypeId: string | null;
+}
+
+/** A step type with nothing set: done by a partner, no description, skill, duration, checks, defects, evidence, customer view or sampling. */
+function emptyConfig(): StepTypeConfig {
+  return { checklist: [], defects: [], pass: { ...NO_EVIDENCE }, fail: { ...NO_EVIDENCE }, customer: { visible: false }, sampling: null };
 }
 
 interface WorkflowRecord {
@@ -118,7 +145,7 @@ const SEEDED_SKILLS: ReadonlySet<string> = new Set([
 ]);
 
 /** The workspace's skills as `GET /workflow/skills` lists them when nothing else says: the seed's, Engraving archived. */
-const DEFAULT_SKILLS: readonly WorkflowSkill[] = [
+const DEFAULT_SKILLS: readonly SkillBase[] = [
   { id: ASSEMBLY_SKILL_ID, name: "Assembly", archived: false },
   { id: CASTING_SKILL_ID, name: "Casting", archived: false },
   { id: ENGRAVING_SKILL_ID, name: "Engraving", archived: true },
@@ -334,13 +361,15 @@ function stepFrom(
     position,
     key: input.key,
     name: input.name.trim(),
-    step_type: { id: type.id, key: type.key, name: type.name, priced: type.priced },
+    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: type.priced },
+    // The panel never sends `runs`, so a saved step runs always; erp-api keeps the current one only when it was set another way.
+    runs: { when: "always" },
     checklist: (input.checklist ?? []).map((item) =>
       item.kind === "number" ? { ...item, unit: item.unit ?? null, min: item.min ?? null, max: item.max ?? null } : structuredClone(item),
     ),
     defects: (input.defects ?? []).map((defect) => {
       const known = defects.get(defect.defect_id)!;
-      return { defect_id: defect.defect_id, key: known.key, name: known.name, outcome: defect.outcome, rework_to: defect.rework_to ?? null };
+      return { defect_id: defect.defect_id, key: known.key, name: known.name, description: known.description, outcome: defect.outcome, rework_to: defect.rework_to ?? null };
     }),
     rework_targets: [...(input.rework_targets ?? [])],
     pass: { ...(input.pass ?? NO_EVIDENCE) },
@@ -393,25 +422,40 @@ const byName = <T extends { name: string; id: string }>(a: T, b: T) => a.name.lo
 export function createWorkflowsStore(
   now: () => number | Date,
   isUsableSkill: (id: string) => boolean = (id) => SEEDED_SKILLS.has(id),
-  listSkills: () => readonly WorkflowSkill[] = () => DEFAULT_SKILLS,
+  listSkills: () => readonly SkillBase[] = () => DEFAULT_SKILLS,
   files: SopFiles = noFiles(now),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
 
+  const newStepType = (id: string, key: string, name: string, priced: boolean): StepTypeRecord => ({
+    id,
+    key,
+    name,
+    priced,
+    active: true,
+    description: null,
+    doneBy: "partner",
+    requiredSkillId: null,
+    expectedMinutes: null,
+    sopFileVersionId: null,
+    config: emptyConfig(),
+  });
+
   const stepTypes: StepTypeRecord[] = [
-    ...STEPS.map((step) => ({ id: step.step_type.id, key: step.step_type.key, name: step.step_type.name, priced: PRICED_STEPS.has(step.key), active: true })),
-    { id: uuid("b1b1b1b1", 5), key: "polishing", name: "Polishing", priced: true, active: true },
+    ...STEPS.map((step) => newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key))),
+    newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),
   ];
 
-  const defects: DefectRecord[] = DEFECTS.map(({ defect_id, key, name, active }) => ({ id: defect_id, key, name, active }));
-
-  /** The category and product chains and the option values that use a step type, by its key: Finish is in Printed parts' chain. */
-  const chains = {
-    categories: new Map<string, Named[]>([["finish", [{ ...PRINTED_PARTS }]]]),
-    products: new Map<string, Named[]>(),
-  };
-  const optionValues = new Map<string, StepTypeListItem["used_by"]["option_values"]>();
+  const defects: DefectRecord[] = DEFECTS.map(({ defect_id, key, name, active }) => ({
+    id: defect_id,
+    key,
+    name,
+    active,
+    description: null,
+    outcome: "rework" as const,
+    reworkToStepTypeId: null,
+  }));
 
   const records: WorkflowRecord[] = [
     {
@@ -438,7 +482,7 @@ export function createWorkflowsStore(
   ];
 
   const createKeys: Keyed<WorkflowSummary> = new Map();
-  const stepTypeKeys: Keyed<WorkflowStepType> = new Map();
+  const stepTypeKeys: Keyed<StepTypeDetail> = new Map();
 
   const find = (id: string) => records.find((record) => record.id === id);
 
@@ -461,9 +505,27 @@ export function createWorkflowsStore(
     ...usageOf(record),
   });
 
-  const stepTypeView = (type: StepTypeRecord): WorkflowStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
+  /** A step type as the 409 `name_taken` of a step type's `POST` and `PATCH` carries it: no defaults, no usage. */
+  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
 
-  const defectView = (defect: DefectRecord): DefectView => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
+  /** A defect as the 409 `name_taken` of a defect's `POST` and `PATCH` carries it: no defaults. */
+  const takenDefect = (defect: DefectRecord): NameTakenDefect => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
+
+  const stepTypeRef = (id: string | null): DefectDetail["rework_to_step_type"] => {
+    const type = id === null ? undefined : stepTypes.find((one) => one.id === id);
+    return type ? { id: type.id, key: type.key, name: type.name, active: type.active } : null;
+  };
+
+  /** A defect as `GET`, `POST`, `PUT` and `PATCH /workflow/defects` answer it: its defaults, without its usage. */
+  const defectView = (defect: DefectRecord): DefectDetail => ({
+    id: defect.id,
+    key: defect.key,
+    name: defect.name,
+    active: defect.active,
+    description: defect.description,
+    outcome: defect.outcome,
+    rework_to_step_type: stepTypeRef(defect.reworkToStepTypeId),
+  });
 
   /** One entry per step of each workflow's current version that `has`, workflows by name then the steps in order (`step-type-usage.ts:25-45`). */
   const workflowUse = (has: (step: WorkflowStep) => boolean) =>
@@ -473,12 +535,20 @@ export function createWorkflowsStore(
         .map((step) => ({ workflow: { id: record.id, name: record.name }, step: { key: step.key, name: step.name } })),
     );
 
-  /** Where a step type is used (`workflow-response.ts:130-145`): workflow steps, then the chains and option values seeded here. */
+  /**
+   * Where a step type is used: the steps of workflows' current versions, then the step types and defects whose defaults send
+   * a rework to it. Only the workflows block turning it off.
+   */
   const stepTypeUse = (type: StepTypeRecord): StepTypeListItem["used_by"] => ({
     workflows: workflowUse((step) => step.step_type.id === type.id),
-    products: [...(chains.products.get(type.key) ?? [])].sort(byName).map((one) => ({ ...one })),
-    categories: [...(chains.categories.get(type.key) ?? [])].sort(byName).map((one) => ({ ...one })),
-    option_values: structuredClone(optionValues.get(type.key) ?? []),
+    step_types: stepTypes
+      .filter((one) => one.config.defects.some((entry) => entry.reworkToStepTypeId === type.id))
+      .map(({ id, key, name }) => ({ id, key, name }))
+      .sort(byName),
+    defects: defects
+      .filter((one) => one.reworkToStepTypeId === type.id)
+      .map(({ id, key, name }) => ({ id, key, name }))
+      .sort(byName),
   });
 
   /** What the SOP of a saved step says of its file: the one production seeds, or an upload of this store's files. */
@@ -488,12 +558,59 @@ export function createWorkflowsStore(
     return file ? { file_id: file.fileId, file_version_id: versionId, name: file.name } : null;
   };
 
+  /** A step type with every default, as `GET`, `POST`, `PUT` and `PATCH /workflow/step-types` answer it. */
+  const stepTypeDetail = (type: StepTypeRecord): StepTypeDetail => {
+    const skill = type.requiredSkillId === null ? undefined : listSkills().find((one) => one.id === type.requiredSkillId);
+    return {
+      id: type.id,
+      key: type.key,
+      name: type.name,
+      priced: type.priced,
+      active: type.active,
+      description: type.description,
+      done_by: type.doneBy,
+      required_skill: skill ? { id: skill.id, name: skill.name, archived: skill.archived } : null,
+      expected_minutes: type.expectedMinutes,
+      checklist: structuredClone(type.config.checklist),
+      defects: type.config.defects.map((entry) => {
+        const defect = defects.find((one) => one.id === entry.defectId)!;
+        return {
+          defect: { id: defect.id, key: defect.key, name: defect.name, active: defect.active, description: defect.description },
+          outcome: entry.outcome,
+          rework_to_step_type: stepTypeRef(entry.reworkToStepTypeId),
+        };
+      }),
+      pass: { ...type.config.pass },
+      fail: { ...type.config.fail },
+      customer: { ...type.config.customer },
+      sampling: type.config.sampling ? { ...type.config.sampling } : null,
+      sop_file_version_id: type.sopFileVersionId,
+      sop: type.sopFileVersionId ? sopOf(type.sopFileVersionId) : null,
+      used_by: stepTypeUse(type),
+    };
+  };
+
+  /** A step type as the list carries it: its defaults in short, and where it is used. */
+  const stepTypeItem = (type: StepTypeRecord): StepTypeListItem => ({
+    id: type.id,
+    key: type.key,
+    name: type.name,
+    priced: type.priced,
+    active: type.active,
+    description: type.description,
+    done_by: type.doneBy,
+    checks_count: type.config.checklist.length,
+    defects_count: type.config.defects.length,
+    has_sop: type.sopFileVersionId !== null,
+    used_by: stepTypeUse(type),
+  });
+
   /** The step with this key in the workflow's current version: what a kept skill, defect or SOP is judged against. */
   const currentStep = (record: WorkflowRecord, key: string) => record.versions.at(-1)?.steps.find((step) => step.key === key);
 
-  const updateStepTypeKeys: Keyed<WorkflowStepType> = new Map();
-  const defectKeys: Keyed<DefectView> = new Map();
-  const updateDefectKeys: Keyed<DefectView> = new Map();
+  const updateStepTypeKeys: Keyed<StepTypeDetail> = new Map();
+  const defectKeys: Keyed<DefectDetail> = new Map();
+  const updateDefectKeys: Keyed<DefectDetail> = new Map();
   const setStepsKeys: Keyed<WorkflowVersion> = new Map();
   const startSopKeys: Keyed<StartSop> = new Map();
 
@@ -577,16 +694,17 @@ export function createWorkflowsStore(
       const data = stepTypes
         .filter((type) => includeInactive || type.active)
         .toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
-        .map((type) => ({ ...stepTypeView(type), used_by: stepTypeUse(type) }));
+        .map(stepTypeItem);
       return { ok: true, body: { data } };
     },
 
     /**
      * `PATCH /workflow/step-types/{id}` (`workflows.service.ts:187-215`): a new name, or on or off, at least one. A name
      * another step type has, in any case, is a 409 `name_taken` (the same step type may change its own case); turning one
-     * off while a workflow's current version, a chain or an option uses it is a 409 `in_use` with `used_by`.
+     * off while a workflow's current version uses it is a 409 `in_use` with `used_by.workflows`; defaults that send a
+     * rework to it never block it. It answers the step type with every default.
      */
-    updateStepType(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<WorkflowStepType> {
+    updateStepType(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<StepTypeDetail> {
       return once(updateStepTypeKeys, key, JSON.stringify({ id, body }), () => {
         const errors: FieldError[] = [];
         if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
@@ -599,30 +717,53 @@ export function createWorkflowsStore(
         if (!type) return failure(404, "Step type not found");
         if (name !== undefined) {
           const same = stepTypes.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
-          if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: stepTypeView(same) });
+          if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: takenStepType(same) });
         }
         if (body.active === false && type.active) {
-          const used = stepTypeUse(type);
-          if (Object.values(used).some((uses) => uses.length > 0)) {
-            return failure(409, `${type.name} is used by a workflow, a chain or an option, so it can't be turned off`, "in_use", { used_by: used });
+          const { workflows } = stepTypeUse(type);
+          if (workflows.length > 0) {
+            return failure(409, `${type.name} is used by a workflow, so it can't be turned off`, "in_use", { used_by: { workflows } });
           }
         }
         if (name !== undefined) type.name = name;
         if (typeof body.active === "boolean") type.active = body.active;
-        return { ok: true, body: stepTypeView(type) };
+        return { ok: true, body: stepTypeDetail(type) };
       });
     },
 
-    /** `GET /workflow/skills` (`workflows.controller.ts:118-129`): every skill by name, archived ones included. */
+    /**
+     * `GET /workflow/skills` (`workflows.controller.ts:118-129`): every skill by name, archived ones included, each with the
+     * step types whose defaults require it (`used_by.step_types`, by name).
+     */
     skills(): Answer<{ data: WorkflowSkill[] }> {
-      return { ok: true, body: { data: listSkills().map((skill) => ({ ...skill })).toSorted(byName) } };
+      const data = listSkills()
+        .map((skill) => ({
+          ...skill,
+          used_by: {
+            step_types: stepTypes
+              .filter((type) => type.requiredSkillId === skill.id)
+              .map(({ id, key, name }) => ({ id, key, name }))
+              .sort(byName),
+          },
+        }))
+        .toSorted(byName);
+      return { ok: true, body: { data } };
     },
 
     /** `GET /workflow/defects` (`defects.controller.ts:38-47`): every defect by key, active or not, with the steps of current versions that have it. */
     defects(): Answer<{ data: DefectListItem[] }> {
       const data = defects
         .toSorted((a, b) => a.key.localeCompare(b.key))
-        .map((defect) => ({ ...defectView(defect), used_by: { workflows: workflowUse((step) => step.defects.some((one) => one.defect_id === defect.id)) } }));
+        .map((defect) => ({
+          ...defectView(defect),
+          used_by: {
+            workflows: workflowUse((step) => step.defects.some((one) => one.defect_id === defect.id)),
+            step_types: stepTypes
+              .filter((type) => type.config.defects.some((entry) => entry.defectId === defect.id))
+              .map(({ id, key, name }) => ({ id, key, name }))
+              .sort(byName),
+          },
+        }));
       return { ok: true, body: { data } };
     },
 
@@ -630,7 +771,7 @@ export function createWorkflowsStore(
      * `POST /workflow/defects` (`defects.controller.ts:19-36`, `defects.service.ts:24-45`): the key is made from the name
      * unless one is sent. A name another defect has, in any case, is a 409 `name_taken` with that `defect`.
      */
-    createDefect(body: { name: unknown; key?: unknown }, key: string | null = null): Answer<DefectView> {
+    createDefect(body: { name: unknown; key?: unknown }, key: string | null = null): Answer<DefectDetail> {
       return once(defectKeys, key, JSON.stringify(body), () => {
         const errors: FieldError[] = [];
         const name = readName(body?.name, "name", errors);
@@ -639,7 +780,7 @@ export function createWorkflowsStore(
         if (errors.length > 0) return invalid(errors);
 
         const same = defects.find((defect) => defect.name.toLowerCase() === name.toLowerCase());
-        if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: defectView(same) });
+        if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: takenDefect(same) });
         const taken = new Set(defects.map((defect) => defect.key));
         if (typeof given === "string" && taken.has(given)) return failure(409, `A defect with key ${given} already exists`);
         const defect: DefectRecord = {
@@ -647,6 +788,9 @@ export function createWorkflowsStore(
           key: typeof given === "string" ? given : firstFreeKey(keyFromName(name, "defect"), taken),
           name,
           active: true,
+          description: null,
+          outcome: "rework",
+          reworkToStepTypeId: null,
         };
         defects.push(defect);
         return { ok: true, body: defectView(defect) };
@@ -657,7 +801,7 @@ export function createWorkflowsStore(
      * `PATCH /workflow/defects/{id}` (`defects.controller.ts:49-63`, `defects.service.ts:57-72`): a new name, or on or off.
      * Turning a used defect off is allowed: the steps that have it keep it.
      */
-    updateDefect(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<DefectView> {
+    updateDefect(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<DefectDetail> {
       return once(updateDefectKeys, key, JSON.stringify({ id, body }), () => {
         const errors: FieldError[] = [];
         if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
@@ -669,7 +813,7 @@ export function createWorkflowsStore(
         if (!defect) return failure(404, "Defect not found");
         if (name !== undefined) {
           const same = defects.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
-          if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: defectView(same) });
+          if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: takenDefect(same) });
           defect.name = name;
         }
         if (typeof body.active === "boolean") defect.active = body.active;
@@ -763,23 +907,17 @@ export function createWorkflowsStore(
      * `POST /workflow/step-types` (`workflows.service.ts:133-156`): a step type by name only, not priced. A name any step
      * type has, in any case, is a 409 `name_taken` carrying that `step_type` to use instead.
      */
-    createStepType(body: { name: unknown }, key: string | null = null): Answer<WorkflowStepType> {
+    createStepType(body: { name: unknown }, key: string | null = null): Answer<StepTypeDetail> {
       return once(stepTypeKeys, key, JSON.stringify(body), () => {
         const errors: FieldError[] = [];
         const name = readName(body?.name, "name", errors);
         if (errors.length > 0) return invalid(errors);
 
         const same = stepTypes.find((type) => type.name.toLowerCase() === name.toLowerCase());
-        if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: stepTypeView(same) });
-        const type: StepTypeRecord = {
-          id: crypto.randomUUID(),
-          key: firstFreeKey(keyFromName(name, "step"), new Set(stepTypes.map((one) => one.key))),
-          name,
-          priced: false,
-          active: true,
-        };
+        if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: takenStepType(same) });
+        const type = newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(name, "step"), new Set(stepTypes.map((one) => one.key))), name, false);
         stepTypes.push(type);
-        return { ok: true, body: stepTypeView(type) };
+        return { ok: true, body: stepTypeDetail(type) };
       });
     },
 

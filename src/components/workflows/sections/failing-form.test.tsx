@@ -214,7 +214,7 @@ describe("When a piece fails form", () => {
     function withOldCrack(): WorkflowStep[] {
       const steps = structuredClone(STEPS);
       const crack = DEFECTS.find((defect) => defect.key === "old_crack")!;
-      steps.find((step) => step.key === "final_qc")!.defects.push({ defect_id: crack.defect_id, key: crack.key, name: crack.name, outcome: "continue", rework_to: null });
+      steps.find((step) => step.key === "final_qc")!.defects.push({ defect_id: crack.defect_id, key: crack.key, name: crack.name, description: null, outcome: "continue", rework_to: null });
       return steps;
     }
 
