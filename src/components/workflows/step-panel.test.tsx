@@ -13,7 +13,7 @@ import { StepPanel, type StepPanelProps } from "./step-panel";
 
 const draftStep = (key: string): DraftStep => {
   const saved = STEPS.find((step) => step.key === key)!;
-  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, rules: rulesOf(saved), saved };
+  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, rules: rulesOf(saved), notes: [], saved };
 };
 
 const stepNames = new Map(STEPS.map((step) => [step.key, step.name] as const));
@@ -94,7 +94,7 @@ describe("StepPanel", () => {
   });
 
   it("reads a step added in this draft from the draft's own rules: none yet", () => {
-    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", description: null, priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
+    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", description: null, priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), notes: [], saved: null };
     panel("final_qc", { step: added, index: 4, count: 5 });
     expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "When a piece fails" })).getByText("None")).toBeInTheDocument();

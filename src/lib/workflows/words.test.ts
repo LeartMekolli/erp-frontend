@@ -36,6 +36,7 @@ const step = (doneBy: DraftStep["doneBy"], priced: boolean): DraftStep => ({
   stepType: { id: "t1", key: "casting", name: "Casting", description: null, priced },
   doneBy,
   rules: structuredClone(EMPTY_RULES),
+  notes: [],
   saved: null,
 });
 

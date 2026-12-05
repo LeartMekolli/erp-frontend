@@ -37,7 +37,7 @@ import {
   type Draft,
 } from "@/lib/workflows/draft";
 import { useDefects, useSaveSteps, useWorkflow, useWorkflowSkills, workflowKeys } from "@/lib/workflows/queries";
-import { sectionOf, type SectionKey } from "@/lib/workflows/rules";
+import { EMPTY_RULES, sectionOf, type SectionKey } from "@/lib/workflows/rules";
 import { sectionTitle, usedByText } from "@/lib/workflows/words";
 
 import { AddStepButton } from "./add-step";
@@ -216,7 +216,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   function addStep(stepType: StepTypeRef, doneBy: DoneBy) {
     const taken = new Set([...draft.base, ...steps].map((step) => step.key));
     for (const one of draft.changes) if (one.kind === "add") taken.add(one.key);
-    change({ kind: "add", key: newStepKey(stepType.key, taken), stepType, doneBy });
+    change({ kind: "add", key: newStepKey(stepType.key, taken), stepType, doneBy, rules: structuredClone(EMPTY_RULES), notes: [] });
   }
 
   // Undoing replays the draft without the one change that caused a problem, not the latest one.
