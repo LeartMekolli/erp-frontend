@@ -141,7 +141,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
                     <span className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{name}</span>
                     {hint !== null && (
                       <span className="text-sm text-ink-2 [overflow-wrap:anywhere]">
-                        <span className="sr-only">From the step's usual settings: </span>
+                        <span className="sr-only">{"From the step's usual settings: "}</span>
                         {hint}
                       </span>
                     )}

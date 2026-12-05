@@ -264,7 +264,7 @@ export function StepPanel({
 
       {step.stepType.description !== null && step.stepType.description !== "" && (
         <div className="flex flex-col gap-0.5 text-sm">
-          <p className="text-caption text-ink-2">From the step's usual settings</p>
+          <p className="text-caption text-ink-2">{"From the step's usual settings"}</p>
           <p className="text-ink [overflow-wrap:anywhere]">{step.stepType.description}</p>
         </div>
       )}
@@ -384,11 +384,11 @@ function WhoSwitch({ value, disabled, onPick }: { value: DoneBy; disabled: boole
   );
 }
 
-function Lines({ children }: { children: ReactNode }) {
+export function Lines({ children }: { children: ReactNode }) {
   return <ul className="flex flex-col divide-y divide-line text-sm">{children}</ul>;
 }
 
-function Line({ label, text }: { label: string; text: ReactNode }) {
+export function Line({ label, text }: { label: string; text: ReactNode }) {
   return (
     <li className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <span className="font-medium text-ink [overflow-wrap:anywhere]">{label}</span>

@@ -21,7 +21,7 @@ export interface AddDefectProps {
   /** Every defect, turned-off ones too (a turned-off one is never offered, and its name is never created again). */
   defects: DefectListItem[];
   /** Called with the defect to add: one from the list, or one just made (or found, when the name was taken), with its usual outcome. */
-  onPick: (defect: DefectListItem) => void;
+  onPick: (defect: DefectListItem, created: boolean) => void;
 }
 
 /**
@@ -58,8 +58,9 @@ export function AddDefect({ taken, defects, onPick }: AddDefectProps) {
     setFailure(null);
   }
 
-  function pick(defect: DefectListItem) {
-    onPick(defect);
+  /** `created` is true only for a defect this Add made just now (not one found by its name, nor one picked from the list). */
+  function pick(defect: DefectListItem, created = false) {
+    onPick(defect, created);
     close();
   }
 
@@ -86,7 +87,7 @@ export function AddDefect({ taken, defects, onPick }: AddDefectProps) {
         ...defect,
         used_by: { workflows: [], step_types: [] },
       };
-      pick(item);
+      pick(item, !existed);
     } catch (error) {
       setFailure(errorMessage(error));
     }
@@ -126,7 +127,7 @@ export function AddDefect({ taken, defects, onPick }: AddDefectProps) {
             </div>
             <CommandList className="mt-1 max-h-48">
               {matches.map((defect) => (
-                <CommandItem key={defect.id} value={defect.id} onSelect={() => pick(defect)} className="min-h-9 pointer-coarse:min-h-11">
+                <CommandItem key={defect.id} value={defect.id} onSelect={() => pick(defect, false)} className="min-h-9 pointer-coarse:min-h-11">
                   <span className="min-w-0 flex-1 truncate" title={defect.name}>
                     {defect.name}
                   </span>
