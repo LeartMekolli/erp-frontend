@@ -1,13 +1,14 @@
 "use client";
 
 import { ExternalLink, FileText, TriangleAlert, Upload } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isApiProblem } from "@/lib/api/problem";
+import type { UploadTarget } from "@/lib/upload/upload";
 import { useUpload } from "@/lib/upload/use-upload";
 import { useSopLink } from "@/lib/workflows/queries";
 import { checkCustomer, decimalOrNull, type FormError, type SectionValue, type StepRules } from "@/lib/workflows/rules";
@@ -16,6 +17,9 @@ import { FieldError } from "./form-parts";
 import { Section, type SectionFrame } from "./section";
 
 type Sop = StepRules["sop"];
+
+/** Stands in for the upload target while there is none: Upload is off then, so it is never started. */
+const NO_TARGET: UploadTarget = { area: "sop", workflowId: "" };
 
 /** A SOP uploaded in this draft that no version has kept yet: its link only works once it is saved. */
 export function isUnsaved(sop: NonNullable<Sop>): boolean {
@@ -46,10 +50,15 @@ export interface CustomerFormProps {
   value: SectionValue<"customer">;
   /** The step's name: what customers are shown as, to start with. */
   stepName: string;
-  workflowId: string;
-  stepKey: string;
-  /** The step is in the saved version, so a saved how-to can be opened. */
-  saved: boolean;
+  /** The how-to: where an upload goes, what an upload not kept yet says, and a kept how-to's name as the link that opens it. */
+  sop: {
+    /** Where a chosen file is uploaded; null turns Upload off, until there is somewhere to keep it. */
+    target: UploadTarget | null;
+    /** Said under a how-to uploaded in this form that nothing keeps yet, such as "Saved with the next version". */
+    unsavedText: string;
+    /** A kept how-to's name, as whatever opens it (or the plain name, where it can't be opened yet). */
+    link: (name: string) => ReactNode;
+  };
   onDone: (value: SectionValue<"customer">) => void;
   onCancel: () => void;
   frame: SectionFrame;
@@ -60,11 +69,12 @@ export interface CustomerFormProps {
  * they get an email), the minutes a piece takes, and the how-to document. A document is uploaded when it is chosen;
  * the step only points at it once the workflow is saved. Done is off while an upload runs or has failed.
  */
-export function CustomerForm({ value, stepName, workflowId, stepKey, saved, onDone, onCancel, frame }: CustomerFormProps) {
+export function CustomerForm({ value, stepName, sop: place, onDone, onCancel, frame }: CustomerFormProps) {
   const uid = useId();
   const [fields, setFields] = useState<Fields>(() => fieldsOf(value, stepName));
   const set = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
-  const upload = useUpload({ area: "sop", workflowId });
+  // The hook always runs; with no target nothing can start an upload, so the stand-in is never used.
+  const upload = useUpload(place.target ?? NO_TARGET);
   const picker = useRef<HTMLInputElement>(null);
 
   // Each time the form opens it starts from what the draft has now.
@@ -221,23 +231,26 @@ export function CustomerForm({ value, stepName, workflowId, stepKey, saved, onDo
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card px-3 py-2.5">
             <FileText aria-hidden className="size-4 shrink-0 text-ink-2" />
             <span className="flex min-w-0 flex-1 flex-col text-sm">
-              {isUnsaved(sop) || !saved ? <span className="font-medium text-ink [overflow-wrap:anywhere]">{sop.name}</span> : <SopLink workflowId={workflowId} stepKey={stepKey} name={sop.name} />}
-              {isUnsaved(sop) && <span className="text-ink-2">Saved with the next version</span>}
+              {isUnsaved(sop) ? <span className="font-medium text-ink [overflow-wrap:anywhere]">{sop.name}</span> : place.link(sop.name)}
+              {isUnsaved(sop) && <span className="text-ink-2">{place.unsavedText}</span>}
             </span>
-            <Button type="button" variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => picker.current?.click()}>
-              Replace
-            </Button>
+            {place.target !== null && (
+              <Button type="button" variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => picker.current?.click()}>
+                Replace
+              </Button>
+            )}
             <Button type="button" variant="ghost" className="h-9 px-3 text-late-ink pointer-coarse:h-11" aria-label={`Remove ${sop.name}`} onClick={remove}>
               Remove
             </Button>
           </div>
         )}
         {!running && !failed && !sop && (
-          <div>
-            <Button type="button" variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => picker.current?.click()}>
+          <div className="flex flex-col items-start gap-1.5">
+            <Button type="button" variant="secondary" className="h-9 px-3 pointer-coarse:h-11" disabled={place.target === null} onClick={() => picker.current?.click()}>
               <Upload aria-hidden />
               Upload a how-to
             </Button>
+            {place.target === null && <p className="text-sm text-ink-2">Create the step first, then add its how-to</p>}
           </div>
         )}
         {(running || failed) && (

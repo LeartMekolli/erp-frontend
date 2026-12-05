@@ -14,7 +14,7 @@ import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/s
 import { useMe } from "@/components/session/session-gate";
 import { Button } from "@/components/ui/button";
 import { isApiProblem } from "@/lib/api/problem";
-import type { StepTypeRef, WorkflowDetail } from "@/lib/api/schema-types";
+import type { WorkflowDetail } from "@/lib/api/schema-types";
 import { can } from "@/lib/auth/permissions";
 import { formatDayMonth } from "@/lib/format/dates";
 import { useOnline } from "@/lib/query/use-online";
@@ -33,14 +33,13 @@ import {
   without,
   changeText,
   type Change,
-  type DoneBy,
   type Draft,
 } from "@/lib/workflows/draft";
 import { useDefects, useSaveSteps, useWorkflow, useWorkflowSkills, workflowKeys } from "@/lib/workflows/queries";
-import { EMPTY_RULES, sectionOf, type SectionKey } from "@/lib/workflows/rules";
+import { sectionOf, type SectionKey } from "@/lib/workflows/rules";
 import { sectionTitle, usedByText } from "@/lib/workflows/words";
 
-import { AddStepButton } from "./add-step";
+import { AddStepButton, type AddedStep } from "./add-step";
 import { Outline } from "./outline";
 import { SaveBar } from "./save-bar";
 import { StepPanel } from "./step-panel";
@@ -213,10 +212,15 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
   }
 
   // A key is never reused, even one a removed or undone step had: undoing that removal would bring it back beside the new one.
-  function addStep(stepType: StepTypeRef, doneBy: DoneBy) {
+  function newKey(stepTypeKey: string) {
     const taken = new Set([...draft.base, ...steps].map((step) => step.key));
     for (const one of draft.changes) if (one.kind === "add") taken.add(one.key);
-    change({ kind: "add", key: newStepKey(stepType.key, taken), stepType, doneBy, rules: structuredClone(EMPTY_RULES), notes: [] });
+    return newStepKey(stepTypeKey, taken);
+  }
+
+  // The step arrives with what its step type's usual settings gave it, and what they couldn't give is on the step.
+  function addStep({ stepType, key, copied }: AddedStep) {
+    change({ kind: "add", key, stepType, doneBy: copied.doneBy, rules: copied.rules, notes: copied.notes });
   }
 
   // Undoing replays the draft without the one change that caused a problem, not the latest one.
@@ -316,7 +320,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         phone={phone}
         defectNames={defectNames}
         stepNames={stepNames}
-        order={steps.map((one) => ({ key: one.key, name: one.name }))}
+        order={steps.map((one) => ({ key: one.key, name: one.name, stepTypeId: one.stepType.id }))}
         hideTitle={hideTitle}
         focusOnMount={focusPanel}
         serverErrors={own.filter((one) => one.section === null).map((one) => one.text)}
@@ -427,7 +431,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
             onMove={(key, to) => change({ kind: "move", key, to })}
             onUndo={undo}
             onChoosePartner={hasPartner ? choosePartner : undefined}
-            addSlot={canEdit ? <AddStepButton onAdd={addStep} disabled={open !== null} /> : undefined}
+            addSlot={canEdit ? <AddStepButton onAdd={addStep} before={steps.map((step) => ({ key: step.key, stepTypeId: step.stepType.id }))} keyFor={newKey} disabled={open !== null} /> : undefined}
             flagged={new Set(stepErrors.map((one) => one.stepKey))}
             waiting={open !== null}
             waitNote={open ? `Finish editing ${sectionTitle(open.section)} first.` : null}

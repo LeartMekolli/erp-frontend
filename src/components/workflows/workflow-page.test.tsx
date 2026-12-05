@@ -3,8 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UNSAVED_WORKFLOW_ID, WORKFLOW } from "../../../test/fake-erp-api/production";
+import { DEFECTS, UNSAVED_WORKFLOW_ID, WORKFLOW } from "../../../test/fake-erp-api/production";
 import { CLERK, FAKE_API_URL, STAFF, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs } from "../../../test/render";
@@ -551,5 +552,45 @@ describe("WorkflowPage", () => {
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("adding a step with its usual settings", () => {
+  it("says a turned-off defect wasn't added, and Undo takes the step and the note away", async () => {
+    const defectOf = (key: string) => DEFECTS.find((defect) => defect.key === key)!.defect_id;
+    const types = fakeState().workflows.stepTypes();
+    if (!types.ok) throw new Error("the fake has no step types");
+    const polishing = types.body.data.find((type) => type.name === "Polishing")!;
+    // erp-api refuses naming a turned-off defect, so Porosity joins Polishing's usual settings while it is on, then is turned off.
+    const put = fakeState().workflows.replaceStepType(polishing.id, {
+      name: "Polishing",
+      done_by: "workspace",
+      expected_minutes: "12",
+      checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no", required: true, passing_answer: true }],
+      defects: [
+        { defect_id: defectOf("scratch"), outcome: "rework", rework_to_step_type_id: null },
+        { defect_id: defectOf("porosity"), outcome: "rework", rework_to_step_type_id: null },
+      ],
+    });
+    expect(put.ok).toBe(true);
+    expect(fakeState().workflows.updateDefect(defectOf("porosity"), { active: false }).ok).toBe(true);
+
+    renderAs(STAFF, <WorkflowPage />);
+    await screen.findByRole("heading", { level: 1, name: "Standard production" });
+    await userEvent.click(screen.getByRole("button", { name: "Add step" }));
+    const form = await screen.findByRole("dialog", { name: "Add a step" });
+    await userEvent.type(within(form).getByRole("combobox", { name: "Step" }), "pol");
+    await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+    await userEvent.click(within(form).getByRole("button", { name: "Add step" }));
+
+    const note = await screen.findByRole("status", { name: "What couldn't be added" });
+    expect(within(note).getByText("Porosity is turned off, so it wasn't added.")).toBeInTheDocument();
+    const fails = within(screen.getByRole("region", { name: "When a piece fails" }));
+    expect(fails.getByText("Scratch")).toBeInTheDocument();
+    expect(fails.queryByText("Porosity")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByRole("button", { name: /^Polishing\b/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Porosity is turned off, so it wasn't added.")).not.toBeInTheDocument();
   });
 });

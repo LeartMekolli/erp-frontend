@@ -48,6 +48,18 @@ const row = (name: string) => screen.getByRole("button", { name: new RegExp(`^${
 const sectionOf = (name: string) => within(screen.getByRole("region", { name }));
 const defectId = (key: string) => DEFECTS.find((defect) => defect.key === key)!.defect_id;
 
+/** Porosity's usual settings send a rework back to this step type (set before the page loads its defects). */
+function putPorosityBackTo(stepKey: string) {
+  const type = STEPS.find((step) => step.key === stepKey)!.step_type;
+  const put = fakeState().workflows.replaceDefect(defectId("porosity"), {
+    name: "Porosity",
+    description: "Small holes or voids in a cast surface.",
+    outcome: "rework",
+    rework_to_step_type_id: type.id,
+  });
+  expect(put.ok).toBe(true);
+}
+
 async function openPage() {
   renderAs(STAFF, <WorkflowPage />);
   await screen.findByRole("heading", { level: 1, name: "Standard production" });
@@ -85,28 +97,73 @@ async function saveAs(version: number) {
 
 describe("When a piece fails form", () => {
   describe("Add defect", () => {
-    it("filters the list as you type and adds the pick with the outcome Scrap", async () => {
+    it("filters the list as you type and adds the pick with its usual outcome, a rework at this step", async () => {
       const form = await editFailing("Print");
       const box = await openAdd(form);
       await userEvent.type(box, "por");
       expect(screen.queryByRole("option", { name: "Crack" })).not.toBeInTheDocument();
       await userEvent.click(await screen.findByRole("option", { name: "Porosity" }));
 
-      expect(outcomeOf(form, "Porosity", "Scrap")).toHaveAttribute("aria-pressed", "true");
+      expect(outcomeOf(form, "Porosity", "Rework")).toHaveAttribute("aria-pressed", "true");
+      expect(form.getByRole("combobox", { name: "Porosity: goes back to" })).toHaveValue("print");
       await done(form);
-      expect(sectionOf("When a piece fails").getByText("Scrap")).toBeInTheDocument();
+      expect(sectionOf("When a piece fails").getByText("Rework: back to Print")).toBeInTheDocument();
       const body = await saveAs(2);
-      expect(body.steps.find((step) => step.key === "print")!.defects).toEqual([{ defect_id: defectId("porosity"), outcome: "scrap" }]);
+      expect(body.steps.find((step) => step.key === "print")!.defects).toEqual([{ defect_id: defectId("porosity"), outcome: "rework", rework_to: "print" }]);
     });
 
-    it("creates a name that isn't on the list once, and adds it with Scrap", async () => {
+    it("adds a defect whose usual outcome is Scrap as Scrap", async () => {
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Crack" }));
+
+      expect(outcomeOf(form, "Crack", "Scrap")).toHaveAttribute("aria-pressed", "true");
+      expect(form.queryByRole("combobox", { name: "Crack: goes back to" })).not.toBeInTheDocument();
+    });
+
+    it("sends a rework back to its usual step when that step is earlier, and offers it in May go back to", async () => {
+      // Porosity's usual settings send a rework back to Print.
+      putPorosityBackTo("print");
+      const form = await editFailing("Packing");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+
+      expect(outcomeOf(form, "Porosity", "Rework")).toHaveAttribute("aria-pressed", "true");
+      expect(form.getByRole("combobox", { name: "Porosity: goes back to" })).toHaveValue("print");
+      expect(form.getByText("· used by Porosity").parentElement).toHaveTextContent("Print");
+      expect(form.queryByRole("button", { name: "Remove Print from May go back to" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/goes back to this step/)).not.toBeInTheDocument();
+    });
+
+    it("sends a rework back to this step, and says why, when its usual step isn't earlier", async () => {
+      // Porosity's usual settings send a rework back to Packing, which comes after Print.
+      putPorosityBackTo("packing");
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+
+      expect(outcomeOf(form, "Porosity", "Rework")).toHaveAttribute("aria-pressed", "true");
+      expect(form.getByRole("combobox", { name: "Porosity: goes back to" })).toHaveValue("print");
+      expect(form.getByText("Porosity goes back to this step: Packing isn't earlier in this workflow.")).toBeInTheDocument();
+    });
+
+    it("shows a defect's description as a hint under its name", async () => {
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+
+      expect(form.getByText("Small holes or voids in a cast surface.")).toBeInTheDocument();
+    });
+
+    it("creates a name that isn't on the list once, and adds it as a rework at this step", async () => {
       const form = await editFailing("Print");
       const box = await openAdd(form);
       await userEvent.type(box, "Bubbles");
       await userEvent.click(await screen.findByRole("option", { name: "Create “Bubbles”" }));
 
       expect(await form.findByRole("group", { name: "Bubbles: what happens" })).toBeInTheDocument();
-      expect(outcomeOf(form, "Bubbles", "Scrap")).toHaveAttribute("aria-pressed", "true");
+      expect(outcomeOf(form, "Bubbles", "Rework")).toHaveAttribute("aria-pressed", "true");
+      expect(form.getByRole("combobox", { name: "Bubbles: goes back to" })).toHaveValue("print");
       expect(creates).toBe(1);
       expect(screen.queryByRole("option", { name: /Create/ })).not.toBeInTheDocument();
     });

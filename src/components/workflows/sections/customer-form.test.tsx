@@ -11,6 +11,8 @@ import { renderAs } from "../../../../test/render";
 
 import { WorkflowPage } from "../workflow-page";
 
+import { CustomerForm } from "./customer-form";
+
 const navigation = vi.hoisted(() => ({ id: "" }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: navigation.id }),
@@ -259,6 +261,26 @@ describe("Customer and timing form", () => {
       await userEvent.click(form.getByRole("button", { name: "Cancel" }));
       expect(await sectionOf(TITLE).findByRole("button", { name: "Finish SOP.pdf" })).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("with nowhere to keep a how-to yet", () => {
+    const frame = { editing: true, canEdit: true, quiet: false, errors: [], onEdit: vi.fn(), read: null };
+    const value = { customer: { visible: false as const }, expected_minutes: null, sop: null };
+
+    it("turns Upload off and says to create the step first", () => {
+      renderAs(STAFF, <CustomerForm frame={frame} value={value} stepName="Casting" sop={{ target: null, unsavedText: "Saved with Save", link: (name) => name }} onDone={vi.fn()} onCancel={vi.fn()} />);
+      expect(screen.getByRole("button", { name: "Upload a how-to" })).toBeDisabled();
+      expect(screen.getByText("Create the step first, then add its how-to")).toBeInTheDocument();
+    });
+
+    it("keeps Upload on once there is a target, with no such words", () => {
+      renderAs(
+        STAFF,
+        <CustomerForm frame={frame} value={value} stepName="Casting" sop={{ target: { area: "step-type-sop", stepTypeId: "step-type-1" }, unsavedText: "Saved with Save", link: (name) => name }} onDone={vi.fn()} onCancel={vi.fn()} />,
+      );
+      expect(screen.getByRole("button", { name: "Upload a how-to" })).toBeEnabled();
+      expect(screen.queryByText("Create the step first, then add its how-to")).not.toBeInTheDocument();
     });
   });
 });

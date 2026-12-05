@@ -234,6 +234,31 @@ describe("StepPanel", () => {
     expect(screen.getByText("Partner")).toBeInTheDocument();
   });
 
+  it("shows the step's own description under its name, labelled as the step's usual settings", () => {
+    const step = draftStep("print");
+    panel("print", { step: { ...step, stepType: { ...step.stepType, description: "Clear coat" } } });
+    expect(screen.getByText("Clear coat")).toBeInTheDocument();
+    expect(screen.getByText("From the step's usual settings")).toBeInTheDocument();
+  });
+
+  it("shows no description line for a step type without one", () => {
+    panel("print");
+    expect(screen.queryByText("From the step's usual settings")).not.toBeInTheDocument();
+  });
+
+  it("says what the step's usual settings couldn't bring, above its sections", () => {
+    const notes = ["Porosity is turned off, so it wasn't added.", "Polisher wasn't added: partner steps have no skill."];
+    panel("print", { step: { ...draftStep("print"), notes } });
+    const box = screen.getByRole("status", { name: "What couldn't be added" });
+    for (const note of notes) expect(within(box).getByText(note)).toBeInTheDocument();
+    expect(box.compareDocumentPosition(screen.getByRole("region", { name: "Checks" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows no notes box for a step that brought everything", () => {
+    panel("print");
+    expect(screen.queryByRole("status", { name: "What couldn't be added" })).not.toBeInTheDocument();
+  });
+
   it("puts the four buttons into a More menu on a phone", async () => {
     const { onChange } = panel("finish", { phone: true });
     expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
