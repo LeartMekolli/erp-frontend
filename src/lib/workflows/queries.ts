@@ -6,10 +6,14 @@ import { api } from "@/lib/api/client";
 import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
 import type {
+  CreateDefectBody,
+  CreateStepTypeBody,
   DefectDetail,
   DefectListItem,
   NameTakenDefect,
   NameTakenStepType,
+  ReplaceDefectBody,
+  ReplaceStepTypeBody,
   SetStepsBody,
   StepTypeDetail,
   StepTypeListItem,
@@ -30,6 +34,10 @@ export const workflowKeys = {
   stepTypeList: ["workflows", "step-types", "all"] as const,
   defects: ["workflows", "defects"] as const,
   skills: ["workflows", "skills"] as const,
+  /** One step type with every default; its own key, so the list reads above never match it. */
+  stepType: (id: string) => ["workflows", "step-type", id] as const,
+  /** One defect with its defaults. */
+  defect: (id: string) => ["workflows", "defect", id] as const,
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
@@ -136,6 +144,43 @@ export function useDefects(enabled = true) {
   });
 }
 
+/** One defect with its usual settings. Disabled for `null` (no panel open). */
+export function useDefect(id: string | null) {
+  return useQuery({
+    queryKey: workflowKeys.defect(id ?? ""),
+    queryFn: async (): Promise<DefectDetail> => {
+      const { data, error, response } = await api.GET("/workflow/defects/{id}", { params: { path: { id: id ?? "" } } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    enabled: id !== null,
+  });
+}
+
+/**
+ * Replaces a defect's name and usual settings (`PUT`): what the body leaves out resets, so send the whole set. Rejects with
+ * the problem: 400 with `errors[].path`, 404, 409 `name_taken` (with `defect`).
+ */
+export function useSaveDefect() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: ReplaceDefectBody }, DefectDetail>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PUT("/workflow/defects/{id}", {
+        params: { path: { id }, header: idempotencyHeader(key) },
+        body,
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSettled: (detail) => {
+        if (detail) client.setQueryData(workflowKeys.defect(detail.id), detail);
+        return client.invalidateQueries({ queryKey: workflowKeys.all });
+      },
+    },
+  );
+}
+
 /** What a new defect came to: `existed` when its name was already taken (in any case) and erp-api's own defect is the one to use. */
 export type DefectResult = { defect: DefectDetail; existed: false } | { defect: NameTakenDefect; existed: true };
 
@@ -145,22 +190,31 @@ export type DefectResult = { defect: DefectDetail; existed: false } | { defect: 
  */
 export function useCreateDefect() {
   const client = useQueryClient();
-  return useApiMutation<{ name: string }, DefectResult>(async ({ name }, key) => {
-    const { data, error, response } = await api.POST("/workflow/defects", { body: { name }, params: { header: idempotencyHeader(key) } });
-    if (data) {
-      // A new defect is used nowhere yet, and the answer carries no `used_by`.
-      client.setQueryData<DefectListItem[]>(workflowKeys.defects, (defects) =>
-        defects ? [...defects.filter((one) => one.id !== data.id), { ...data, used_by: { workflows: [], step_types: [] } }].sort(byName) : defects,
-      );
-      return { defect: data, existed: false };
-    }
-    const problem = problemFrom(error, response);
-    // The 409 carries the defect without its defaults or usage, so the list keeps its own entry.
-    if (problem.status === 409 && problem.code === "name_taken" && isDefect(problem.defect)) {
-      return { defect: problem.defect, existed: true };
-    }
-    throw problem;
-  });
+  return useApiMutation<CreateDefectBody, DefectResult>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/workflow/defects", { body, params: { header: idempotencyHeader(key) } });
+      if (data) {
+        // A new defect is used nowhere yet, and the answer carries no `used_by`.
+        client.setQueryData<DefectListItem[]>(workflowKeys.defects, (defects) =>
+          defects ? [...defects.filter((one) => one.id !== data.id), { ...data, used_by: { workflows: [], step_types: [] } }].sort(byName) : defects,
+        );
+        return { defect: data, existed: false };
+      }
+      const problem = problemFrom(error, response);
+      // The 409 carries the defect without its defaults or usage, so the list keeps its own entry.
+      if (problem.status === 409 && problem.code === "name_taken" && isDefect(problem.defect)) {
+        return { defect: problem.defect, existed: true };
+      }
+      throw problem;
+    },
+    {
+      onSettled: (result) => {
+        // Only a created defect has its defaults to write; the 409 carries none.
+        if (result && !result.existed) client.setQueryData(workflowKeys.defect(result.defect.id), result.defect);
+        return client.invalidateQueries({ queryKey: workflowKeys.all });
+      },
+    },
+  );
 }
 
 /** Renames a defect or turns it on or off; a used defect may be turned off. Rejects with the problem: 400, 404, 409 `name_taken` (with `defect`). */
@@ -233,15 +287,76 @@ export function useRenameWorkflow(id: string) {
 /** What a new step type came to: `existed` when its name was already taken (in any case) and erp-api's own step type is the one to use. */
 export type StepTypeResult = { stepType: StepTypeDetail; existed: false } | { stepType: NameTakenStepType; existed: true };
 
+/** One step type with every usual setting. Disabled for `null` (no panel open). */
+export function useStepType(id: string | null) {
+  return useQuery({
+    queryKey: workflowKeys.stepType(id ?? ""),
+    queryFn: async (): Promise<StepTypeDetail> => {
+      const { data, error, response } = await api.GET("/workflow/step-types/{id}", { params: { path: { id: id ?? "" } } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    enabled: id !== null,
+  });
+}
+
 /**
- * Makes a step type from a name, not priced yet. A 409 `name_taken` resolves to the step type that has the name
- * (`existed: true`); any other failure rejects with the problem. A created one is put into the step types read.
+ * Reads one step type once, fresh, for Add step: its usual settings are copied into the workflow from this answer, so a
+ * cached copy won't do. The answer is also written into the step type's detail read.
+ */
+export function useStepTypeDetail() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string }, StepTypeDetail>(async ({ id }) => {
+    const { data, error, response } = await api.GET("/workflow/step-types/{id}", { params: { path: { id } } });
+    if (!data) throw problemFrom(error, response);
+    client.setQueryData(workflowKeys.stepType(id), data);
+    return data;
+  });
+}
+
+/**
+ * Replaces a step type's name and every usual setting (`PUT`): what the body leaves out resets, so send the whole set.
+ * Rejects with the problem: 400 with `errors[].path`, 404, 409 `name_taken` (with `step_type`).
+ */
+export function useSaveStepType() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: ReplaceStepTypeBody }, StepTypeDetail>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PUT("/workflow/step-types/{id}", {
+        params: { path: { id }, header: idempotencyHeader(key) },
+        body,
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSettled: (detail) => {
+        if (detail) client.setQueryData(workflowKeys.stepType(detail.id), detail);
+        return client.invalidateQueries({ queryKey: workflowKeys.all });
+      },
+    },
+  );
+}
+
+/** A short-lived download link for a step type's how-to document. Rejects with the problem: 404 for none, 409 until its upload is finished. */
+export function useStepTypeSopLink(stepTypeId: string) {
+  return useApiMutation<void, { url: string }>(async () => {
+    const { data, error, response } = await api.GET("/workflow/step-types/{id}/sop", { params: { path: { id: stepTypeId } } });
+    if (!data) throw problemFrom(error, response);
+    return { url: data.url };
+  });
+}
+
+/**
+ * Makes a step type from a name and, if given, its usual settings; not priced yet. A 409 `name_taken` resolves to the step
+ * type that has the name (`existed: true`); any other failure rejects with the problem. A created one is put into the
+ * step types read.
  */
 export function useCreateStepType() {
   const client = useQueryClient();
-  return useApiMutation<{ name: string }, StepTypeResult>(
-    async ({ name }, key) => {
-      const { data, error, response } = await api.POST("/workflow/step-types", { body: { name }, params: { header: idempotencyHeader(key) } });
+  return useApiMutation<CreateStepTypeBody, StepTypeResult>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/workflow/step-types", { body, params: { header: idempotencyHeader(key) } });
       if (data) {
         // A created step type goes into both list reads, so they have it without another request.
         const item = listItemOf(data);
@@ -256,6 +371,13 @@ export function useCreateStepType() {
         return { stepType: problem.step_type, existed: true };
       }
       throw problem;
+    },
+    {
+      onSettled: (result) => {
+        // Only a created step type has its defaults to write; the 409 carries none.
+        if (result && !result.existed) client.setQueryData(workflowKeys.stepType(result.stepType.id), result.stepType);
+        return client.invalidateQueries({ queryKey: workflowKeys.all });
+      },
     },
   );
 }

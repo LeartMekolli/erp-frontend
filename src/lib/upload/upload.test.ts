@@ -31,6 +31,14 @@ const storageRequests = () =>
   requests.filter((r) => r.method === "PUT" && new URL(r.url).pathname.startsWith("/__storage/"));
 const progress = () => {};
 
+/** The seeded "Polishing" step type, read through the API as the app does. */
+async function polishingId(): Promise<string> {
+  const { data } = await signedInClients(STAFF).api.GET("/workflow/step-types", { params: { query: { include_inactive: "false" } } });
+  const found = data?.data.find((type) => type.name === "Polishing");
+  if (!found) throw new Error("The seeded Polishing step type is missing.");
+  return found.id;
+}
+
 describe("startUpload", () => {
   it("sends an Idempotency-Key", async () => {
     await startUpload(signedInClients(STAFF), DESIGN, stl());
@@ -45,6 +53,27 @@ describe("startUpload", () => {
     expect(started.versionId).toBeTruthy();
     const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname === `/workflow/workflows/${WORKFLOW.id}/sop-uploads`);
     expect(start?.headers.get("idempotency-key")).toBeTruthy();
+  });
+
+  it("starts a step type's SOP and completes it on the step type's routes, with an Idempotency-Key", async () => {
+    const clients = signedInClients(STAFF);
+    const stepTypeId = await polishingId();
+    const target = { area: "step-type-sop", stepTypeId } as const;
+    const pdf = new File(["%PDF"], "how-to.pdf", { type: "application/pdf" });
+    const started = await startUpload(clients, target, pdf);
+    expect(started.fileId).toBeTruthy();
+    expect(started.versionId).toBeTruthy();
+    const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname === `/workflow/step-types/${stepTypeId}/sop-uploads`);
+    expect(start?.headers.get("idempotency-key")).toBeTruthy();
+
+    await putToStorage(started.upload, pdf, { onProgress: progress, signal: new AbortController().signal });
+    await completeUpload(clients, target, started.fileId, started.versionId);
+    const complete = requests.find(
+      (r) =>
+        r.method === "POST" &&
+        new URL(r.url).pathname === `/workflow/step-types/${stepTypeId}/sop-uploads/${started.fileId}/versions/${started.versionId}/complete`,
+    );
+    expect(complete).toBeDefined();
   });
 
   it("refuses a non-photo for a partner before any request", async () => {

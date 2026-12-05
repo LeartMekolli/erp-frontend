@@ -93,7 +93,7 @@ export function useUpload(target: UploadTarget, options: { clients?: UploadClien
         update({ step: "completing", progress: 1 });
         await completeUpload(clients, target, started.fileId, started.versionId);
         // A how-to document is ready once completed (erp-api's download only needs it uploaded); nothing is measured.
-        update({ step: target.area === "sop" ? "done" : "measuring" });
+        update({ step: target.area === "sop" || target.area === "step-type-sop" ? "done" : "measuring" });
       } catch (error) {
         update(failure(error));
       }
