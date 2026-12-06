@@ -533,44 +533,91 @@ test("workflow page, a section open: accessible and fits the screen", async ({ p
   await expectAccessibleAndFits(page);
 });
 
-test("workflows, steps and defects tables and their dialogs: accessible and fit the screen", async ({ page }) => {
+test("workflows list and New workflow: accessible and fit the screen, with no tabs", async ({ page }) => {
   await signIn(page, STAFF.email);
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
   await page.goto("/workflows");
   await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expectAccessibleAndFits(page);
+});
 
-  await page.getByRole("tab", { name: /^Steps/ }).click();
+test("steps page, its panel and dialogs: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/steps");
+  await expect(page.getByRole("heading", { level: 1, name: "Steps" })).toBeVisible();
   await expect(page.getByRole("button", { name: "More for Packing", exact: true })).toBeVisible();
   await expectAccessibleAndFits(page);
 
-  await page.getByRole("tab", { name: /^Defects/ }).click();
+  // A step's panel, from the right (full screen below 768px), with a section open.
+  const width = page.viewportSize()!.width;
+  await page.getByRole("button", { name: "Final QC", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Final QC", exact: true });
+  await expect(panel.getByRole("heading", { name: "Final QC", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await panel.getByRole("region", { name: "Checks", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(panel.getByRole("region", { name: "Checks", exact: true }).getByRole("button", { name: "Add check", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Closing with a section open asks first.
+  await panel.getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
+  await expect(page.getByRole("dialog", { name: "Discard changes to Final QC?", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // New step.
+  await page.getByRole("main").getByRole("button", { name: "New step" }).click();
+  await expect(page.getByRole("dialog", { name: "New step", exact: true }).getByRole("button", { name: "Create step", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.getByRole("dialog", { name: "New step", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // A step that is refused with where it is used.
+  await page.getByRole("button", { name: "More for Packing", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
+  const turnOff = page.getByRole("alertdialog", { name: "Turn off Packing?", exact: true });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expectAccessibleAndFits(page);
+  await turnOff.getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(page.getByRole("alertdialog", { name: "Packing is still used", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
+test("defects page, its panel and dialogs: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/defects");
+  await expect(page.getByRole("heading", { level: 1, name: "Defects" })).toBeVisible();
   await expect(page.getByRole("button", { name: "More for Scratch", exact: true })).toBeVisible();
   await expectAccessibleAndFits(page);
 
-  // Rename.
-  await page.getByRole("button", { name: "More for Scratch", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Rename Scratch", exact: true })).toBeVisible();
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  // A defect's panel, then New defect.
+  const width = page.viewportSize()!.width;
+  await page.getByRole("button", { name: "Scratch", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Scratch", exact: true });
+  await expect(panel.getByRole("heading", { name: "Scratch", exact: true })).toBeVisible();
   await expectAccessibleAndFits(page);
-  await page.keyboard.press("Escape");
+  await panel.getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Turn off, then a step that is refused with where it is used.
+  await page.getByRole("main").getByRole("button", { name: "New defect" }).click();
+  const fresh = page.getByRole("dialog", { name: "New defect", exact: true });
+  await expect(fresh.getByRole("button", { name: "Create defect", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  // An empty name is said on the field.
+  await fresh.getByRole("button", { name: "Create defect", exact: true }).click();
+  await expect(fresh.getByText("Enter a name.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await fresh.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Turn off.
   await page.getByRole("button", { name: "More for Scratch", exact: true }).click();
   await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
   await expect(page.getByRole("alertdialog", { name: "Turn off Scratch?", exact: true })).toBeVisible();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expectAccessibleAndFits(page);
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-
-  await page.getByRole("tab", { name: /^Steps/ }).click();
-  await page.getByRole("button", { name: "More for Packing", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
-  const turnOff = page.getByRole("alertdialog", { name: "Turn off Packing?", exact: true });
-  await turnOff.getByRole("button", { name: "Turn off", exact: true }).click();
-  await expect(page.getByRole("alertdialog", { name: "Packing is still used", exact: true })).toBeVisible();
   await expectAccessibleAndFits(page);
 });
 

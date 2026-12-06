@@ -1,6 +1,30 @@
+// @vitest-environment node
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { splitWorkspacePrefix } from "./routes";
+import { APP_ROUTES, splitWorkspacePrefix } from "./routes";
+
+/** The first path segments the app folder makes: its folders, going into route groups `(name)`, and none that are dynamic. */
+function topLevelRoutes(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      if (entry.name.startsWith("(")) return topLevelRoutes(join(dir, entry.name));
+      if (entry.name.startsWith("[")) return [];
+      return [entry.name];
+    });
+}
+
+// A folder missing from APP_ROUTES is read as a workspace by the proxy, which redirects it and signs the person out.
+describe("APP_ROUTES", () => {
+  it("has every top-level folder in src/app", () => {
+    const folders = topLevelRoutes(join(process.cwd(), "src/app"));
+    expect(folders.length).toBeGreaterThan(0);
+    for (const folder of folders) expect(APP_ROUTES, folder).toContain(folder);
+  });
+});
 
 describe("splitWorkspacePrefix", () => {
   it("strips a workspace", () => {

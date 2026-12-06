@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import type { MeResponse } from "@/lib/api/schema-types";
+import { splitWorkspacePrefix } from "@/lib/routes";
 
 import { STAFF } from "../../../test/fake-erp-api/seed";
 import { createFakeState } from "../../../test/fake-erp-api/state";
 
-import { firstAllowedHref, navAllows, visibleNav } from "./nav";
+import { EXTRA_SECTIONS, NAV, firstAllowedHref, navAllows, visibleNav } from "./nav";
+
+// A section missing from APP_ROUTES is read as a workspace: the proxy redirects it and leaves a workspace hint, and the
+// session gate then signs the person out. Next prefetches the sidebar's links, so one such link signs everyone out.
+describe("every staff section is one of AMI's own routes", () => {
+  it.each([...NAV.map((link) => link.href), ...Object.keys(EXTRA_SECTIONS).map((section) => `/${section}`)])("%s", (href) => {
+    expect(splitWorkspacePrefix(href)).toEqual({ workspace: null, path: href });
+  });
+});
 
 const staffMe = (permissions: MeResponse["permissions"]): MeResponse => ({
   ...createFakeState().me(STAFF),

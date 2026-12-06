@@ -23,6 +23,8 @@ export const APP_ROUTES: readonly string[] = [
   "catalog",
   "pricing",
   "workflows",
+  "steps",
+  "defects",
   "payments",
   "reports",
   "settings",
