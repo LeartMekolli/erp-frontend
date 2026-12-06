@@ -51,6 +51,32 @@ export function defectUsedIn(usage: DefectUsage): string | null {
   return parts.length === 0 ? null : parts.join(", ");
 }
 
+/** What usually happens to a piece with a defect, as the Defects list says it: "Rework at Casting", "Rework at this step", "Scrap" or "Continue". */
+export function defectOutcomeText(defect: { outcome: "rework" | "scrap" | "continue"; rework_to_step_type: { name: string } | null }): string {
+  switch (defect.outcome) {
+    case "rework":
+      return `Rework at ${defect.rework_to_step_type?.name ?? "this step"}`;
+    case "scrap":
+      return "Scrap";
+    case "continue":
+      return "Continue";
+  }
+}
+
+/**
+ * The names of the defects and step types whose usual settings send a rework to a step (["Porosity", "Polishing"]); empty when none do.
+ * Turning the step off doesn't change them: their reworks go back to the same step instead.
+ */
+export function reworkHereNames(usage: Pick<StepTypeUsage, "step_types" | "defects">): string[] {
+  return [...new Set([...usage.defects, ...usage.step_types].map((one) => one.name))];
+}
+
+/** The note in Turn off: whose usual settings rework at the step. Empty when nobody's do. */
+export function reworkHereText(usage: Pick<StepTypeUsage, "step_types" | "defects">): string | null {
+  const names = reworkHereNames(usage);
+  return names.length === 0 ? null : `${andList(names)}'s usual settings send reworks here; they'll go back to the same step instead`;
+}
+
 /** Why a step type can't be turned off yet. */
 export function inUseText(usage: StepTypeUsage): string {
   return `Used in ${andList(usageItems(usage))}. Change those first, then turn it off.`;

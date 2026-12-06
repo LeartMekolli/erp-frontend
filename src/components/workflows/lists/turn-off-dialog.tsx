@@ -12,9 +12,10 @@ import { isApiProblem } from "@/lib/api/problem";
 import type { DefectListItem, StepTypeListItem, StepTypeUsage } from "@/lib/api/schema-types";
 import { useOnline } from "@/lib/query/use-online";
 import { useUpdateDefect, useUpdateStepType } from "@/lib/workflows/queries";
-import { defectUsedIn } from "@/lib/workflows/words";
+import { defectUsedIn, reworkHereText } from "@/lib/workflows/words";
 
-import type { ListKind } from "./list-name-dialog";
+/** What a list holds: steps or defects. */
+export type ListKind = "step" | "defect";
 
 /** What blocks turning a step type off: the workflows that have it (erp-api's 409 `in_use` carries nothing else). */
 type BlockingUsage = Pick<StepTypeUsage, "workflows">;
@@ -90,6 +91,8 @@ export function TurnOffDialog({
 
   const groups = refused ? usageGroups(refused) : [];
   const defectUse = kind === "defect" && asked ? defectUsedIn((asked as DefectListItem).used_by) : null;
+  // Usual settings elsewhere that rework at this step don't block turning it off; their reworks go back to the same step.
+  const reworkHere = kind === "step" && asked && !refused ? reworkHereText((asked as StepTypeListItem).used_by) : null;
   const title = refused ? `${asked?.name ?? ""} is still used` : `Turn off ${asked?.name ?? ""}?`;
   const description = refused
     ? "Take it out of these first, then turn it off."
@@ -111,6 +114,7 @@ export function TurnOffDialog({
         <div className="flex flex-col gap-3">
           <DialogTitle className="text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription className="text-sm text-ink-2">{description}</DialogDescription>
+          {reworkHere && <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{reworkHere}</p>}
           {refused && (
             <ul className="flex flex-col">
               {groups.map((group) => (

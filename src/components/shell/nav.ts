@@ -1,10 +1,12 @@
 import {
+  Bug,
   Building2,
   ChartColumn,
   CreditCard,
   Factory,
   FileText,
   House,
+  ListChecks,
   Package,
   Settings,
   Tag,
@@ -41,6 +43,8 @@ export const NAV: readonly NavLink[] = [
   { section: "catalog", label: "Catalog", href: "/catalog", icon: Package, group: "setup", allowed: needs("catalog.read") },
   { section: "pricing", label: "Pricing", href: "/pricing", icon: Tag, group: "setup", allowed: needs("pricing.read") },
   { section: "workflows", label: "Workflows", href: "/workflows", icon: Workflow, group: "setup", allowed: needs("workflow.read") },
+  { section: "steps", label: "Steps", href: "/steps", icon: ListChecks, group: "setup", allowed: needs("workflow.read") },
+  { section: "defects", label: "Defects", href: "/defects", icon: Bug, group: "setup", allowed: needs("workflow.read") },
   { section: "payments", label: "Payments", href: "/payments", icon: CreditCard, group: "setup", allowed: needs("payment.read") },
   { section: "reports", label: "Reports", href: "/reports", icon: ChartColumn, group: "setup", allowed: needs("report.read") },
   {

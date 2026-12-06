@@ -1,7 +1,7 @@
 "use client";
 
 import { Info, TriangleAlert } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { OFFLINE } from "@/components/auth/copy";
 import { LoadFailure } from "@/components/data/load-failure";
@@ -41,6 +41,11 @@ export interface StepDefaultsPanelProps {
   onClose: () => void;
   /** Switch to another step: after a Create (to the one just made) or "Open {name}", the latter after the discard prompt. */
   onOpen: (id: string) => void;
+  /**
+   * Lets the list behind the panel switch it through the discard prompt: the panel hands over a function that opens another
+   * step (or `"new"`), asking first when it holds changes, and hands over `null` when it goes away.
+   */
+  onRegisterOpen?: (request: ((id: string) => void) | null) => void;
 }
 
 /**
@@ -54,11 +59,11 @@ export function StepDefaultsPanel({ stepTypeId, ...rest }: StepDefaultsPanelProp
   return <OpenPanel key={stepTypeId} stepTypeId={stepTypeId} {...rest} />;
 }
 
-function OpenPanel({ stepTypeId, canWrite, onClose, onOpen }: StepDefaultsPanelProps & { stepTypeId: string }) {
+function OpenPanel({ stepTypeId, canWrite, onClose, onOpen, onRegisterOpen }: StepDefaultsPanelProps & { stepTypeId: string }) {
   const isNew = stepTypeId === "new";
   const detail = useStepType(isNew ? null : stepTypeId);
-  if (isNew) return <Editor detail={null} canWrite={canWrite} onClose={onClose} onOpen={onOpen} />;
-  if (detail.data) return <Editor detail={detail.data} canWrite={canWrite} onClose={onClose} onOpen={onOpen} />;
+  if (isNew) return <Editor detail={null} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
+  if (detail.data) return <Editor detail={detail.data} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
   const gone = isApiProblem(detail.error) && detail.error.status === 404;
   return (
     <SidePanel open width="wide" label="Step" onClose={onClose}>
@@ -140,7 +145,13 @@ function refusalOf(error: unknown): Refusal {
 
 type Pending = { kind: "close" } | { kind: "open"; id: string };
 
-function Editor({ detail, canWrite, onClose, onOpen }: { detail: StepTypeDetail | null; canWrite: boolean } & Pick<StepDefaultsPanelProps, "onClose" | "onOpen">) {
+function Editor({
+  detail,
+  canWrite,
+  onClose,
+  onOpen,
+  onRegisterOpen,
+}: { detail: StepTypeDetail | null; canWrite: boolean } & Pick<StepDefaultsPanelProps, "onClose" | "onOpen" | "onRegisterOpen">) {
   const uid = useId();
   const online = useOnline();
   const create = useCreateStepType();
@@ -179,6 +190,12 @@ function Editor({ detail, canWrite, onClose, onOpen }: { detail: StepTypeDetail 
     if (dirty) setPending({ kind: "open", id });
     else onOpen(id);
   }
+
+  // The list behind the panel stays clickable: its rows and New go through the same prompt as "Open {name}".
+  useEffect(() => {
+    onRegisterOpen?.(requestOpen);
+    return () => onRegisterOpen?.(null);
+  });
 
   async function submit() {
     if (sending.current || !online || !canWrite) return;

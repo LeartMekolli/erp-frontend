@@ -19,12 +19,27 @@ describe("staff navigation", () => {
   });
 
   it("shows Workflows with workflow.read, in Setup right after Pricing", () => {
-    expect(visibleNav(staffMe(["workflow.read"])).map((link) => link.label)).toEqual(["Production", "Workflows"]);
+    expect(visibleNav(staffMe(["workflow.read"])).map((link) => link.label)).toEqual(["Production", "Workflows", "Steps", "Defects"]);
     expect(visibleNav(staffMe(["order.read"])).map((link) => link.label)).not.toContain("Workflows");
     const labels = visibleNav(staffMe(["pricing.read", "workflow.read"])).map((link) => link.label);
     expect(labels.indexOf("Workflows")).toBe(labels.indexOf("Pricing") + 1);
     expect(navAllows(staffMe(["workflow.read"]), "workflows")).toBe(true);
     expect(navAllows(staffMe(["order.read"]), "workflows")).toBe(false);
+  });
+
+  it("shows Steps and Defects in Setup, right after Workflows, with workflow.read only", () => {
+    const links = visibleNav(staffMe(["pricing.read", "workflow.read"]));
+    expect(links.map((link) => link.label)).toEqual(["Production", "Pricing", "Workflows", "Steps", "Defects"]);
+    expect(links.filter((link) => ["Steps", "Defects"].includes(link.label)).map((link) => [link.href, link.group])).toEqual([
+      ["/steps", "setup"],
+      ["/defects", "setup"],
+    ]);
+    const without = visibleNav(staffMe(["order.read", "pricing.read"])).map((link) => link.label);
+    expect(without).not.toContain("Steps");
+    expect(without).not.toContain("Defects");
+    expect(navAllows(staffMe(["workflow.read"]), "steps")).toBe(true);
+    expect(navAllows(staffMe(["workflow.read"]), "defects")).toBe(true);
+    expect(navAllows(staffMe(["order.read"]), "steps")).toBe(false);
   });
 
   it("shows Settings with user.read or role.read, and not with other settings permissions alone", () => {

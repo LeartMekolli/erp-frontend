@@ -1,7 +1,7 @@
 "use client";
 
 import { Info, TriangleAlert } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { OFFLINE } from "@/components/auth/copy";
 import { LoadFailure } from "@/components/data/load-failure";
@@ -43,6 +43,11 @@ export interface DefectPanelProps {
   onClose: () => void;
   /** Switch to another defect: after a Create (to the one just made) or "Open {name}", the latter after the discard prompt. */
   onOpen: (id: string) => void;
+  /**
+   * Lets the list behind the panel switch it through the discard prompt: the panel hands over a function that opens another
+   * defect (or `"new"`), asking first when it holds changes, and hands over `null` when it goes away.
+   */
+  onRegisterOpen?: (request: ((id: string) => void) | null) => void;
 }
 
 /**
@@ -56,11 +61,11 @@ export function DefectPanel({ defectId, ...rest }: DefectPanelProps) {
   return <OpenPanel key={defectId} defectId={defectId} {...rest} />;
 }
 
-function OpenPanel({ defectId, canWrite, onClose, onOpen }: DefectPanelProps & { defectId: string }) {
+function OpenPanel({ defectId, canWrite, onClose, onOpen, onRegisterOpen }: DefectPanelProps & { defectId: string }) {
   const isNew = defectId === "new";
   const detail = useDefect(isNew ? null : defectId);
-  if (isNew) return <Editor detail={null} canWrite={canWrite} onClose={onClose} onOpen={onOpen} />;
-  if (detail.data) return <Editor detail={detail.data} canWrite={canWrite} onClose={onClose} onOpen={onOpen} />;
+  if (isNew) return <Editor detail={null} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
+  if (detail.data) return <Editor detail={detail.data} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
   const gone = isApiProblem(detail.error) && detail.error.status === 404;
   return (
     <SidePanel open width="wide" label="Defect" onClose={onClose}>
@@ -139,7 +144,13 @@ function refusalOf(error: unknown): Refusal {
 
 type Pending = { kind: "close" } | { kind: "open"; id: string };
 
-function Editor({ detail, canWrite, onClose, onOpen }: { detail: DefectDetail | null; canWrite: boolean } & Pick<DefectPanelProps, "onClose" | "onOpen">) {
+function Editor({
+  detail,
+  canWrite,
+  onClose,
+  onOpen,
+  onRegisterOpen,
+}: { detail: DefectDetail | null; canWrite: boolean } & Pick<DefectPanelProps, "onClose" | "onOpen" | "onRegisterOpen">) {
   const uid = useId();
   const online = useOnline();
   const create = useCreateDefect();
@@ -171,6 +182,12 @@ function Editor({ detail, canWrite, onClose, onOpen }: { detail: DefectDetail | 
     if (changed) setPending({ kind: "open", id });
     else onOpen(id);
   }
+
+  // The list behind the panel stays clickable: its rows and New go through the same prompt as "Open {name}".
+  useEffect(() => {
+    onRegisterOpen?.(requestOpen);
+    return () => onRegisterOpen?.(null);
+  });
 
   async function submit() {
     if (sending.current || !online || !canWrite) return;

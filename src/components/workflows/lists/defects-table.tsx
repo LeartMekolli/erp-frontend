@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "cn";
-import { Pencil, Power } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Power } from "lucide-react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { LoadFailure } from "@/components/data/load-failure";
 import { submitErrorText } from "@/components/production/submit-error";
@@ -10,9 +10,8 @@ import type { DefectListItem } from "@/lib/api/schema-types";
 import { useOnline } from "@/lib/query/use-online";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useDefects, useUpdateDefect } from "@/lib/workflows/queries";
-import { defectUsedIn } from "@/lib/workflows/words";
+import { defectOutcomeText, defectUsedIn } from "@/lib/workflows/words";
 
-import { ListNameDialog } from "./list-name-dialog";
 import {
   Cell,
   EMPTY_VIEW,
@@ -30,26 +29,26 @@ import {
 } from "./list-tools";
 import { TurnOffDialog } from "./turn-off-dialog";
 
-/** The steps that allow a defect, by workflow. One no step allows says so. */
+/** The steps that allow a defect, by workflow, then the steps whose usual settings do. One no step allows says so. */
 function UsedIn({ defect }: { defect: DefectListItem }) {
   const line = defectUsedIn(defect.used_by);
   return <span className={cn("block [overflow-wrap:anywhere]", line ? "text-ink" : "text-ink-2")}>{line ?? (defect.active ? "Nothing yet" : "Nothing uses it")}</span>;
 }
 
 /**
- * The Defects tab (Steps and defects mock shots 2 and 5): every defect by name with the steps that allow it and whether it
- * is on, from `GET /workflow/defects`. The search and the Status filter run on the loaded list. With `workflow.write` each
- * row has a ⋯ menu: Rename, and Turn off or Turn on. A used defect may be turned off: the steps that have it keep it.
+ * The Defects list on `/defects`: every defect by name with what usually happens to a piece that has it, the steps that
+ * allow it and whether it is on, from `GET /workflow/defects`. The search and the Status filter run on the loaded list. A row's
+ * click, or Enter on its name, opens that defect's panel through `onOpen`. With `workflow.write` each row has a ⋯ menu with
+ * Turn off or Turn on; renaming is done in the panel. A used defect may be turned off: the steps that have it keep it.
  *
- * From 640px the name, Used in and Status are columns; below that a row is one stacked cell with its menu.
+ * From 640px the name, What usually happens, Used in and Status are columns; below that a row is one stacked cell with its menu.
  */
-export function DefectsTable({ canWrite }: { canWrite: boolean }) {
+export function DefectsTable({ canWrite, onOpen }: { canWrite: boolean; onOpen: (id: string) => void }) {
   const list = useDefects();
   const update = useUpdateDefect();
   const online = useOnline();
   const tablet = useMediaQuery("(min-width: 640px)");
   const [view, setView] = useState(EMPTY_VIEW);
-  const [renaming, setRenaming] = useState<DefectListItem | null>(null);
   const [turningOff, setTurningOff] = useState<DefectListItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -67,15 +66,6 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
 
   function menuFor(defect: DefectListItem): RowMenuItem[] {
     return [
-      {
-        label: "Rename",
-        icon: <Pencil aria-hidden />,
-        onSelect: () => {
-          focus.remember(defect.id);
-          setError(null);
-          setRenaming(defect);
-        },
-      },
       defect.active
         ? {
             label: "Turn off",
@@ -88,6 +78,12 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
           }
         : { label: "Turn on", icon: <Power aria-hidden />, disabled: !online || update.isPending, onSelect: () => void turnOn(defect) },
     ];
+  }
+
+  function open(event: MouseEvent<HTMLTableRowElement>, defect: DefectListItem) {
+    // The name's button and the menu (its items are in a portal, which React still bubbles through) handle their own clicks.
+    if ((event.target as HTMLElement).closest("button, a, [role=menuitem]")) return;
+    onOpen(defect.id);
   }
 
   const defects = list.data;
@@ -104,6 +100,7 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
     body = (
       <ListEmpty title="No defects yet">
         A defect is a reason a piece fails a check, such as Scratch. Steps choose which ones they allow and what happens to the piece.
+        {canWrite ? " Make the first with New defect." : ""}
       </ListEmpty>
     );
   } else {
@@ -133,7 +130,8 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
             <table className="w-full border-collapse text-sm">
               <thead className="max-sm:sr-only">
                 <tr>
-                  <Head className="sm:w-[26%]">Defect</Head>
+                  <Head className="sm:w-[22%]">Defect</Head>
+                  {tablet && <Head className="sm:w-[24%]">What usually happens</Head>}
                   {tablet && <Head>Used in</Head>}
                   {tablet && <Head className="w-28">Status</Head>}
                   {canWrite && (
@@ -145,13 +143,28 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
               </thead>
               <tbody>
                 {shown.map((defect) => (
-                  <tr key={defect.id}>
+                  <tr
+                    key={defect.id}
+                    onClick={(event) => open(event, defect)}
+                    className="cursor-pointer hover:bg-panel-soft has-[button[data-defect-name]:focus-visible]:bg-panel-soft has-[button[data-defect-name]:focus-visible]:shadow-[inset_3px_0_0_var(--color-violet)]"
+                  >
                     {/* `w-full max-w-0` on a phone gives the stacked cell only the width left over, so a long name wraps, not widens the table. */}
-                    <Cell className="w-full max-w-0 sm:w-[26%] sm:max-w-none">
+                    <Cell className="w-full max-w-0 sm:w-[22%] sm:max-w-none">
                       <div className="flex min-w-0 flex-col pointer-coarse:min-h-11 pointer-coarse:justify-center">
-                        <span className={cn("font-semibold [overflow-wrap:anywhere]", defect.active ? "text-ink" : "text-ink-2")}>{defect.name}</span>
+                        <button
+                          type="button"
+                          data-defect-name
+                          onClick={() => onOpen(defect.id)}
+                          className={cn(
+                            "self-start text-left font-semibold outline-none [overflow-wrap:anywhere] hover:underline",
+                            defect.active ? "text-ink" : "text-ink-2",
+                          )}
+                        >
+                          {defect.name}
+                        </button>
                         {!tablet && (
                           <>
+                            <span className="text-caption text-ink-2">{defectOutcomeText(defect)}</span>
                             <UsedIn defect={defect} />
                             <span className="mt-1 flex text-caption">
                               <StatusText on={defect.active} word={defect.active ? "Active" : "Off"} />
@@ -160,6 +173,7 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
                         )}
                       </div>
                     </Cell>
+                    {tablet && <Cell className="text-ink [overflow-wrap:anywhere]">{defectOutcomeText(defect)}</Cell>}
                     {tablet && (
                       <Cell>
                         <UsedIn defect={defect} />
@@ -188,14 +202,6 @@ export function DefectsTable({ canWrite }: { canWrite: boolean }) {
   return (
     <>
       {body}
-      <ListNameDialog
-        kind="defect"
-        mode="rename"
-        item={renaming ?? undefined}
-        open={renaming !== null}
-        onClose={() => setRenaming(null)}
-        returnFocus={() => focus.refocus()}
-      />
       <TurnOffDialog kind="defect" item={turningOff} onClose={() => setTurningOff(null)} returnFocus={() => focus.refocus()} />
     </>
   );
