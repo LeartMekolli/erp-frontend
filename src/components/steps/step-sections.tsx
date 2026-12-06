@@ -133,6 +133,7 @@ export function StepSections({ state, onRules, onDefects, open, onOpen, canWrite
         value={state.defects}
         defects={defects}
         stepTypes={stepTypes}
+        stepTypeId={stepTypeId}
         onDone={(next) => {
           onDefects(next);
           onOpen(null);

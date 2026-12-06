@@ -198,24 +198,47 @@ describe("StepDefaultsPanel", () => {
 
   describe("saving an existing step", () => {
     it("sends every default Polishing had when only its name changed", async () => {
-      const name = await openPolishing();
+      signInAs(STAFF);
+      // Every default is set, so a field the panel dropped from the body would show here.
+      await setPolishing({
+        description: "Smooths the surface",
+        required_skill_id: POLISHING_SKILL_ID,
+        expected_minutes: "12",
+        defects: [
+          { defect_id: SCRATCH, outcome: "rework", rework_to_step_type_id: null },
+          { defect_id: POROSITY, outcome: "scrap", rework_to_step_type_id: null },
+        ],
+        pass: { min_photos: 1, comment_required: true },
+        fail: { min_photos: 2, comment_required: true },
+        customer: { visible: true, name: "Polishing your piece", email: true },
+        sampling: { inspect: 1, of_every: 5 },
+      });
+      sent.length = 0;
+
+      renderAs(STAFF, <Host initial={POLISHING} />);
+      const name = await nameField();
+      await waitFor(() => expect(name).toHaveValue("Polishing"));
       await type(name, "Polish");
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
       await waitFor(() => expect(puts()).toHaveLength(1));
       expect(puts()[0]!.path).toBe(`/workflow/step-types/${POLISHING}`);
+      expect(Object.keys(puts()[0]!.body).sort()).toEqual(Object.keys(POLISHING_DEFAULTS).sort());
       expect(puts()[0]!.body).toMatchObject({
         name: "Polish",
-        description: null,
+        description: "Smooths the surface",
         done_by: "workspace",
-        required_skill_id: null,
+        required_skill_id: POLISHING_SKILL_ID,
         expected_minutes: "12",
         checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no", required: true, passing_answer: true }],
-        defects: [{ defect_id: SCRATCH, outcome: "rework", rework_to_step_type_id: null }],
-        pass: { min_photos: 0, comment_required: false },
-        fail: { min_photos: 0, comment_required: false },
-        customer: { visible: false },
-        sampling: null,
+        defects: [
+          { defect_id: SCRATCH, outcome: "rework", rework_to_step_type_id: null },
+          { defect_id: POROSITY, outcome: "scrap", rework_to_step_type_id: null },
+        ],
+        pass: { min_photos: 1, comment_required: true },
+        fail: { min_photos: 2, comment_required: true },
+        customer: { visible: true, name: "Polishing your piece", email: true },
+        sampling: { inspect: 1, of_every: 5 },
         sop_file_version_id: null,
       });
       expect(await screen.findByText("Saved.")).toBeInTheDocument();
@@ -236,6 +259,27 @@ describe("StepDefaultsPanel", () => {
 
       await waitFor(() => expect(puts()).toHaveLength(1));
       expect(puts()[0]!.body).toMatchObject({ done_by: "partner", required_skill_id: null });
+      expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    });
+
+    it("brings the skill back when who usually does it goes from a partner back to in-house", async () => {
+      signInAs(STAFF);
+      await setPolishing({ required_skill_id: POLISHING_SKILL_ID });
+      sent.length = 0;
+
+      renderAs(STAFF, <Host initial={POLISHING} />);
+      await nameField();
+      expect(await region("Who may do it").findByText("Requires Polishing")).toBeInTheDocument();
+      const who = within(screen.getByRole("group", { name: "Who usually does it" }));
+      await userEvent.click(who.getByRole("button", { name: "A partner" }));
+      expect(region("Who may do it").getByText("A partner’s own team does this step.")).toBeInTheDocument();
+      await userEvent.click(who.getByRole("button", { name: "In-house" }));
+      expect(region("Who may do it").getByText("Requires Polishing")).toBeInTheDocument();
+
+      await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Smooths the surface");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      expect(puts()[0]!.body).toMatchObject({ done_by: "workspace", required_skill_id: POLISHING_SKILL_ID });
       expect(await screen.findByText("Saved.")).toBeInTheDocument();
     });
 

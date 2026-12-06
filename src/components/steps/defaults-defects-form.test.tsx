@@ -20,16 +20,16 @@ const FRAME = { editing: true, canEdit: true, quiet: false, errors: [], onEdit: 
 const scratch: DefaultDefect = { defect_id: SCRATCH, name: "Scratch", outcome: "rework", rework_to_step_type_id: null };
 
 /** The form, once the defects and the step types it reads have loaded from the fake API. */
-function Form({ value, onDone }: { value: DefaultDefect[]; onDone: (value: DefaultDefect[]) => void }) {
+function Form({ value, onDone, stepTypeId }: { value: DefaultDefect[]; onDone: (value: DefaultDefect[]) => void; stepTypeId?: string | null }) {
   const defects = useDefects();
   const stepTypes = useStepTypeList();
   if (!defects.data || !stepTypes.data) return null;
-  return <DefaultsDefectsForm frame={FRAME} value={value} defects={defects.data} stepTypes={stepTypes.data} onDone={onDone} onCancel={vi.fn()} />;
+  return <DefaultsDefectsForm frame={FRAME} value={value} defects={defects.data} stepTypes={stepTypes.data} stepTypeId={stepTypeId} onDone={onDone} onCancel={vi.fn()} />;
 }
 
-async function show(value: DefaultDefect[]) {
+async function show(value: DefaultDefect[], stepTypeId?: string | null) {
   const onDone = vi.fn<(value: DefaultDefect[]) => void>();
-  renderAs(STAFF, <Form value={value} onDone={onDone} />);
+  renderAs(STAFF, <Form value={value} onDone={onDone} stepTypeId={stepTypeId} />);
   const form = within(await screen.findByRole("form", { name: "When a piece fails" }));
   return { form, onDone };
 }
@@ -50,6 +50,14 @@ describe("DefaultsDefectsForm", () => {
 
     await userEvent.click(form.getByRole("button", { name: "Done" }));
     expect(onDone).toHaveBeenCalledWith([{ defect_id: SCRATCH, name: "Scratch", outcome: "scrap", rework_to_step_type_id: null }]);
+  });
+
+  it("doesn't list the panel's own step as another step to go back to", async () => {
+    const { form } = await show([scratch], FINISH);
+    const goesBack = form.getByRole("combobox", { name: "Scratch: goes back to" });
+    expect(within(goesBack).getByRole("option", { name: "This step" })).toBeInTheDocument();
+    expect(within(goesBack).queryByRole("option", { name: "Finish" })).not.toBeInTheDocument();
+    expect(within(goesBack).getByRole("option", { name: "Polishing" })).toBeInTheDocument();
   });
 
   it("keeps the step a rework goes back to when Done is pressed", async () => {

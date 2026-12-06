@@ -27,6 +27,8 @@ export interface DefaultsDefectsFormProps {
   defects: DefectListItem[];
   /** Every step type, turned-off ones too: a rework goes back to this step or to an active one (a kept turned-off one stays listed). */
   stepTypes: StepTypeListItem[];
+  /** The step these defaults belong to (null for a new one): it is "This step", so it isn't listed as another step. */
+  stepTypeId?: string | null;
   onDone: (value: DefaultDefect[]) => void;
   onCancel: () => void;
   frame: SectionFrame;
@@ -38,7 +40,7 @@ export interface DefaultsDefectsFormProps {
  * outcome and rework step, which is left out when that step is turned off, and a defect made here by name is made at once.
  * Unlike a workflow step's "When a piece fails" it names step types, not the keys of a workflow's steps.
  */
-export function DefaultsDefectsForm({ value, defects, stepTypes, onDone, onCancel, frame }: DefaultsDefectsFormProps) {
+export function DefaultsDefectsForm({ value, defects, stepTypes, stepTypeId = null, onDone, onCancel, frame }: DefaultsDefectsFormProps) {
   const root = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<DefaultDefect[]>(() => value.map((row) => ({ ...row })));
   // What adding a defect left out (its rework step is turned off), and the defects this form made.
@@ -84,7 +86,8 @@ export function DefaultsDefectsForm({ value, defects, stepTypes, onDone, onCance
         <ul className="flex flex-col gap-2">
           {rows.map((row) => {
             const name = nameOf(row);
-            const target = row.rework_to_step_type_id;
+            // A rework that names the step's own type is the same as "This step".
+            const target = row.rework_to_step_type_id === stepTypeId ? null : row.rework_to_step_type_id;
             const known = target === null ? undefined : stepTypes.find((one) => one.id === target);
             return (
               <li key={row.defect_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-card px-3 py-2">
@@ -116,7 +119,7 @@ export function DefaultsDefectsForm({ value, defects, stepTypes, onDone, onCance
                     >
                       <option value="">This step</option>
                       {stepTypes
-                        .filter((one) => one.active)
+                        .filter((one) => one.active && one.id !== stepTypeId)
                         .map((one) => (
                           <option key={one.id} value={one.id}>
                             {one.name}

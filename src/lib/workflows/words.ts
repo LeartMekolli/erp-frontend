@@ -52,10 +52,15 @@ export function defectUsedIn(usage: DefectUsage): string | null {
 }
 
 /** What usually happens to a piece with a defect, as the Defects list says it: "Rework at Casting", "Rework at this step", "Scrap" or "Continue". */
-export function defectOutcomeText(defect: { outcome: "rework" | "scrap" | "continue"; rework_to_step_type: { name: string } | null }): string {
+export function defectOutcomeText(defect: {
+  outcome: "rework" | "scrap" | "continue";
+  rework_to_step_type: { name: string; active?: boolean } | null;
+}): string {
   switch (defect.outcome) {
-    case "rework":
-      return `Rework at ${defect.rework_to_step_type?.name ?? "this step"}`;
+    case "rework": {
+      const target = defect.rework_to_step_type;
+      return target === null ? "Rework at this step" : `Rework at ${target.name}${target.active === false ? " (off)" : ""}`;
+    }
     case "scrap":
       return "Scrap";
     case "continue":

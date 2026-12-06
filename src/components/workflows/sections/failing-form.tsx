@@ -35,7 +35,8 @@ export interface FailingFormProps {
   later?: { key: string; name: string }[];
   /** Every defect, turned-off ones too: a turned-off one the step still has is named and marked, and never offered again. */
   defects: DefectListItem[];
-  onDone: (value: SectionValue<"failing">) => void;
+  /** `notes` say what adding a defect changed from its usual settings, for the defects still on the step. */
+  onDone: (value: SectionValue<"failing">, notes: string[]) => void;
   onCancel: () => void;
   frame: SectionFrame;
 }
@@ -52,7 +53,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
   const [rows, setRows] = useState<Defect[]>(() => value.defects.map((defect) => ({ ...defect })));
   const [extra, setExtra] = useState<string[]>(() => [...value.rework_targets]);
   // What adding a defect changed from its usual settings (a rework step that isn't earlier, or is turned off).
-  const [notes, setNotes] = useState<string[]>([]);
+  const [added, setAdded] = useState<{ defectId: string; text: string }[]>([]);
 
   // Each time the form opens it starts from what the draft has now.
   const [wasEditing, setWasEditing] = useState(frame.editing);
@@ -61,7 +62,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
     if (frame.editing) {
       setRows(value.defects.map((defect) => ({ ...defect })));
       setExtra([...value.rework_targets]);
-      setNotes([]);
+      setAdded([]);
     }
   }
 
@@ -120,8 +121,11 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
   function addDefect(defect: DefectListItem) {
     const copy = copyDefect(defect, { key: stepKey, index: here < 0 ? steps.length - 1 : here }, steps);
     setRows((list) => [...list, copy.row]);
-    setNotes((list) => (copy.note === null ? list : [...list, copy.note]));
+    const text = copy.note;
+    if (text !== null) setAdded((list) => (list.some((one) => one.text === text) ? list : [...list, { defectId: defect.id, text }]));
   }
+  // A note goes with its defect: one removed from the list says nothing, and keeps nothing on the step.
+  const notes = added.filter((one) => taken.has(one.defectId)).map((one) => one.text);
   const targetsId = `${uid}-targets`;
 
   const form = (
@@ -141,7 +145,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
                     <span className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{name}</span>
                     {hint !== null && (
                       <span className="text-sm text-ink-2 [overflow-wrap:anywhere]">
-                        <span className="sr-only">{"From the step's usual settings: "}</span>
+                        <span className="sr-only">{"From the defect's usual settings: "}</span>
                         {hint}
                       </span>
                     )}
@@ -254,7 +258,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
       section="failing"
       {...frame}
       onCancel={onCancel}
-      onDone={() => onDone({ defects: rows.map((defect) => ({ ...defect })), rework_targets: targets })}
+      onDone={() => onDone({ defects: rows.map((defect) => ({ ...defect })), rework_targets: targets }, notes)}
       doneDisabled={errors.length > 0}
       form={form}
     />

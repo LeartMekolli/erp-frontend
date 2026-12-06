@@ -593,4 +593,38 @@ describe("adding a step with its usual settings", () => {
     expect(screen.queryByRole("button", { name: /^Polishing\b/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Porosity is turned off, so it wasn't added.")).not.toBeInTheDocument();
   });
+
+  it("reads the step type's settings again when the step is added a second time after Undo", async () => {
+    const types = fakeState().workflows.stepTypes();
+    if (!types.ok) throw new Error("the fake has no step types");
+    const polishing = types.body.data.find((type) => type.name === "Polishing")!;
+    const settings = (minutes: string) => ({
+      name: "Polishing",
+      done_by: "workspace" as const,
+      expected_minutes: minutes,
+      checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no" as const, required: true, passing_answer: true }],
+      defects: [],
+    });
+    expect(fakeState().workflows.replaceStepType(polishing.id, settings("12")).ok).toBe(true);
+
+    renderAs(STAFF, <WorkflowPage />);
+    await screen.findByRole("heading", { level: 1, name: "Standard production" });
+    async function addPolishing() {
+      await userEvent.click(screen.getByRole("button", { name: "Add step" }));
+      const form = await screen.findByRole("dialog", { name: "Add a step" });
+      await userEvent.type(within(form).getByRole("combobox", { name: "Step" }), "pol");
+      await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+      await userEvent.click(within(form).getByRole("button", { name: "Add step" }));
+    }
+
+    await addPolishing();
+    expect(await screen.findByText("12 minutes a piece")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByRole("button", { name: /^Polishing\b/ })).not.toBeInTheDocument();
+
+    expect(fakeState().workflows.replaceStepType(polishing.id, settings("20")).ok).toBe(true);
+    await addPolishing();
+    expect(await screen.findByText("20 minutes a piece")).toBeInTheDocument();
+    expect(screen.queryByText("12 minutes a piece")).not.toBeInTheDocument();
+  });
 });

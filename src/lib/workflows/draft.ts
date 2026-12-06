@@ -30,7 +30,8 @@ export type Change =
   | { kind: "remove"; key: string }
   | { kind: "rename"; key: string; name: string }
   | { kind: "who"; key: string; doneBy: DoneBy }
-  | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey> }
+  // `notes` are what adding something in the section changed from its usual settings; they join the step's notes.
+  | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey>; notes?: string[] }
   | { kind: "payout"; key: string };
 
 export interface Draft {
@@ -105,7 +106,18 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, doneBy: change.doneBy } : step));
     case "section":
       // A section's value is the part of the rules it owns: it replaces that part and leaves the rest.
-      return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, rules: { ...step.rules, ...change.value } } : step));
+      return at < 0
+        ? steps
+        : steps.map((step, index) =>
+            index === at
+              ? {
+                  ...step,
+                  rules: { ...step.rules, ...change.value },
+                  // A note already on the step isn't said twice.
+                  notes: [...step.notes, ...(change.notes ?? []).filter((note) => !step.notes.includes(note))],
+                }
+              : step,
+          );
     case "payout":
       // Which step is paid is not a property of a step: `chosenPayout` reads it from the changes.
       return steps;

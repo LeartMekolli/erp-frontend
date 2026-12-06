@@ -147,6 +147,40 @@ describe("When a piece fails form", () => {
       expect(form.getByText("Porosity goes back to this step: Packing isn't earlier in this workflow.")).toBeInTheDocument();
     });
 
+    it("keeps the note on the step after Done, and Undo takes it away with the defect", async () => {
+      putPorosityBackTo("packing");
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+      await done(form);
+
+      const note = screen.getByRole("status", { name: "What couldn't be added" });
+      expect(within(note).getByText("Porosity goes back to this step: Packing isn't earlier in this workflow.")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(screen.queryByText("Porosity goes back to this step: Packing isn't earlier in this workflow.")).not.toBeInTheDocument();
+    });
+
+    it("leaves no note on the step for a defect removed before Done", async () => {
+      putPorosityBackTo("packing");
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+      await userEvent.click(form.getByRole("button", { name: "Remove Porosity" }));
+      expect(form.queryByText(/goes back to this step/)).not.toBeInTheDocument();
+      await done(form);
+
+      expect(screen.queryByRole("status", { name: "What couldn't be added" })).not.toBeInTheDocument();
+    });
+
+    it("says in the screen reader text that a defect's description is from the defect's usual settings", async () => {
+      const form = await editFailing("Print");
+      await openAdd(form);
+      await userEvent.click(screen.getByRole("option", { name: "Porosity" }));
+
+      expect(form.getByText("From the defect's usual settings:", { exact: false })).toBeInTheDocument();
+    });
+
     it("shows a defect's description as a hint under its name", async () => {
       const form = await editFailing("Print");
       await openAdd(form);

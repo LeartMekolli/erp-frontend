@@ -159,7 +159,11 @@ export function StepPanel({
           steps={here}
           later={at < 0 ? [] : order.slice(at + 1)}
           defects={defects}
-          onDone={done}
+          onDone={(value, notes) => {
+            // What adding a defect changed from its usual settings stays on the step, as Add step's notes do.
+            onChange({ kind: "section", key: step.key, section, value, ...(notes.length > 0 ? { notes } : {}) });
+            onOpen(null);
+          }}
           onCancel={close}
         />
       );

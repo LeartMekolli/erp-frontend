@@ -10,6 +10,7 @@ import {
   checkKindText,
   checkText,
   customerText,
+  defectOutcomeText,
   defectText,
   defectUsedIn,
   droppedWords,
@@ -266,6 +267,19 @@ describe("skillText", () => {
 
   it("says when the skill isn't listed at all", () => {
     expect(skillText("gone", skills)).toBe("Requires a skill that’s no longer listed");
+  });
+});
+
+describe("defectOutcomeText", () => {
+  it("words a rework, a scrap and a continue", () => {
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: null })).toBe("Rework at this step");
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: { name: "Casting", active: true } })).toBe("Rework at Casting");
+    expect(defectOutcomeText({ outcome: "scrap", rework_to_step_type: null })).toBe("Scrap");
+    expect(defectOutcomeText({ outcome: "continue", rework_to_step_type: null })).toBe("Continue");
+  });
+
+  it("marks a turned-off rework step with (off)", () => {
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: { name: "Casting", active: false } })).toBe("Rework at Casting (off)");
   });
 });
 

@@ -157,6 +157,7 @@ function Editor({
   const create = useCreateStepType();
   const save = useSaveStepType();
   const sending = useRef(false);
+  const skillBeforePartner = useRef<string | null>(null);
   const [state, setState] = useState<StepDefaults>(() => stepDefaultsOf(detail));
   // The body of what is saved: "changed" compares the body built from the state with this one.
   const [base, setBase] = useState(() => JSON.stringify(stepDefaultsBody(stepDefaultsOf(detail))));
@@ -176,8 +177,16 @@ function Editor({
   const changeRules = (patch: Partial<StepDefaults["rules"]>) => setState((now) => ({ ...now, rules: { ...now.rules, ...patch } }));
 
   function pickWho(doneBy: DoneBy) {
-    // A partner step has no skill, and erp-api refuses one.
-    setState((now) => ({ ...now, doneBy, rules: { ...now.rules, required_skill_id: doneBy === "partner" ? null : now.rules.required_skill_id } }));
+    // A partner step has no skill, and erp-api refuses one. The skill is kept aside, so going back to In-house restores it.
+    let skill = state.rules.required_skill_id;
+    if (doneBy === "partner") {
+      if (skill !== null) skillBeforePartner.current = skill;
+      skill = null;
+    } else if (state.doneBy === "partner") {
+      skill = skillBeforePartner.current;
+      skillBeforePartner.current = null;
+    }
+    setState((now) => ({ ...now, doneBy, rules: { ...now.rules, required_skill_id: skill } }));
     if (doneBy === "partner" && open === "skill") setOpen(null);
   }
 
@@ -215,6 +224,7 @@ function Editor({
         const saved = await save.mutateAsync({ id: detail.id, body: stepDefaultsBody(state) });
         const next = stepDefaultsOf(saved);
         setState(next);
+        skillBeforePartner.current = null;
         setBase(JSON.stringify(stepDefaultsBody(next)));
         setSavedName(saved.name);
         setJustSaved(true);
