@@ -104,11 +104,11 @@ for (const size of [375, 768, 1280] as const) {
       // Add step: Print from the list to a partner, then Engraving, which the list doesn't have, in-house.
       await addStep(page, { name: "Print", create: false, who: "A partner" });
       await expect(rows(page)).toHaveCount(1);
-      await expect(rowButton(page, "Print")).toContainText("Partner · Runs when priced");
+      await expect(rowButton(page, "Print")).toContainText("Partner · Always");
       await addStep(page, { name: "Engraving", create: true, who: "In-house" });
       await expect(rows(page)).toHaveCount(2);
       await expect(rowButton(page, "Engraving")).toContainText("New");
-      await expect(rowButton(page, "Engraving")).toContainText("In-house · Always runs");
+      await expect(rowButton(page, "Engraving")).toContainText("In-house · Always");
       await expect(saveBar(page)).toContainText("2 unsaved changes");
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
 

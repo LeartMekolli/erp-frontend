@@ -319,6 +319,19 @@ describe("OrderTicket", () => {
     expect(size).toHaveAttribute("aria-invalid", "false");
   });
 
+  it.each([
+    ["workflow_missing", "Product Gift set has no workflow"],
+    ["no_steps", "No priced step of workflow Assemblies applies to this configuration"],
+  ] as const)("shows erp-api's own words for a %s refusal under the refusals", async (kind, message) => {
+    fakeState().quotes.refuseWorkflow(GIFT_SET_ID, kind, "Assemblies");
+    renderHarness(GIFT_SET);
+    await userEvent.click(await getPriceButton());
+
+    const refused = await screen.findByRole("group", { name: "This can't be priced:" });
+    expect(within(refused).getAllByRole("listitem").map((item) => item.textContent)).toEqual([message]);
+    expect(screen.queryByText("Unit price")).not.toBeInTheDocument();
+  });
+
   it("says when the price has expired", async () => {
     // useNow ticks on setInterval; setTimeout stays real, so Testing Library's waits still run.
     freezeAt(NOW, ["Date", "setInterval", "clearInterval"]);

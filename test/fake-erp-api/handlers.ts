@@ -784,7 +784,7 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.put("/workflow/workflows/{id}/steps", async ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.write");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().workflows.setSteps(params.id, await request.json(), request.headers.get("idempotency-key"));
+      const answer = fakeState().workflows.setSteps(params.id, await request.json(), request.headers.get("idempotency-key"), caller.permissions.includes("pricing.write"));
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

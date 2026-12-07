@@ -131,8 +131,20 @@ function once<T>(seen: Map<string, { input: string; body: T }>, key: string | nu
   return answer;
 }
 
+/**
+ * Why erp-api's workflow step of a quote refuses a product that passed the catalogue's checks (`quotes.service.ts:730-748`),
+ * in its own words: the product has no workflow, or no priced step of its workflow applies to the configuration.
+ */
+function workflowRefusal(kind: "workflow_missing" | "no_steps", productName: string, workflowName: string): QuoteRefusal {
+  return kind === "workflow_missing"
+    ? { code: "workflow_missing", message: `Product ${productName} has no workflow` }
+    : { code: "no_steps", message: `No priced step of workflow ${workflowName} applies to this configuration` };
+}
+
 export function createQuotesStore(now: () => number, catalog: CatalogStore, findFile: FindFileVersion, orders: OrdersStore) {
   const quotes = new Map<string, SavedQuote>();
+  /** Products a test has left without a workflow, or without a priced step that applies (see `refuseWorkflow`). */
+  const refusedProducts = new Map<string, { kind: "workflow_missing" | "no_steps"; workflowName: string }>();
   const quoteKeys = new Map<string, { input: string; body: QuoteResult }>();
   const placeKeys = new Map<string, { input: string; body: Order }>();
 
@@ -257,6 +269,10 @@ export function createQuotesStore(now: () => number, catalog: CatalogStore, find
     }
 
     if (reasons.length > 0) return { ok: true, body: { accepted: false, reasons } };
+
+    // After the catalogue's checks, as erp-api's pipeline goes: the product's workflow and the priced steps it charges.
+    const refused = refusedProducts.get(product.id);
+    if (refused) return { ok: true, body: { accepted: false, reasons: [workflowRefusal(refused.kind, product.name, refused.workflowName)] } };
 
     const base = BASE_CENTS[product.id] ?? OTHER_PRODUCT;
     const added = (table: Record<string, number>) => picked.reduce((sum, choice) => sum + (table[choice.value.key] ?? 0), 0);
@@ -418,6 +434,14 @@ export function createQuotesStore(now: () => number, catalog: CatalogStore, find
     /** `POST /orders`: the customer's quotes, each ordered once, as a new order in the orders store. */
     place(body: PlaceOrderBody, placedBy: { id: string; name: string }, key: string | null = null): Answer<Order> {
       return once(placeKeys, key, body, () => placeOrder(body, placedBy));
+    },
+
+    /**
+     * Test switch: from now on the product can't be priced because it has no workflow (`workflow_missing`), or because no
+     * priced step of its workflow applies (`no_steps`, naming `workflowName`). Every other product is priced as before.
+     */
+    refuseWorkflow(productId: string, kind: "workflow_missing" | "no_steps", workflowName = "Cast metal parts"): void {
+      refusedProducts.set(productId, { kind, workflowName });
     },
 
     /** Test switch: every saved quote's hold runs out, so the next place prices it again at × 1.1. */

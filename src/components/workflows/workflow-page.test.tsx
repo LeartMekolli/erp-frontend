@@ -44,10 +44,10 @@ describe("WorkflowPage", () => {
 
     const steps = within(screen.getByRole("region", { name: "Steps" }));
     expect(steps.getAllByRole("listitem")).toHaveLength(4);
-    expect(row("Print")).toHaveTextContent("In-house · Runs when priced");
+    expect(row("Print")).toHaveTextContent("In-house · Always");
     expect(row("Print")).not.toHaveTextContent("Partner paid here");
-    expect(row("Finish")).toHaveTextContent("Partner · Runs when priced · Partner paid here");
-    expect(row("Final QC")).toHaveTextContent("In-house · Always runs");
+    expect(row("Finish")).toHaveTextContent("Partner · Always · Partner paid here");
+    expect(row("Final QC")).toHaveTextContent("In-house · Always");
 
     expect(row("Print")).toHaveAttribute("aria-current", "true");
     expect(row("Finish")).not.toHaveAttribute("aria-current");
@@ -219,7 +219,7 @@ describe("WorkflowPage", () => {
       expect(row("Finish")).toHaveTextContent("Fix");
       await userEvent.click(stepRegion().getByRole("button", { name: "Undo the switch" }));
 
-      expect(row("Finish")).toHaveTextContent("Partner · Runs when priced · Partner paid here");
+      expect(row("Finish")).toHaveTextContent("Partner · Always · Partner paid here");
       expect(row("Finish")).not.toHaveTextContent("Fix");
     });
 

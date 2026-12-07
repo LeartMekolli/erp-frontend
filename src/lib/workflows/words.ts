@@ -3,7 +3,7 @@
 import type { ChecklistItem, DefectUsage, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 import { formatDayMonth } from "@/lib/format/dates";
 
-import type { Change, DraftStep } from "./draft";
+import type { Change, DraftStep, RunRule } from "./draft";
 import type { SectionKey } from "./rules";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -142,11 +142,30 @@ export function versionText(version: number | null, changedAt: string | null, ti
   return `${version} · saved ${formatDayMonth(changedAt, timeZone)}`;
 }
 
+/** "A", "A or B", "A, B or C". */
+function orList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
+}
+
+/** When a step runs: "Always", "Only when Silver 925 or Gold 18k is picked", "Unless Polished is picked". */
+export function runsText(rule: RunRule): string {
+  if (rule.when === "always") return "Always";
+  const values = orList(rule.values.map((value) => value.name));
+  return rule.when === "chosen" ? `Only when ${values} is picked` : `Unless ${values} is picked`;
+}
+
+/** The 403 of a save that changes what customers are charged, by the steps' names in the draft (a key stands in for a step that is gone). */
+export function pricingRefusalText(stepKeys: string[], steps: DraftStep[]): string {
+  const names = stepKeys.map((key) => steps.find((step) => step.key === key)?.name ?? key);
+  return `Saving this changes what customers are charged for ${andList(names)}, which needs permission to edit pricing.`;
+}
+
 /** A step's second line in the outline: who does it, when it runs, then the tags. */
 export function stepLine(step: DraftStep, opts: { paid: boolean; moved: boolean }): string {
   return [
     step.doneBy === "partner" ? "Partner" : "In-house",
-    step.stepType.priced ? "Runs when priced" : "Always runs",
+    runsText(step.runs),
     ...(opts.paid ? ["Partner paid here"] : []),
     ...(opts.moved ? ["Moved"] : []),
   ].join(" · ");
@@ -235,6 +254,8 @@ export function undoText(kind: Change["kind"]): string {
       return "Undo the edit";
     case "payout":
       return "Undo the switch";
+    case "runs":
+      return "Undo the change";
   }
 }
 

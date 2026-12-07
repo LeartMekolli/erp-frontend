@@ -29,7 +29,7 @@ import { createPricingStore } from "./pricing";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
-import { createWorkflowsStore, type SopFiles } from "./workflows";
+import { createWorkflowsStore, optionValueLookup, type SopFiles } from "./workflows";
 
 /** What erp-api's login and refresh answer (`session.service.ts:22-26`). */
 export interface SessionTokens {
@@ -219,6 +219,7 @@ export function createFakeState(now: () => number = Date.now) {
       return listed.ok ? listed.body.data.map(({ id, name, archived }) => ({ id, name, archived })) : [];
     },
     sopFiles,
+    optionValueLookup(catalog),
   );
 
   /** Prices the workflows store's own step type records, so a step priced here is priced there too. */

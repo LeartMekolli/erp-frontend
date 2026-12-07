@@ -152,7 +152,7 @@ describe("Add step", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a step" })).not.toBeInTheDocument());
     const added = row("Polishing");
-    expect(added).toHaveTextContent("In-house · Runs when priced");
+    expect(added).toHaveTextContent("In-house · Always");
     expect(added).toHaveTextContent("New");
     expect(added).toHaveAttribute("aria-current", "true");
     const items = within(screen.getByRole("region", { name: "Steps" })).getAllByRole("listitem");
@@ -167,7 +167,7 @@ describe("Add step", () => {
     await userEvent.type(combobox, "POLISHING");
     await userEvent.click(who(form, "A partner"));
     await userEvent.click(add());
-    await waitFor(() => expect(row("Polishing")).toHaveTextContent("Partner · Runs when priced"));
+    await waitFor(() => expect(row("Polishing")).toHaveTextContent("Partner · Always"));
     expect(creates).toBe(0);
   });
 
@@ -179,7 +179,7 @@ describe("Add step", () => {
     await userEvent.click(who(form, "A partner"));
     await userEvent.click(add());
 
-    await waitFor(() => expect(row("Engraving")).toHaveTextContent("Partner · Always runs"));
+    await waitFor(() => expect(row("Engraving")).toHaveTextContent("Partner · Always"));
     expect(row("Engraving")).toHaveTextContent("New");
     expect(creates).toBe(1);
     expect(screen.queryByText(/There’s already a step called/)).not.toBeInTheDocument();
@@ -202,7 +202,7 @@ describe("Add step", () => {
     await userEvent.click(who(form, "In-house"));
     await userEvent.click(add());
 
-    await waitFor(() => expect(row("Engraving")).toHaveTextContent("In-house · Always runs"));
+    await waitFor(() => expect(row("Engraving")).toHaveTextContent("In-house · Always"));
     expect(await screen.findByText("There’s already a step called Engraving, so it was added instead.")).toBeInTheDocument();
     // It is an existing step, so its settings came with it.
     expect(within(screen.getByRole("region", { name: "Checks" })).getByText("Legible")).toBeInTheDocument();

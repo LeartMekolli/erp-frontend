@@ -9,13 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftFrom, stepsBody } from "@/lib/workflows/draft";
 import { workflowKeys } from "@/lib/workflows/queries";
 
+import { POLISHED_ID } from "../../../test/fake-erp-api/catalog";
 import { UNSAVED_WORKFLOW_ID, WORKFLOW } from "../../../test/fake-erp-api/production";
-import { FAKE_API_URL, STAFF } from "../../../test/fake-erp-api/seed";
+import { FAKE_API_URL, STAFF, WORKFLOW_EDITOR } from "../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs } from "../../../test/render";
 
+import { RUNS_LOCKED_NOTE } from "./runs-field";
 import { WorkflowPage } from "./workflow-page";
 
 const navigation = vi.hoisted(() => ({ id: "" }));
@@ -27,7 +29,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 interface Sent {
-  steps: { key: string; name: string }[];
+  steps: { key: string; name: string; runs?: unknown }[];
   based_on_version: number | null;
 }
 
@@ -222,6 +224,82 @@ describe("saving a workflow", () => {
     await addPolishing();
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(bar()).not.toBeInTheDocument();
+  });
+});
+
+describe("when a step runs", () => {
+  async function pickPolishedFor(stepName: string) {
+    await userEvent.click(row(stepName));
+    await userEvent.click(stepRegion().getByRole("radio", { name: "Only when" }));
+    await userEvent.click(await stepRegion().findByRole("checkbox", { name: "Polished" }));
+  }
+
+  it("changes the rule, counts one change, reads it in the outline, and saves it with the option value id", async () => {
+    renderAs(STAFF, <WorkflowPage />);
+    await open();
+    await pickPolishedFor("Print");
+
+    expect(row("Print")).toHaveTextContent("In-house · Only when Polished is picked");
+    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+    expect(await screen.findByText("Saved as version 2. Pieces already in production stay on version 1.")).toBeInTheDocument();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.steps[0]!.runs).toEqual({ when: "chosen", option_value_ids: [POLISHED_ID] });
+    // An unchanged step still sends its rule, so erp-api compares it with the saved one.
+    expect(sent[0]!.steps[1]!.runs).toEqual({ when: "always" });
+    expect(row("Print")).toHaveTextContent("In-house · Only when Polished is picked");
+  });
+
+  it("leaves nothing to save once the rule is set back to Always", async () => {
+    renderAs(STAFF, <WorkflowPage />);
+    await open();
+    await pickPolishedFor("Print");
+    await userEvent.click(stepRegion().getByRole("radio", { name: "Always" }));
+    expect(bar()).not.toBeInTheDocument();
+  });
+
+  it("shows a priced step's rule as words with the reason to someone without pricing.write, and a step nobody prices as editable", async () => {
+    renderAs(WORKFLOW_EDITOR, <WorkflowPage />);
+    await open();
+    await userEvent.click(row("Print"));
+    expect(stepRegion().queryByRole("radio")).not.toBeInTheDocument();
+    expect(stepRegion().getByText(RUNS_LOCKED_NOTE)).toBeInTheDocument();
+
+    await userEvent.click(row("Packing"));
+    expect(stepRegion().getByRole("radio", { name: "Always" })).toBeEnabled();
+    expect(stepRegion().queryByText(RUNS_LOCKED_NOTE)).not.toBeInTheDocument();
+  });
+});
+
+describe("a save that needs permission to edit pricing", () => {
+  it("says which steps, keeps the draft and its count, and lets the change be undone", async () => {
+    renderAs(WORKFLOW_EDITOR, <WorkflowPage />);
+    await open();
+    await addPolishing();
+    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+
+    expect(
+      await screen.findByText("Saving this changes what customers are charged for Polishing, which needs permission to edit pricing."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved as version/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 unsaved change")).toBeInTheDocument();
+    expect(row("Polishing")).toBeInTheDocument();
+    expect(screen.queryByText(/The workflow couldn't be saved/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(bar()).not.toBeInTheDocument();
+    // Only the refusal goes: an open priced step's Runs note also ends "which needs permission to edit pricing".
+    expect(screen.queryByText(/^Saving this changes what customers are charged/)).not.toBeInTheDocument();
+  });
+
+  it("saves what changes no price without it", async () => {
+    renderAs(WORKFLOW_EDITOR, <WorkflowPage />);
+    await open();
+    await rename("Packing", "Boxing");
+    await userEvent.click(screen.getByRole("button", { name: "Save as version 2" }));
+    expect(await screen.findByText("Saved as version 2. Pieces already in production stay on version 1.")).toBeInTheDocument();
   });
 });
 
