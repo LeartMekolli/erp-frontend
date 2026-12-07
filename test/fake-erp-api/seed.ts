@@ -214,15 +214,47 @@ export const WORKFLOW_READER: FakeUser = {
   organisations: [],
 };
 
-/** Not in erp-api's seed: edits workflows and reads nothing about pricing, so a step's price is never theirs to see. */
+/**
+ * Not in erp-api's seed: edits workflows (which needs `catalog.read`, as erp-api's catalogue says) and reads nothing
+ * about pricing, so a step's price is never theirs to see.
+ */
 export const WORKFLOW_EDITOR: FakeUser = {
   id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c35",
   email: "workflows@demo.example.test",
   name: "Wren",
   kind: "staff",
-  permissions: ["workflow.read", "workflow.write"],
+  permissions: ["workflow.read", "workflow.write", "catalog.read"],
   // Its id is written out, so adding it moves no other fixture role's id.
   roles: [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a71", name: "Workflow editor", is_system: false }],
+  isOwner: false,
+  organisations: [],
+};
+
+/** Not in erp-api's seed: reads and edits pricing, with the reads it needs for that (workflows, catalog) and nothing else. */
+export const PRICING_EDITOR: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c36",
+  email: "pricing@demo.example.test",
+  name: "Pia",
+  kind: "staff",
+  permissions: ["pricing.read", "pricing.write", "workflow.read", "catalog.read"],
+  // Its id is written out, so adding it moves no other fixture role's id.
+  roles: [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a72", name: "Pricing editor", is_system: false }],
+  isOwner: false,
+  organisations: [],
+};
+
+/**
+ * Not in erp-api's seed: reads pricing (which needs `catalog.read`) and changes nothing. `SALES_LEAD` holds no pricing permission,
+ * so this is the person for "may read, may not write".
+ */
+export const PRICING_READER: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c37",
+  email: "pricing-viewer@demo.example.test",
+  name: "Pim",
+  kind: "staff",
+  permissions: ["pricing.read", "catalog.read"],
+  // Its id is written out, so adding it moves no other fixture role's id.
+  roles: [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a73", name: "Pricing viewer", is_system: false }],
   isOwner: false,
   organisations: [],
 };
@@ -470,7 +502,7 @@ export const PAYER: FakeUser = {
   organisations: [],
 };
 
-export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, WORKFLOW_EDITOR, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PEOPLE_ADMIN, PEOPLE_READER, ROLE_READER, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
+export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, WORKFLOW_EDITOR, PRICING_EDITOR, PRICING_READER, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PEOPLE_ADMIN, PEOPLE_READER, ROLE_READER, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
 
 /** The people the settings list, besides the fake accounts above: ids the people tests and screens name. */
 export const DREN_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41";

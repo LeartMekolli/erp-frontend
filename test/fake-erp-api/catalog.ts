@@ -20,6 +20,7 @@ import type {
   InvitationEmailStatus,
   Order,
   OptionGroup,
+  paths,
   SentInvitation,
   SpeedChoice,
 } from "../../src/lib/api/schema-types";
@@ -70,6 +71,73 @@ const GOLD = { key: "gold", name: "Gold" };
 
 /** A material each material option value selects. */
 const material = (n: number) => `a5a5a5a5-0000-4000-8000-00000000000${n}`;
+/** The materials' ids: the ones the option values above select, `1` Silver 925 to `6` PLA. */
+export const materialId = material;
+
+type MaterialsPage = paths["/catalog/materials"]["get"]["responses"][200]["content"]["application/json"];
+export type MaterialItem = MaterialsPage["data"][number];
+export type UnitItem = paths["/catalog/units"]["get"]["responses"][200]["content"]["application/json"]["data"][number];
+
+/** erp-api's seeded units (`catalog/units.ts:21-34`); the fake workspace adds none of its own. */
+export const UNITS: readonly UnitItem[] = [
+  { key: "mm", name: "Millimetre", dimension: "length", factor: "1", seeded: true },
+  { key: "cm", name: "Centimetre", dimension: "length", factor: "10", seeded: true },
+  { key: "m", name: "Metre", dimension: "length", factor: "1000", seeded: true },
+  { key: "mm2", name: "Square millimetre", dimension: "area", factor: "1", seeded: true },
+  { key: "cm2", name: "Square centimetre", dimension: "area", factor: "100", seeded: true },
+  { key: "mm3", name: "Cubic millimetre", dimension: "volume", factor: "1", seeded: true },
+  { key: "cm3", name: "Cubic centimetre", dimension: "volume", factor: "1000", seeded: true },
+  { key: "ml", name: "Millilitre", dimension: "volume", factor: "1000", seeded: true },
+  { key: "g", name: "Gram", dimension: "mass", factor: "1", seeded: true },
+  { key: "kg", name: "Kilogram", dimension: "mass", factor: "1000", seeded: true },
+  { key: "toz", name: "Troy ounce", dimension: "mass", factor: "31.1034768", seeded: true },
+  { key: "piece", name: "Piece", dimension: "count", factor: "1", seeded: true },
+];
+
+const MATERIAL_STAMP = "2026-01-05T09:00:00.000Z";
+
+/** A material priced by the gram. `feed` names the metal whose live price it follows. */
+function makeMaterial(
+  n: number,
+  key: string,
+  name: string,
+  density: string | null,
+  price: string,
+  feed: string | null = null,
+): MaterialItem {
+  return {
+    id: material(n),
+    key,
+    name,
+    priced_unit: "g",
+    density_g_cm3: density,
+    price_source: feed ? "feed" : "manual",
+    feed_metal: feed,
+    addon_percent: feed ? "10" : "0",
+    addon_amount: "0",
+    manual_price: feed ? null : price,
+    fallback_price: feed ? price : null,
+    currency: CURRENCY,
+    override: null,
+    current_price: { unit_price: price, currency: CURRENCY, per_unit: "g", source: feed ? "feed" : "manual", as_of: feed ? MATERIAL_STAMP : null, stale: false },
+    price_missing: null,
+    created_at: MATERIAL_STAMP,
+    updated_at: MATERIAL_STAMP,
+  };
+}
+
+/**
+ * The workspace's materials in the order they were made: the three metals, then the printing materials. All are priced by the
+ * gram; PLA has no density, so its weight and volume can't be converted.
+ */
+const MATERIALS: readonly MaterialItem[] = [
+  makeMaterial(1, "silver_925", "Silver 925", "10.36", "0.90", "silver"),
+  makeMaterial(2, "gold_18k", "Gold 18k", "15.58", "62.00", "gold"),
+  makeMaterial(3, "brass", "Brass", "8.5", "0.012"),
+  makeMaterial(4, "resin_standard", "Standard resin", "1.18", "0.05"),
+  makeMaterial(5, "nylon_pa12", "Nylon PA12", "1.01", "0.08"),
+  makeMaterial(6, "pla", "PLA", null, "0.03"),
+];
 /** The pinned design file of a ready-made product. */
 const designFile = (n: number) => ({
   file_id: `a6a6a6a6-0000-4000-8000-00000000000${n}`,
@@ -654,6 +722,30 @@ export function createCatalogStore(orders: () => Order[] = () => []) {
     /** `GET /catalog/option-groups`. */
     optionGroups(): Answer<{ data: OptionGroup[] }> {
       return { ok: true, body: { data: structuredClone(OPTION_GROUPS) } };
+    },
+
+    /** `GET /catalog/materials`: newest first, in cursor pages (`limit` 1 to 200, 50 when left out). */
+    materials(params: URLSearchParams = new URLSearchParams()): Answer<Page<MaterialItem>> {
+      const limit = Number(params.get("limit") ?? 50);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 200) return { ok: false, status: 400, errors: [{ path: "limit", message: "must be 1 to 200" }] };
+      const offset = Number(params.get("cursor") ?? 0);
+      if (!Number.isInteger(offset) || offset < 0) return { ok: false, status: 400, errors: [{ path: "cursor", message: "Invalid cursor" }] };
+      const all = MATERIALS.toReversed();
+      return {
+        ok: true,
+        body: { data: structuredClone(all.slice(offset, offset + limit)), next_cursor: offset + limit < all.length ? String(offset + limit) : null },
+      };
+    },
+
+    /** `GET /catalog/units`: the seeded units, then the workspace's own (the fake has none). */
+    units(): Answer<{ data: UnitItem[] }> {
+      return { ok: true, body: { data: structuredClone([...UNITS]) } };
+    },
+
+    /** A material by id, for the pricing store's checks. */
+    materialById(id: string): MaterialItem | null {
+      const found = MATERIALS.find((one) => one.id === id);
+      return found ? structuredClone(found) : null;
     },
 
     /** `GET /customers/{id}`. */

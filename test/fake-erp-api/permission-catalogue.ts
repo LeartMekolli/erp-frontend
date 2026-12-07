@@ -75,9 +75,9 @@ export const PERMISSION_CATALOGUE: PermissionInfo[] = [
     "View pricing",
     "Lets someone see the pricing setup and the staff breakdown of quotes, with internal costs and margins.",
     false,
-    [],
+    ["catalog.read"],
   ),
-  entry("pricing.write", "pricing", "Edit pricing", "Lets someone change the pricing setup.", false, ["pricing.read"]),
+  entry("pricing.write", "pricing", "Edit pricing", "Lets someone change the pricing setup.", false, ["pricing.read", "workflow.read"]),
   entry("quote.create", "pricing", "Request quotes", "Lets someone request a quote and read its customer summary.", false, []),
   entry("customer.read", "customers", "View customers", "Lets someone see customer organisations and their people.", false, []),
   entry(
@@ -89,7 +89,7 @@ export const PERMISSION_CATALOGUE: PermissionInfo[] = [
     ["customer.read"],
   ),
   entry("workflow.read", "production", "View production", "Lets someone see workflows, defects and the quality control history.", false, []),
-  entry("workflow.write", "production", "Edit workflows", "Lets someone change workflows and record defects.", false, ["workflow.read"]),
+  entry("workflow.write", "production", "Edit workflows", "Lets someone change workflows and record defects.", false, ["workflow.read", "catalog.read"]),
   entry(
     "workflow.move",
     "production",

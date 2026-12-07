@@ -94,11 +94,19 @@ interface StepTypeConfig {
   sampling: StepTypeDetail["sampling"];
 }
 
-interface StepTypeRecord {
+/** Where a priced step's cost shows in the customer's summary (`pricing-response.ts:9-10`). */
+export type QuoteGroup = "material" | "making" | "finishing";
+
+/**
+ * A step type as the fake keeps it. The pricing store (`pricing.ts`) shares these records: a step type is priced when it has
+ * a `summaryGroup`, so pricing one there shows on `/workflow/step-types` too.
+ */
+export interface StepTypeRecord {
   id: string;
   key: string;
   name: string;
-  priced: boolean;
+  /** The quote group; null for a step nobody prices, which is what `priced: false` means (`step-types.service.ts:72`). */
+  summaryGroup: QuoteGroup | null;
   active: boolean;
   description: string | null;
   doneBy: DoneBy;
@@ -181,8 +189,13 @@ const FINISHED: readonly SopVersion["status"][] = ["uploaded", "measuring", "mea
 /** The categories the seed sets to a workflow: the same ones the people settings name. */
 const PRINTED_PARTS = { id: uuid("3c111111", 2), name: "Printed parts" };
 
-/** The seed's step types that something prices: the print and the finish. Final QC and packing run in every piece's path. */
-const PRICED_STEPS: ReadonlySet<string> = new Set(["print", "finish"]);
+/**
+ * The seed's step types that something prices, each with its quote group: the print and the finish (and Polishing, below).
+ * Final QC and packing run in every piece's path and stay unpriced.
+ */
+const SUMMARY_GROUPS: Readonly<Record<string, QuoteGroup>> = { print: "making", finish: "finishing", polishing: "finishing" };
+
+const isPriced = (type: Pick<StepTypeRecord, "summaryGroup">) => type.summaryGroup !== null;
 
 /**
  * What the seed gives each defect (`seed-workflows.ts:155-157`). Porosity's rework goes back to casting in erp-api; the fake's
@@ -611,7 +624,7 @@ function stepFrom(
     position,
     key: input.key,
     name: input.name.trim(),
-    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: type.priced },
+    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: isPriced(type) },
     runs: structuredClone(runs),
     checklist: (input.checklist ?? []).map((item) =>
       item.kind === "number" ? { ...item, unit: item.unit ?? null, min: item.min ?? null, max: item.max ?? null } : structuredClone(item),
@@ -677,11 +690,11 @@ export function createWorkflowsStore(
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
 
-  const newStepType = (id: string, key: string, name: string, priced: boolean): StepTypeRecord => ({
+  const newStepType = (id: string, key: string, name: string, summaryGroup: QuoteGroup | null): StepTypeRecord => ({
     id,
     key,
     name,
-    priced,
+    summaryGroup,
     active: true,
     description: null,
     doneBy: "partner",
@@ -694,12 +707,12 @@ export function createWorkflowsStore(
   const stepTypes: StepTypeRecord[] = [
     // Each with the description its workflow step carries (Finish has one), so both fakes agree.
     ...STEPS.map((step) => ({
-      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key)),
+      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, SUMMARY_GROUPS[step.key] ?? null),
       description: step.step_type.description,
     })),
     // Polishing's defaults, as the seed has them: in-house, one check, Scratch (a rework at the same step) and 12 minutes.
     {
-      ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),
+      ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", SUMMARY_GROUPS.polishing!),
       doneBy: "workspace",
       expectedMinutes: "12",
       config: {
@@ -734,7 +747,7 @@ export function createWorkflowsStore(
           // `priced` is as the step type has it: the fake's production leaves it off every step.
           steps: STEPS.map((step) => ({
             ...structuredClone(step),
-            step_type: { ...step.step_type, priced: PRICED_STEPS.has(step.key) },
+            step_type: { ...step.step_type, priced: step.key in SUMMARY_GROUPS },
           })),
           payout_step: "finish",
         },
@@ -768,7 +781,7 @@ export function createWorkflowsStore(
   });
 
   /** A step type as the 409 `name_taken` of a step type's `POST` and `PATCH` carries it: no defaults, no usage. */
-  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
+  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: isPriced(type), active: type.active });
 
   /** A defect as the 409 `name_taken` of a defect's `POST` and `PATCH` carries it: no defaults. */
   const takenDefect = (defect: DefectRecord): NameTakenDefect => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
@@ -828,7 +841,7 @@ export function createWorkflowsStore(
       id: type.id,
       key: type.key,
       name: type.name,
-      priced: type.priced,
+      priced: isPriced(type),
       active: type.active,
       description: type.description,
       done_by: type.doneBy,
@@ -858,7 +871,7 @@ export function createWorkflowsStore(
     id: type.id,
     key: type.key,
     name: type.name,
-    priced: type.priced,
+    priced: isPriced(type),
     active: type.active,
     description: type.description,
     done_by: type.doneBy,
@@ -963,6 +976,9 @@ export function createWorkflowsStore(
   };
 
   return {
+    /** The step type records themselves, for the pricing store: it prices them in place, so both stores agree on `priced`. */
+    stepTypeRecords: (): StepTypeRecord[] => stepTypes,
+
     /** `GET /workflow/workflows` (`workflows.service.ts:92-97`): every workflow by key, with its current version's size and what uses it. */
     list(): Answer<{ data: WorkflowSummary[] }> {
       const data = [...records].sort((a, b) => a.key.localeCompare(b.key)).map(summaryOf);
@@ -1271,7 +1287,7 @@ export function createWorkflowsStore(
         const refused = checkDefaults(input, null);
         if (refused) return refused;
         const type: StepTypeRecord = {
-          ...newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(input.name, "step"), new Set(stepTypes.map((one) => one.key))), input.name, false),
+          ...newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(input.name, "step"), new Set(stepTypes.map((one) => one.key))), input.name, null),
           description: input.description,
           doneBy: input.doneBy,
           requiredSkillId: input.requiredSkillId,

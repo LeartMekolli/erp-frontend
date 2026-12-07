@@ -21,6 +21,7 @@ import {
   PARTNER,
   PEOPLE_ADMIN,
   PEOPLE_READER,
+  PRICING_EDITOR,
   ROLE_READER,
   SALES_LEAD,
   SALES_ROLE_ID,
@@ -178,6 +179,16 @@ describe("fake erp-api people routes", () => {
     expect(admin.permissions).not.toContain("payment.read");
     const partner = await (await (await signedIn(PARTNER.email))("GET", "/me")).json();
     expect(partner).toMatchObject({ roles: [], is_owner: false });
+  });
+
+  it("lists the permissions with what erp-api's catalogue says each one requires", async () => {
+    const { data } = (await (await (await signedIn(STAFF.email))("GET", "/permissions")).json()) as { data: { key: string; requires: string[] }[] };
+    const requires = (key: string) => data.find((permission) => permission.key === key)?.requires;
+    expect(requires("pricing.read")).toEqual(["catalog.read"]);
+    expect(requires("pricing.write")).toEqual(["pricing.read", "workflow.read"]);
+    expect(requires("workflow.write")).toEqual(["workflow.read", "catalog.read"]);
+    expect(WORKFLOW_EDITOR.permissions).toContain("catalog.read");
+    expect(PRICING_EDITOR.permissions).toEqual(["pricing.read", "pricing.write", "workflow.read", "catalog.read"]);
   });
 
   it("refuses a key a list doesn't know as a validation problem", async () => {

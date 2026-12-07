@@ -25,6 +25,7 @@ import { createPartnerDashboardStore } from "./partner-dashboard";
 import { createPartnerJobsStore } from "./partner-jobs";
 import { createPartnersStore } from "./partners";
 import { createPeopleStore } from "./people";
+import { createPricingStore } from "./pricing";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
@@ -220,6 +221,9 @@ export function createFakeState(now: () => number = Date.now) {
     sopFiles,
   );
 
+  /** Prices the workflows store's own step type records, so a step priced here is priced there too. */
+  const pricing = createPricingStore(workflows.stepTypeRecords, catalog);
+
   /** A file version for quoting: its file's owner and name, and its status as it is (reading it here measures nothing). */
   function fileVersion(versionId: string): QuoteFile | null {
     for (const file of files.values()) {
@@ -279,6 +283,7 @@ export function createFakeState(now: () => number = Date.now) {
     quotes,
     people,
     workflows,
+    pricing,
 
     /** Suspends a workshop: `/partner-portal/me` says so, and its accept and decline routes answer 403. */
     suspendPartner(id: string): void {
