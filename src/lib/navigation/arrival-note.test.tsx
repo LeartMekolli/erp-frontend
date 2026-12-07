@@ -1,8 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { StrictMode, useEffect, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { leaveArrivalNote, resetArrivalNotes, useArrivalNote, type ArrivalNote } from "./arrival-note";
+import { ARRIVAL_NOTE_MAX_AGE_MS, leaveArrivalNote, resetArrivalNotes, useArrivalNote, type ArrivalNote } from "./arrival-note";
 
 afterEach(() => resetArrivalNotes());
 
@@ -79,5 +79,51 @@ describe("useArrivalNote", () => {
     expect(calls).toBeLessThanOrEqual(2);
     act(() => leaveArrivalNote("/elsewhere", { placed: true }));
     expect(calls).toBeLessThanOrEqual(2);
+  });
+
+  describe("a note whose move never arrived", () => {
+    // Only the clock is faked: Testing Library's own timers stay real.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-05T10:00:00Z"));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("a fresh note is read", () => {
+      leaveArrivalNote("/orders/a", { placed: true });
+      vi.setSystemTime(Date.now() + ARRIVAL_NOTE_MAX_AGE_MS);
+      render(<Probe path="/orders/a" />);
+      expect(screen.getByText("placed")).toBeInTheDocument();
+    });
+
+    it("a note older than the limit is ignored and removed", () => {
+      leaveArrivalNote("/orders/a", { placed: true });
+      vi.setSystemTime(Date.now() + ARRIVAL_NOTE_MAX_AGE_MS + 1);
+      const late = render(<Probe path="/orders/a" />);
+      expect(screen.getByText("none")).toBeInTheDocument();
+      late.unmount();
+      // Gone for good, even if the clock were to go back.
+      vi.setSystemTime(Date.now() - ARRIVAL_NOTE_MAX_AGE_MS);
+      render(<Probe path="/orders/a" />);
+      expect(screen.getByText("none")).toBeInTheDocument();
+    });
+
+    it("a fresh note is still taken only once", () => {
+      leaveArrivalNote("/orders/a", { placed: true });
+      const first = render(<Probe path="/orders/a" />);
+      expect(screen.getByText("placed")).toBeInTheDocument();
+      first.unmount();
+      render(<Probe path="/orders/a" />);
+      expect(screen.getByText("none")).toBeInTheDocument();
+    });
+
+    it("a note left again restarts the clock", () => {
+      leaveArrivalNote("/orders/a", { placed: true });
+      vi.setSystemTime(Date.now() + ARRIVAL_NOTE_MAX_AGE_MS - 1);
+      leaveArrivalNote("/orders/a", { placed: true });
+      vi.setSystemTime(Date.now() + ARRIVAL_NOTE_MAX_AGE_MS - 1);
+      render(<Probe path="/orders/a" />);
+      expect(screen.getByText("placed")).toBeInTheDocument();
+    });
   });
 });

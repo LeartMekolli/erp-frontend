@@ -35,7 +35,8 @@ describe("partner job shape", () => {
   it("reads the partner's steps as its own, with named rework targets", () => {
     const [finish] = partnerRules(ringBand().read());
     expect(finish).toMatchObject({ key: "finish", partnerStep: true, reworkTargets: [{ key: "finish", name: "Finish" }], pass: { minPhotos: 1, commentRequired: false } });
-    expect(finish!.defects[0]).toMatchObject({ key: "scratch", reworkTo: "finish" });
+    expect(finish!.defects[0]).toMatchObject({ key: "scratch", reworkTo: "finish", description: "A visible line or mark on a finished surface." });
+    expect(finish!.description).toBe("Smooth the surface and remove casting marks before the check.");
   });
 
   it("opens each photo through its move", () => {

@@ -30,7 +30,15 @@ export type ArrivalNote = {
   workspace?: string;
 };
 
-const notes = new Map<string, ArrivalNote>();
+/**
+ * How long a note stays good, in milliseconds. A move inside AMI opens its page within a moment, even on a slow
+ * phone, so a note still waiting after this long belongs to a move that never arrived (the leave guard or the
+ * router stopped it). Ten seconds covers a slow client navigation on a slow device and is short enough that a
+ * later, unrelated visit to the same page never reads it.
+ */
+export const ARRIVAL_NOTE_MAX_AGE_MS = 10_000;
+
+const notes = new Map<string, { note: ArrivalNote; leftAt: number }>();
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 
@@ -43,8 +51,22 @@ function subscribe(listener: () => void): () => void {
 
 /** Leaves `note` for the page at `path`, replacing any note already there. Call it just before moving. */
 export function leaveArrivalNote(path: string, note: ArrivalNote): void {
-  notes.set(path, note);
+  notes.set(path, { note, leftAt: Date.now() });
   tell();
+}
+
+/**
+ * The note waiting for `path`, or null. One older than the limit is removed here and ignored. Removing it
+ * changes nothing a page can see (it already reads as none), so nobody is told.
+ */
+function freshNote(path: string): ArrivalNote | null {
+  const entry = notes.get(path);
+  if (entry === undefined) return null;
+  if (Date.now() - entry.leftAt > ARRIVAL_NOTE_MAX_AGE_MS) {
+    notes.delete(path);
+    return null;
+  }
+  return entry.note;
 }
 
 /**
@@ -70,7 +92,7 @@ export function resetArrivalNotes(): void {
 export function useArrivalNote(path: string, onArrive: (note: ArrivalNote) => void): void {
   const note = useSyncExternalStore(
     subscribe,
-    () => notes.get(path) ?? null,
+    () => freshNote(path),
     () => null,
   );
   const [handled, setHandled] = useState<ArrivalNote | null>(null);
@@ -81,7 +103,7 @@ export function useArrivalNote(path: string, onArrive: (note: ArrivalNote) => vo
 
   useEffect(() => {
     // Only this note: a newer one left meanwhile waits for its own render.
-    if (note === null || notes.get(path) !== note) return;
+    if (note === null || notes.get(path)?.note !== note) return;
     notes.delete(path);
     tell();
   }, [note, path]);

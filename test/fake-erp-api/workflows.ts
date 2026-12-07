@@ -174,10 +174,7 @@ const CONTENT_TYPE = new RegExp(`^${RESTRICTED_NAME}/${RESTRICTED_NAME}$`);
 const FILE_MAX_BYTES = 104_857_600;
 /**
  * A SOP upload that has finished: its bytes are in and the version no longer waits (`sop.controller.ts`).
- * The fake is deliberately ahead of erp-api here: on save, erp-api accepts a new SOP only while its version is
- * `uploaded` (`workflows.service.ts:467`), so one that has been measured is refused. That's a flaw in erp-api,
- * listed in `backend-todos.md` ("A new SOP is refused on save once erp-api has measured it"). Once it's fixed the
- * fake and erp-api agree; until then a new SOP's save can pass here and fail against the real API.
+ * erp-api's save accepts the same three (`FINISHED`, `workflows.service.ts`).
  */
 const FINISHED: readonly SopVersion["status"][] = ["uploaded", "measuring", "measured"];
 
@@ -695,7 +692,11 @@ export function createWorkflowsStore(
   });
 
   const stepTypes: StepTypeRecord[] = [
-    ...STEPS.map((step) => newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key))),
+    // Each with the description its workflow step carries (Finish has one), so both fakes agree.
+    ...STEPS.map((step) => ({
+      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key)),
+      description: step.step_type.description,
+    })),
     // Polishing's defaults, as the seed has them: in-house, one check, Scratch (a rework at the same step) and 12 minutes.
     {
       ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),

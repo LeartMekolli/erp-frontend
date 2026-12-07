@@ -39,7 +39,9 @@ export interface StepRules {
   key: string;
   name: string;
   checklist: ChecklistItem[];
-  defects: { id: string; key: string; name: string; outcome: WorkflowStep["defects"][number]["outcome"]; reworkTo: string | null }[];
+  /** What the step is for, as the partner reads it; only a partner's rules carry it. */
+  description?: string | null;
+  defects: { id: string; key: string; name: string; description?: string | null; outcome: WorkflowStep["defects"][number]["outcome"]; reworkTo: string | null }[];
   /** The steps a fail here may send a piece back to, with their names. */
   reworkTargets: { key: string; name: string }[];
   pass: Evidence;

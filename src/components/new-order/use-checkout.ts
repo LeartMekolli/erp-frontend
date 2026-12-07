@@ -95,10 +95,14 @@ export function useCheckout({
   // since `typed` is a new object each render. The saved address is erp-api's own and isn't delayed.
   const typedKey = typed === null ? null : JSON.stringify(typed);
   const settledKey = useDebouncedValue(typedKey, RATES_DELAY_MS);
-  const waiting = draft !== null && typedKey !== null && settledKey !== typedKey;
+  // Change opens the form on the saved address. Until a field differs from it, its methods are the saved
+  // address's, already loaded: nothing to wait for or ask again.
+  const savedTyped = saved === null ? null : orderAddress({ ...EMPTY_ADDRESS, ...saved });
+  const asSaved = typedKey !== null && savedTyped !== null && typedKey === JSON.stringify(savedTyped);
+  const waiting = draft !== null && typedKey !== null && !asSaved && settledKey !== typedKey;
   // While the typed address and its settled one differ, no rates apply: not the last address's, and not Place.
   const ratesFor = draft === null ? saved !== null : typedKey !== null && !waiting;
-  const rates = useShippingRates(customerId || null, typed, ratesFor);
+  const rates = useShippingRates(customerId || null, asSaved ? null : typed, ratesFor);
   // A disabled query can still hold another address's rates under the same key: only these count.
   const rateList = ratesFor ? rates.data : undefined;
 

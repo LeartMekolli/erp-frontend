@@ -101,6 +101,30 @@ describe("the partner's pieces list", () => {
     expect(within(dialog).getByRole("button", { name: "Instructions for Finish" })).toBeInTheDocument();
   });
 
+  it("shows what a step is for in its section and its move dialog", async () => {
+    renderPage();
+    const { section } = await sectionOf("Finish");
+    const text = "Smooth the surface and remove casting marks before the check.";
+    expect(within(section).getByText(text)).toBeInTheDocument();
+
+    await tick("Select 4/12");
+    await openFromBar("Pass");
+    const dialog = await screen.findByRole("dialog", { name: "Pass 1 piece at Finish" });
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
+  });
+
+  it("says what a picked defect is", async () => {
+    renderPage();
+    await tick("Select 4/12");
+    await openFromBar("Fail…");
+    const dialog = await screen.findByRole("dialog", { name: "Fail 1 piece at Finish" });
+    const defect = within(dialog).getByLabelText("Defect");
+    expect(defect).not.toHaveAccessibleDescription();
+
+    await userEvent.selectOptions(defect, "Scratch");
+    expect(defect).toHaveAccessibleDescription(expect.stringContaining("A visible line or mark on a finished surface."));
+  });
+
   it("keeps focus and the result at the step after a move", async () => {
     renderPage();
     await tick("Select 4/12");

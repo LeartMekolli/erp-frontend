@@ -84,6 +84,7 @@ function SectionView({
   useSectionPieces,
   onToggle,
   instructions,
+  description,
   result,
   lostLook,
   toggleRef,
@@ -95,6 +96,8 @@ function SectionView({
   useSectionPieces: UseSectionPieces;
   onToggle: () => void;
   instructions?: ReactNode;
+  /** What the step is for, shown while it's open; only a partner's rules carry it. */
+  description?: string | null;
   /**
    * What the last move from this step did, shown as a band under its heading. `null` keeps an empty
    * live region there, so the first result is read out; left out, the section has none (staff's pages).
@@ -154,6 +157,7 @@ function SectionView({
       )}
       {open && (
         <div className="pb-1">
+          {description && <p className="px-1 pb-2 text-sm break-words text-ink-2">{description}</p>}
           {pieces.isPending ? (
             <div role="status" aria-label={`Loading the pieces at ${section.name}`} className="h-11 animate-pulse rounded-lg bg-panel-soft motion-reduce:animate-none" />
           ) : pieces.isError && pieces.items.length === 0 ? (
@@ -326,6 +330,7 @@ export function PiecesTab(props: PiecesTabProps) {
             useSectionPieces={useSectionPieces}
             onToggle={() => setToggled((current) => ({ ...current, [section.id]: !open }))}
             instructions={section.stepKey !== null ? props.stepInstructions?.(section.stepKey) : undefined}
+            description={section.stepKey !== null ? props.rules(section.stepKey)?.description : undefined}
             result={props.focusAfterMove ? (resultAt !== null && section.stepKey === resultAt ? notice : null) : undefined}
             lostLook={props.lostLook ?? false}
             toggleRef={(button) => {

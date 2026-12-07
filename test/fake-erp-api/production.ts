@@ -104,6 +104,7 @@ const POROSITY = { defect_id: uuid("b3b3b3b3", 2), key: "porosity", name: "Poros
 export const STEPS: WorkflowStep[] = [
   step(0, "print", "Print"),
   step(1, "finish", "Finish", {
+    step_type: { id: uuid("b1b1b1b1", 2), key: "finish", name: "Finish", description: "Smooth the surface and remove casting marks before the check.", priced: false },
     checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no", required: true, passing_answer: true }],
     defects: [SCRATCH],
     rework_targets: ["finish"],
@@ -1085,7 +1086,8 @@ export function createProductionStore(now: () => number) {
           return {
             key: s.key,
             name: s.name,
-            description: null,
+            // erp-api reads the step type's description live (`partner-response.ts` `partnerStepRulesSchema`).
+            description: s.step_type.description,
             sop_file_version_id: s.sop_file_version_id,
             checklist: s.checklist,
             defects: s.defects.map((d) => ({ id: d.defect_id, key: d.key, name: d.name, description: d.description, outcome: d.outcome, rework_to: d.rework_to })),
