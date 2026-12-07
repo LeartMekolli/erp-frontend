@@ -93,6 +93,13 @@ function usualText(defect: Defect, target: MoveTarget, step: StepRules, path: Mo
   return `${usual} ${target.kind === "scrap" ? "Say why these are scrapped." : `Say why these go to ${target.step.name}.`}`;
 }
 
+/** Under the picked defect: what it is (only a partner's rules carry that), then, with a target, what usually happens. */
+function defectHint(defect: Defect | undefined, target: MoveTarget | undefined, step: StepRules, path: MoveDialogProps["path"]): string | undefined {
+  if (!defect) return undefined;
+  const parts = [defect.description, target ? usualText(defect, target, step, path) : null].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
 function MoveForm({
   kind,
   rules: step,
@@ -175,6 +182,7 @@ function MoveForm({
         <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
         <DialogDescription className="text-sm break-words text-ink-2 tabular-nums">{pieces.map((piece) => piece.label).join(", ")}</DialogDescription>
         {countsFor && <p className="text-caption font-medium text-ink">{`This counts for ${countsFor}`}</p>}
+        {step.description && <p className="text-sm break-words text-ink-2">{step.description}</p>}
         {instructions && <div className="self-start">{instructions}</div>}
       </div>
       <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate className="flex flex-col gap-5">
@@ -186,7 +194,7 @@ function MoveForm({
 
           {kind === "fail" && !noDefects && (
             <>
-              <Field id="move-defect" label="Defect" hint={target && defect ? usualText(defect, target, step, path) : undefined} error={errors.defectId?.message}>
+              <Field id="move-defect" label="Defect" hint={defectHint(defect, target, step, path)} error={errors.defectId?.message}>
                 {(props) => (
                   <NativeSelect {...props} {...register("defectId", { onChange: () => !target && setValue("changing", false) })}>
                     <option value="">Choose a defect</option>

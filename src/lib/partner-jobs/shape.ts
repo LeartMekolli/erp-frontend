@@ -25,8 +25,9 @@ export function partnerRules(job: PartnerJobDetail): StepRules[] {
   return job.steps.map((step: DetailStep) => ({
     key: step.key,
     name: step.name,
+    description: step.description,
     checklist: step.checklist,
-    defects: step.defects.map((defect) => ({ id: defect.id, key: defect.key, name: defect.name, outcome: defect.outcome, reworkTo: defect.rework_to })),
+    defects: step.defects.map((defect) => ({ id: defect.id, key: defect.key, name: defect.name, description: defect.description, outcome: defect.outcome, reworkTo: defect.rework_to })),
     reworkTargets: step.rework_targets,
     pass: { minPhotos: step.pass.min_photos, commentRequired: step.pass.comment_required },
     fail: { minPhotos: step.fail.min_photos, commentRequired: step.fail.comment_required },
