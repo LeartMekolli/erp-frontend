@@ -2,8 +2,10 @@
 export const WORKSPACE_HINT_COOKIE = "ami_workspace_hint";
 
 /**
- * First path segments AMI owns. Anything else in first place is read as a
- * workspace from an erp-api email link. Add every new top-level route here.
+ * First path segments AMI owns. Any other first segment followed by an email
+ * destination is read as a workspace from an erp-api email link, so a page of
+ * ours must be listed here (`/partner-portal/accept-invitation` is not a
+ * workspace). Add every new top-level route here.
  */
 export const APP_ROUTES: readonly string[] = [
   "",
@@ -37,13 +39,25 @@ export const APP_ROUTES: readonly string[] = [
 export const WORKSPACE_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
+ * The pages erp-api's emails and payment-provider returns link to in AMI
+ * (`modules/notifications/web-links.ts`: `webLink` builds `/accept-invitation`
+ * and `/reset-password`, `partnerPortalLink` builds `/partner-portal/:id/...`).
+ * Order and billing links in emails go to the customer site, never to AMI.
+ */
+export const EMAIL_DESTINATIONS: readonly string[] = ["accept-invitation", "reset-password", "partner-portal"];
+
+/**
  * erp-api builds links as `<WEB_URL>/{tenant}/...` when there are no
  * subdomains, so `/demo/accept-invitation` means workspace `demo`, page
- * `/accept-invitation`.
+ * `/accept-invitation`. The first segment counts as a workspace only when what
+ * follows it is one of those email destinations; any other path (a mistyped
+ * address such as `/stepz` or `/demo`) passes through untouched, so Next shows
+ * its not-found page and the session stays.
  */
 export function splitWorkspacePrefix(pathname: string): { workspace: string | null; path: string } {
-  const [, first = "", ...rest] = pathname.split("/");
-  if (APP_ROUTES.includes(first) || !WORKSPACE_SLUG.test(first)) return { workspace: null, path: pathname };
-  const path = `/${rest.join("/")}`;
-  return { workspace: first, path: path === "/" || path === "//" ? "/" : path };
+  const [, first = "", second = "", ...rest] = pathname.split("/");
+  if (APP_ROUTES.includes(first) || !WORKSPACE_SLUG.test(first) || !EMAIL_DESTINATIONS.includes(second)) {
+    return { workspace: null, path: pathname };
+  }
+  return { workspace: first, path: `/${[second, ...rest].join("/")}` };
 }

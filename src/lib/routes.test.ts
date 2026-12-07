@@ -38,12 +38,18 @@ describe("splitWorkspacePrefix", () => {
     });
   });
 
-  it("handles the bare workspace", () => {
-    expect(splitWorkspacePrefix("/demo")).toEqual({ workspace: "demo", path: "/" });
-    expect(splitWorkspacePrefix("/demo/")).toEqual({ workspace: "demo", path: "/" });
+  it("strips a workspace from the reset link", () => {
+    expect(splitWorkspacePrefix("/demo/reset-password")).toEqual({ workspace: "demo", path: "/reset-password" });
   });
 
-  it.each(["/", "/sign-in", "/partner-portal/abc", "/orders/1", "/billing", "/workflows", "/workflows/abc", "/session/refresh", "/accept-invitation"])(
+  it.each(["/demo", "/demo/", "/stepz", "/order", "/stepz/abc", "/demo/orders/1", "/demo/billing"])(
+    "leaves the mistyped or unlinked address %s alone",
+    (path) => {
+      expect(splitWorkspacePrefix(path)).toEqual({ workspace: null, path });
+    },
+  );
+
+  it.each(["/", "/sign-in", "/partner-portal/abc", "/partner-portal/accept-invitation", "/orders/1", "/billing", "/workflows", "/workflows/abc", "/session/refresh", "/accept-invitation"])(
     "keeps AMI's own route %s",
     (path) => {
       expect(splitWorkspacePrefix(path)).toEqual({ workspace: null, path });
