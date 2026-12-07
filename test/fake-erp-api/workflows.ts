@@ -695,7 +695,11 @@ export function createWorkflowsStore(
   });
 
   const stepTypes: StepTypeRecord[] = [
-    ...STEPS.map((step) => newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key))),
+    // Each with the description its workflow step carries (Finish has one), so both fakes agree.
+    ...STEPS.map((step) => ({
+      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key)),
+      description: step.step_type.description,
+    })),
     // Polishing's defaults, as the seed has them: in-house, one check, Scratch (a rework at the same step) and 12 minutes.
     {
       ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),
