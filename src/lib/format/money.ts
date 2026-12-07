@@ -49,3 +49,21 @@ export function formatMoney(amount: string, currency: string): string {
   }
   return formatter.format(amount as Intl.StringNumericLiteral);
 }
+
+const rateFormatters = new Map<string, Intl.NumberFormat>();
+
+/**
+ * A price or rate in its own currency with every decimal erp-api sends (up to 6), never fewer than the currency's own
+ * (so `30` is `€30.00` and `0.000125` is `€0.000125`). The string goes to Intl as it is. Prices a customer pays use
+ * `formatMoney`, which rounds to cents.
+ */
+export function formatRate(amount: string, currency: string): string {
+  if (!AMOUNT.test(amount)) throw new Error(`Not a money amount: ${JSON.stringify(amount)}`);
+  let formatter = rateFormatters.get(currency);
+  if (!formatter) {
+    const minimumFractionDigits = new Intl.NumberFormat(LOCALE, { style: "currency", currency }).resolvedOptions().minimumFractionDigits ?? 2;
+    formatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency, minimumFractionDigits, maximumFractionDigits: 6 });
+    rateFormatters.set(currency, formatter);
+  }
+  return formatter.format(amount as Intl.StringNumericLiteral);
+}

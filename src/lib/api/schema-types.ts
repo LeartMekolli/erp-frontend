@@ -316,6 +316,34 @@ export type ProductSizing = CatalogProduct["sizing"];
 /** One option group with its values' keys and names, from `GET /catalog/option-groups`. */
 export type OptionGroup = JsonOk<"/catalog/option-groups", "get">["data"][number];
 
+/** `GET /pricing/step-types`: a step type with whether it is priced, has a default price and how many materials have their own. */
+export type PricingStep = JsonOk<"/pricing/step-types", "get">["data"][number];
+
+/** Where a priced step's cost shows in the customer's summary. */
+export type QuoteGroup = NonNullable<PricingStep["summary_group"]>;
+
+/** What `PATCH /pricing/step-types/{id}` answers: the step type without its counts. */
+export type StepTypeResponse = JsonOk<"/pricing/step-types/{id}", "patch">;
+
+/** `GET /pricing/step-types/{id}/prices`: a step's default price first, then each material's own. */
+export type StepPrice = JsonOk<"/pricing/step-types/{id}/prices", "get">["data"][number];
+
+/** `PUT /pricing/step-types/{id}/prices`: the material (left out for the default), the failure allowance and the blocks. */
+export type StepPriceBody = JsonBody<"/pricing/step-types/{id}/prices", "put">;
+export type PriceBlock = StepPriceBody["blocks"][number];
+
+/** `GET /pricing/profile`: the workspace's margin, overhead per piece and how long quotes hold. */
+export type PricingProfile = JsonOk<"/pricing/profile", "get">;
+
+/** One material from `GET /catalog/materials`. */
+export type Material = JsonOk<"/catalog/materials", "get">["data"][number];
+
+/** One unit from `GET /catalog/units`. */
+export type Unit = JsonOk<"/catalog/units", "get">["data"][number];
+
+/** When a workflow step runs: always, or only when or unless one of some option values is picked. */
+export type WorkflowRuns = WorkflowStep["runs"];
+
 /** `GET /customers/{id}`: a customer with its group, payment terms and plan. */
 export type Customer = JsonOk<"/customers/{id}", "get">;
 
