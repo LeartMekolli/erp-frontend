@@ -217,6 +217,27 @@ describe("DeliverySection", () => {
     ]);
   });
 
+  it("keeps the saved address's methods when Change opens the form on it, until a field changes", async () => {
+    renderDelivery(LUNA_ID, giftSetQuote(LUNA_ID));
+    await userEvent.click(await screen.findByRole("radio", { name: "Courier · €12.00" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change address" }));
+
+    // The same address in the form: no wait, no new request, the picked method stays.
+    expect(screen.queryByText("Loading the shipping methods…")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Courier · €12.00" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Place order" })).toHaveAttribute("aria-disabled", "false");
+    expect(await sentTo("/orders/shipping-rates")).toEqual([{ customer_id: LUNA_ID }]);
+
+    // A changed field is a new address, asked for once the typing pauses.
+    await userEvent.type(screen.getByRole("textbox", { name: /^Address line 2/ }), "Unit 4");
+    expect(screen.getByText("Loading the shipping methods…")).toBeInTheDocument();
+    await screen.findByRole("radio", { name: "Courier · €12.00" });
+    expect(await sentTo("/orders/shipping-rates")).toEqual([
+      { customer_id: LUNA_ID },
+      { customer_id: LUNA_ID, address: expect.objectContaining({ name: "Luna Jewels", line2: "Unit 4" }) as unknown },
+    ]);
+  });
+
   it("shows the note count only once typing", async () => {
     renderDelivery(LUNA_ID, giftSetQuote(LUNA_ID));
     const note = await screen.findByRole("textbox", { name: "Note" });
@@ -293,6 +314,7 @@ describe("DeliverySection", () => {
     expect(place).toHaveAccessibleDescription("");
 
     await userEvent.click(screen.getByRole("button", { name: "Change address" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /^Address line 2/ }), "Unit 4");
     // Once the new address's methods are listed, Courier is not among them.
     expect(await screen.findByText("Pick a shipping method.")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Collect · €0.00" })).toBeInTheDocument();
