@@ -136,7 +136,8 @@ const PERCENT = /^-?\d{1,4}(\.\d{1,4})?$/;
 
 const AMOUNT_WORDS = "Use digits and a dot, with at most 6 decimals, like 0.85";
 
-const amountSchema = z.string().min(1, "Enter a number").regex(AMOUNT, AMOUNT_WORDS);
+/** An amount as erp-api takes it: digits and a dot, at most 6 decimals. Also checks the Workspace defaults' overhead. */
+export const amountSchema = z.string().min(1, "Enter a number").regex(AMOUNT, AMOUNT_WORDS);
 
 /** A percent from 0 to `max`, compared as digits so no percent passes through a float. */
 function percentWithin(value: string, max: number): boolean {
@@ -147,7 +148,8 @@ function percentWithin(value: string, max: number): boolean {
   return units < limit || (units === limit && !/[1-9]/.test(fraction));
 }
 
-const percentSchema = (max: number) =>
+/** A percent from 0 to `max`. Also checks the Workspace defaults' margin. */
+export const percentSchema = (max: number) =>
   z
     .string()
     .min(1, "Enter a number")
