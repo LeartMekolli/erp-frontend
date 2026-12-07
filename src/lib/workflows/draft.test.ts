@@ -303,7 +303,7 @@ describe("when a step runs", () => {
     const draft = edited(only(SILVER));
     expect(draft.changes).toHaveLength(1);
     expect(finish(draft).runs).toEqual({ when: "chosen", values: [SILVER] });
-    expect(changeText(draft.changes[0]!, stepsOf(draft))).toBe("Changed when Finish runs");
+    expect(changeText(draft.changes[0]!, stepsOf(draft))).toBe("Finish: when it runs changed");
 
     const back = withChange(draft, { kind: "runs", key: "finish", runs: { when: "always" } });
     expect(back.changes).toEqual([]);

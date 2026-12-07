@@ -93,6 +93,9 @@ export function PriceEditor({
   const messages = useRef<HTMLDivElement>(null);
   // Set by a refused save, used once by the effect below: only a refusal moves focus, not every edit that clears an error.
   const focusAfterRefusal = useRef(false);
+  // Set by Move and Remove: the cards are keyed by place, so the pressed button can unmount. "add" means the first Add a block button.
+  const focusAfterReorder = useRef<string | null>(null);
+  const addGroup = useRef<HTMLDivElement>(null);
 
   const units = [...context.units.values()];
   const materials = [...context.materials.values()];
@@ -115,6 +118,15 @@ export function PriceEditor({
     const target = first ? document.getElementById(first) : messages.current;
     target?.focus();
   }, [errors]);
+
+  // After Move or Remove, focus stays with the card the person was working on.
+  useEffect(() => {
+    const target = focusAfterReorder.current;
+    if (target === null) return;
+    focusAfterReorder.current = null;
+    if (target === "add") addGroup.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    else document.getElementById(target)?.focus();
+  }, [state.blocks]);
 
   function edit(next: EditorState, clear: "all" | "none" | number | "failure" = "none") {
     setState(next);
@@ -139,10 +151,17 @@ export function PriceEditor({
     if (to < 0 || to >= state.blocks.length) return;
     const blocks = [...state.blocks];
     [blocks[index], blocks[to]] = [blocks[to]!, blocks[index]!];
+    // The same button on the moved card, or the other one once the card reaches the top or bottom.
+    const atEdge = to === 0 || to === blocks.length - 1;
+    const same = direction < 0 ? "move-up" : "move-down";
+    const other = direction < 0 ? "move-down" : "move-up";
+    focusAfterReorder.current = fieldId(to, atEdge ? other : same);
     edit({ ...state, blocks }, "all");
   }
 
   function remove(index: number) {
+    const left = state.blocks.length - 1;
+    focusAfterReorder.current = left > 0 ? fieldId(Math.max(0, index - 1), "remove") : "add";
     edit({ ...state, blocks: state.blocks.filter((_, at) => at !== index) }, "all");
   }
 
@@ -263,7 +282,7 @@ export function PriceEditor({
         ))}
       </div>
 
-      <div role="group" aria-labelledby="price-add-label" className="flex flex-wrap items-center gap-2">
+      <div ref={addGroup} role="group" aria-labelledby="price-add-label" className="flex flex-wrap items-center gap-2">
         <span id="price-add-label" className="w-full text-caption font-medium text-ink">
           Add a block
         </span>

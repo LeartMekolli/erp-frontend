@@ -189,8 +189,12 @@ export function PriceSection({
       case "group":
         return <NoteLine tone="info">{`Saved. New quotes show ${stepName} under ${GROUP_LABEL[note.group]}.`}</NoteLine>;
       case "version": {
-        // Said once the step's workflows have been read, so the note names them.
-        if (!workflows) return null;
+        // Said once the step's workflows have been read, so the note names them. If they can't be read, it says the same without names.
+        if (!workflows) {
+          if (!stepType.isError) return null;
+          const verb = note.started ? "start" : "stop";
+          return <NoteLine tone="info">{`Quotes ${verb} charging ${stepName} once each workflow that uses it is saved as a new version.`}</NoteLine>;
+        }
         return (
           <NoteLine tone="info">
             <LinkedNote text={versionNote(stepName, note.started, workflows)} workflows={workflows} />

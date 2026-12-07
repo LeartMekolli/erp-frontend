@@ -87,7 +87,7 @@ export function DefaultsTab({ canWrite }: { canWrite: boolean }) {
 }
 
 const HELP = {
-  margin: "Added on top of what a piece costs.",
+  margin: "Added on top of what a piece costs, as profit.",
   overhead: "Added to every piece.",
   hours: "A quote keeps its price this long.",
 };

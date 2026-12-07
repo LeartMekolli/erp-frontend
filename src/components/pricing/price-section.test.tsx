@@ -95,6 +95,21 @@ describe("PriceSection", () => {
     expect(await screen.findByText(/Quotes stop charging Packing once/)).toBeInTheDocument();
   });
 
+  it("still says when quotes stop charging a step when its workflows can't be read", async () => {
+    startPricing("packing");
+    server.use(
+      http.get(`${FAKE_API_URL}/workflow/step-types/:id`, () =>
+        HttpResponse.json({ type: "about:blank", title: "Internal Server Error", status: 500 }, { status: 500 }),
+      ),
+    );
+    show(PRICING_EDITOR, "packing", "Packing");
+    await userEvent.click(await screen.findByRole("button", { name: "Stop pricing" }));
+
+    expect(
+      await screen.findByText("Quotes stop charging Packing once each workflow that uses it is saved as a new version."),
+    ).toBeInTheDocument();
+  });
+
   it("says a step stays priced when erp-api answers 409, and reads its prices again", async () => {
     startPricing("packing");
     const packing = idOf("packing");

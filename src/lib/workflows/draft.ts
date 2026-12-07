@@ -349,7 +349,7 @@ export function changeText(change: Change, steps: DraftStep[]): string {
     case "who":
       return `${name}: who does it changed`;
     case "runs":
-      return `Changed when ${name} runs`;
+      return `${name}: when it runs changed`;
   }
 }
 

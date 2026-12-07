@@ -206,7 +206,7 @@ describe("PricingPage: Workspace defaults", () => {
     expect(screen.getByLabelText("Overhead per piece")).toHaveValue("0");
     expect(screen.getByLabelText("Quotes hold for")).toHaveValue("4");
     expect(screen.getByText("4 hours")).toBeInTheDocument();
-    expect(screen.getByText("Added on top of what a piece costs.")).toBeInTheDocument();
+    expect(screen.getByText("Added on top of what a piece costs, as profit.")).toBeInTheDocument();
     expect(screen.getByText("Added to every piece.")).toBeInTheDocument();
     expect(screen.getByText("A quote keeps its price this long.")).toBeInTheDocument();
   });

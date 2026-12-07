@@ -212,6 +212,50 @@ describe("PriceEditor", () => {
     expect(screen.getByRole("group", { name: "Fixed per piece" })).toBeInTheDocument();
   });
 
+  it("keeps a batch size as typed, and marks it on Save", async () => {
+    startPricing("packing");
+    show("packing", "Packing");
+    await userEvent.click(await screen.findByRole("button", { name: "Add a default price" }));
+    await userEvent.click(button("Batch"));
+    const size = field("Batch pieces per batch");
+    await userEvent.clear(size);
+    await userEvent.type(size, "1a");
+    expect(size).toHaveValue("1a");
+
+    await userEvent.click(button("Save price"));
+    expect(await screen.findByText("Use a whole number from 1 to 10000")).toBeInTheDocument();
+    expect(field("Batch pieces per batch")).toHaveValue("1a");
+  });
+
+  it("keeps focus on the card that was moved, and near the one that was removed", async () => {
+    startPricing("packing");
+    show("packing", "Packing");
+    await userEvent.click(await screen.findByRole("button", { name: "Add a default price" }));
+    await userEvent.click(button("Fixed per piece"));
+    await userEvent.click(button("Setup per run"));
+    await userEvent.click(button("Labour"));
+
+    // Fixed, Setup, Labour. Into the middle, the same button stays focused on the moved card.
+    await userEvent.click(button("Move Labour up"));
+    expect(button("Move Labour up")).toHaveFocus();
+    // Fixed, Labour, Setup. At the top Move up is disabled, so focus goes to Move down.
+    await userEvent.click(button("Move Labour up"));
+    expect(button("Move Labour down")).toHaveFocus();
+    // Labour, Fixed, Setup. At the bottom Move down is disabled, so focus goes to Move up.
+    await userEvent.click(button("Move Fixed per piece down"));
+    expect(button("Move Fixed per piece up")).toHaveFocus();
+
+    // Labour, Setup, Fixed. Removing a card focuses the Remove button of the card before it.
+    await userEvent.click(button("Remove Fixed per piece"));
+    expect(button("Remove Setup per run")).toHaveFocus();
+    // Labour, Setup. Removing the first card focuses the new first card's.
+    await userEvent.click(button("Remove Labour"));
+    expect(button("Remove Setup per run")).toHaveFocus();
+    // With no card left, focus goes to the first Add a block button.
+    await userEvent.click(button("Remove Setup per run"));
+    expect(button("Material")).toHaveFocus();
+  });
+
   it("leaves without asking when nothing changed, and asks first when something did", async () => {
     startPricing("packing");
     const dirty = vi.fn();

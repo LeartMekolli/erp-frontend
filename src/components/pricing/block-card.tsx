@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, Trash2, TriangleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -327,6 +327,8 @@ function BatchFields({
 }) {
   const lost = block.material;
   const lostUnits = units.filter((unit) => MASS_OR_VOLUME.includes(unit.dimension));
+  // The block holds the size as a number, so the field keeps what was typed ("1a" stays "1a" until Save marks it).
+  const [sizeText, setSizeText] = useState(() => (Number.isNaN(block.size) ? "" : String(block.size)));
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -334,8 +336,11 @@ function BatchFields({
           place={place}
           field="size"
           label="Pieces per batch"
-          value={Number.isNaN(block.size) ? "" : String(block.size)}
-          onChange={(value) => onChange({ ...block, size: /^\d+$/.test(value) ? Number(value) : Number.NaN })}
+          value={sizeText}
+          onChange={(value) => {
+            setSizeText(value);
+            onChange({ ...block, size: /^\d+$/.test(value) ? Number(value) : Number.NaN });
+          }}
         />
         <TextField
           place={place}
@@ -457,13 +462,13 @@ export function BlockCard({
           <span className="text-caption text-ink-2">{WHAT[block.kind]}</span>
         </div>
         <div className="-mt-1 -mr-1 flex shrink-0">
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={index === 0} onClick={() => onMove(-1)} className={tool}>
+          <Button id={fieldId(index, "move-up")} type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={index === 0} onClick={() => onMove(-1)} className={tool}>
             <ArrowUp aria-hidden />
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} disabled={index === count - 1} onClick={() => onMove(1)} className={tool}>
+          <Button id={fieldId(index, "move-down")} type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} disabled={index === count - 1} onClick={() => onMove(1)} className={tool}>
             <ArrowDown aria-hidden />
           </Button>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} onClick={onRemove} className={tool}>
+          <Button id={fieldId(index, "remove")} type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} onClick={onRemove} className={tool}>
             <Trash2 aria-hidden />
           </Button>
         </div>

@@ -113,7 +113,7 @@ function RunsValues({
   const groups = useOptionGroups();
   return (
     <>
-      <p className="text-ink-2">{mode === "chosen" ? "Pick the values that make this step run." : "Pick the values that make this step stay out."}</p>
+      <p className="text-ink-2">{mode === "chosen" ? "Pick the values that make this step run." : "Pick the values that make this step be skipped."}</p>
       {picked.length === 0 && <p className="text-ink-2">Until one is picked, the step runs always.</p>}
       {groups.isPending && (
         <p role="status" className="text-ink-2">

@@ -54,7 +54,7 @@ function NoDefaultPrice() {
   );
 }
 
-const whoText =(step: StepTypeListItem) => (step.done_by === "partner" ? "A partner" : "In-house");
+const whoText = (step: StepTypeListItem) => (step.done_by === "partner" ? "A partner" : "In-house");
 
 /** A count in a column: the number, or a dash that a screen reader hears as "None". */
 function Count({ n }: { n: number }) {
