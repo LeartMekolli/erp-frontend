@@ -39,7 +39,7 @@ export interface StepPanelProps {
   /** Step names by key, for where a defect or a rework target sends a piece. */
   stepNames: Map<string, string>;
   /** The steps now, in order: When a piece fails offers this step and the ones before it. */
-  order?: { key: string; name: string }[];
+  order?: { key: string; name: string; stepTypeId: string }[];
   /** Leave out the name, when the panel's own head already carries it. */
   hideTitle?: boolean;
   /** What erp-api refused about this step on the last save that no section owns, in its words. */
@@ -150,7 +150,7 @@ export function StepPanel({
     }
     if (section === "failing") {
       const at = order.findIndex((one) => one.key === step.key);
-      const here = at < 0 ? [{ key: step.key, name: step.name }] : order.slice(0, at + 1);
+      const here = at < 0 ? [{ key: step.key, name: step.name, stepTypeId: step.stepType.id }] : order.slice(0, at + 1);
       return (
         <FailingForm
           frame={around}
@@ -159,7 +159,11 @@ export function StepPanel({
           steps={here}
           later={at < 0 ? [] : order.slice(at + 1)}
           defects={defects}
-          onDone={done}
+          onDone={(value, notes) => {
+            // What adding a defect changed from its usual settings stays on the step, as Add step's notes do.
+            onChange({ kind: "section", key: step.key, section, value, ...(notes.length > 0 ? { notes } : {}) });
+            onOpen(null);
+          }}
           onCancel={close}
         />
       );
@@ -184,9 +188,17 @@ export function StepPanel({
         frame={around}
         value={{ customer: step.rules.customer, expected_minutes: step.rules.expected_minutes, sop: step.rules.sop }}
         stepName={step.name}
-        workflowId={workflowId}
-        stepKey={step.key}
-        saved={step.saved !== null}
+        sop={{
+          target: { area: "sop", workflowId },
+          unsavedText: "Saved with the next version",
+          // A step that isn't in a saved version has no how-to to open yet, so its name is plain.
+          link: (name) =>
+            step.saved === null ? (
+              <span className="font-medium text-ink [overflow-wrap:anywhere]">{name}</span>
+            ) : (
+              <SopLink workflowId={workflowId} stepKey={step.key} name={name} />
+            ),
+        }}
         onDone={done}
         onCancel={close}
       />
@@ -254,6 +266,13 @@ export function StepPanel({
         )}
       </div>
 
+      {step.stepType.description !== null && step.stepType.description !== "" && (
+        <div className="flex flex-col gap-0.5 text-sm">
+          <p className="text-caption text-ink-2">{"From the step's usual settings"}</p>
+          <p className="text-ink [overflow-wrap:anywhere]">{step.stepType.description}</p>
+        </div>
+      )}
+
       <dl className="flex flex-col divide-y divide-line text-sm">
         <Fact label="Who does it">
           {editable ? <WhoSwitch value={step.doneBy} disabled={waiting} onPick={(doneBy) => onChange({ kind: "who", key: step.key, doneBy })} /> : step.doneBy === "partner" ? "Partner" : "In-house"}
@@ -275,6 +294,17 @@ export function StepPanel({
           </Fact>
         )}
       </dl>
+
+      {step.notes.length > 0 && (
+        <div role="status" aria-label="What couldn't be added" className="flex flex-col gap-2 rounded-xl bg-late/10 px-3.5 py-3 text-sm text-late-ink">
+          {step.notes.map((text) => (
+            <p key={text} className="flex items-start gap-2 [overflow-wrap:anywhere]">
+              <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {text}
+            </p>
+          ))}
+        </div>
+      )}
 
       {problems.length > 0 && (
         <div role="alert" className="flex flex-col gap-3 rounded-xl bg-late/10 px-3.5 py-3 text-sm text-late-ink">
@@ -358,11 +388,11 @@ function WhoSwitch({ value, disabled, onPick }: { value: DoneBy; disabled: boole
   );
 }
 
-function Lines({ children }: { children: ReactNode }) {
+export function Lines({ children }: { children: ReactNode }) {
   return <ul className="flex flex-col divide-y divide-line text-sm">{children}</ul>;
 }
 
-function Line({ label, text }: { label: string; text: ReactNode }) {
+export function Line({ label, text }: { label: string; text: ReactNode }) {
   return (
     <li className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <span className="font-medium text-ink [overflow-wrap:anywhere]">{label}</span>

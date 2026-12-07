@@ -4,6 +4,7 @@ import type { StepTypeRef, WorkflowDetail } from "@/lib/api/schema-types";
 
 import { STEPS, WORKFLOW } from "../../../test/fake-erp-api/production";
 import { EMPTY_RULES, rulesOf } from "./rules";
+import type { StepRules } from "./rules";
 import {
   added,
   changeText,
@@ -29,9 +30,9 @@ function detail(steps = STEPS, payout: string | null = "finish"): WorkflowDetail
   } as WorkflowDetail;
 }
 
-const ENGRAVING: StepTypeRef = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", priced: false };
+const ENGRAVING: StepTypeRef = { id: "11111111-1111-4111-8111-111111111111", key: "engraving", name: "Engraving", description: null, priced: false };
 
-const add: Change = { kind: "add", key: "engraving", stepType: ENGRAVING, doneBy: "workspace" };
+const add: Change = { kind: "add", key: "engraving", stepType: ENGRAVING, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), notes: [] };
 
 const keys = (draft: Draft) => stepsOf(draft).map((step) => step.key);
 
@@ -188,7 +189,7 @@ describe("changes that add up to nothing", () => {
 
   it("doesn't call a removed step brought back under its key unchanged: its saved rules are gone", () => {
     const packing = draftFrom(detail()).base.find((step) => step.key === "packing")!;
-    const back: Change = { kind: "add", key: "packing", stepType: packing.stepType, doneBy: packing.doneBy };
+    const back: Change = { kind: "add", key: "packing", stepType: packing.stepType, doneBy: packing.doneBy, rules: structuredClone(EMPTY_RULES), notes: [] };
     expect(edited({ kind: "remove", key: "packing" }, back).changes).toHaveLength(2);
   });
 });
@@ -430,6 +431,62 @@ describe("a step's rules", () => {
         sampling: step.sampling,
       })),
     );
+  });
+});
+
+describe("an add that carries the step type's usual settings", () => {
+  const copied: StepRules = {
+    ...structuredClone(EMPTY_RULES),
+    checklist: [SURFACE],
+    defects: [{ defect_id: "55555555-5555-4555-8555-555555555555", name: "Scratch", outcome: "rework", rework_to: "engraving" }],
+    rework_targets: ["engraving"],
+    pass: { min_photos: 1, comment_required: true },
+    sop: { file_id: "f1", file_version_id: "66666666-6666-4666-8666-666666666666", name: "How to engrave", unsaved: true },
+  };
+  const withCopy: Change = { kind: "add", key: "engraving", stepType: ENGRAVING, doneBy: "workspace", rules: copied, notes: ["Porosity is turned off, so it wasn't added."] };
+  const engraving = (draft: Draft) => stepsOf(draft).find((step) => step.key === "engraving")!;
+
+  it("shows the copied rules and notes on the step", () => {
+    const step = engraving(edited(withCopy));
+    expect(step.rules).toEqual(copied);
+    expect(step.notes).toEqual(["Porosity is turned off, so it wasn't added."]);
+  });
+
+  it("sends the copied checklist, defects, rework targets and SOP version", () => {
+    const sent = stepsBody(edited(withCopy)).steps[4]!;
+    expect(sent).toMatchObject({
+      key: "engraving",
+      checklist: [SURFACE],
+      defects: [{ defect_id: "55555555-5555-4555-8555-555555555555", outcome: "rework", rework_to: "engraving" }],
+      rework_targets: ["engraving"],
+      pass: { min_photos: 1, comment_required: true },
+      sop_file_version_id: "66666666-6666-4666-8666-666666666666",
+    });
+    expect("runs" in sent).toBe(false);
+  });
+
+  it("is one change, and Undo takes the step, its rules and its notes away", () => {
+    const draft = edited(withCopy);
+    expect(draft.changes).toHaveLength(1);
+    const undone = undoLast(draft);
+    expect(undone.changes).toEqual([]);
+    expect(keys(undone)).toEqual(["print", "finish", "final_qc", "packing"]);
+    expect(stepsOf(undone).every((step) => step.notes.length === 0)).toBe(true);
+    expect(stepsBody(undone).steps.some((step) => step.key === "engraving")).toBe(false);
+  });
+
+  it("gives two adds of the same step type their own rules", () => {
+    const second: Change = { ...withCopy, key: "engraving_2" };
+    const draft = edited(withCopy, second, { kind: "section", key: "engraving", section: "checks", value: { checklist: [] } });
+    const steps = stepsOf(draft);
+    expect(steps.find((step) => step.key === "engraving")!.rules.checklist).toEqual([]);
+    expect(steps.find((step) => step.key === "engraving_2")!.rules.checklist).toEqual([SURFACE]);
+    expect(copied.checklist).toEqual([SURFACE]);
+    expect(steps.find((step) => step.key === "engraving_2")!.rules).not.toBe(copied);
+  });
+
+  it("gives a saved step no notes", () => {
+    expect(stepsOf(edited()).every((step) => step.notes.length === 0)).toBe(true);
   });
 });
 

@@ -21,7 +21,9 @@ export type UploadTarget =
     }
   | { area: "partner"; partnerId: string }
   /** A step's how-to document for a workflow. Any `type/subtype`; it is ready once completed (nothing is measured). */
-  | { area: "sop"; workflowId: string };
+  | { area: "sop"; workflowId: string }
+  /** A step type's how-to document, the same upload owned by the step type. Ready once completed, nothing is measured. */
+  | { area: "step-type-sop"; stepTypeId: string };
 
 /** The clients uploads go through; tests pass ones signed in to the fake erp-api. */
 export interface UploadClients {
@@ -154,6 +156,15 @@ export async function startUpload(clients: UploadClients, target: UploadTarget, 
     return { fileId: data.file.id, versionId: data.version.id, upload: data.upload };
   }
 
+  if (target.area === "step-type-sop") {
+    const { data, error, response } = await clients.api.POST("/workflow/step-types/{id}/sop-uploads", {
+      params: { path: { id: target.stepTypeId }, header: idempotencyHeader(key) },
+      body: declared,
+    });
+    if (!data) throw startFailure(error, response);
+    return { fileId: data.file.id, versionId: data.version.id, upload: data.upload };
+  }
+
   const { data, error, response } = await clients.api.POST("/files", {
     body: {
       ...declared,
@@ -226,6 +237,10 @@ export async function completeUpload(
     result = await clients.api.POST("/workflow/workflows/{id}/sop-uploads/{fileId}/versions/{versionId}/complete", {
       params: { path: { id: target.workflowId, fileId, versionId } },
     });
+  } else if (target.area === "step-type-sop") {
+    result = await clients.api.POST("/workflow/step-types/{id}/sop-uploads/{fileId}/versions/{versionId}/complete", {
+      params: { path: { id: target.stepTypeId, fileId, versionId } },
+    });
   } else {
     result = await clients.api.POST("/files/{id}/versions/{versionId}/complete", {
       params: { path: { id: fileId, versionId } },
@@ -240,7 +255,7 @@ export async function completeUpload(
 /** The file with its versions, newest first, for following the measuring. */
 export async function readFile(clients: UploadClients, target: UploadTarget, fileId: string): Promise<FileResponse> {
   // A SOP is never measured, so nothing reads it (`useUpload` is done once it is completed).
-  if (target.area === "sop") throw new Error("A step's how-to document has no measuring to read.");
+  if (target.area === "sop" || target.area === "step-type-sop") throw new Error("A step's how-to document has no measuring to read.");
   const { data, response } =
     target.area === "partner"
       ? await clients.partnerApi.GET("/partner-portal/partners/{partnerId}/files/{id}", {

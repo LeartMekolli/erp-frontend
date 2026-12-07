@@ -1,6 +1,6 @@
 /** A workflow's steps and rules in plain English. Pure: the screens ask for a line and print it. */
 
-import type { ChecklistItem, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
+import type { ChecklistItem, DefectUsage, StepTypeUsage, WorkflowSkill, WorkflowStep } from "@/lib/api/schema-types";
 import { formatDayMonth } from "@/lib/format/dates";
 
 import type { Change, DraftStep } from "./draft";
@@ -19,14 +19,9 @@ function usedList(items: string[]): string {
   return items.length >= 3 ? andList(items) : items.join(", ");
 }
 
-/** Where a step type is used, in order: workflows (once each), category chains, product chains, option values. */
+/** Where a step type is used: the workflows that have it, once each. */
 function usageItems(usage: StepTypeUsage): string[] {
-  return [
-    ...new Set(usage.workflows.map((use) => use.workflow.name)),
-    ...usage.categories.map((category) => `the ${category.name} chain`),
-    ...usage.products.map((product) => `the ${product.name} chain`),
-    ...usage.option_values.map((value) => `${value.option.name}: ${value.name}`),
-  ];
+  return [...new Set(usage.workflows.map((use) => use.workflow.name))];
 }
 
 /**
@@ -41,16 +36,50 @@ export function stepUsedIn(usage: StepTypeUsage, listName: string): { line: stri
   return { line: items.length === 0 ? null : usedList(items), renamed: [...new Set(renamed)] };
 }
 
-/** A defect's Used in cell: its steps by workflow ("Casting and Final QC in Cast metal parts"); null when nowhere. */
-export function defectUsedIn(usage: { workflows: { workflow: { name: string }; step: { name: string } }[] }): string | null {
+/**
+ * A defect's Used in cell: its steps by workflow ("Casting and Final QC in Cast metal parts"), then the step types
+ * whose usual defects have it ("Casting (usual)"); null when nowhere.
+ */
+export function defectUsedIn(usage: DefectUsage): string | null {
   const byWorkflow = new Map<string, string[]>();
   for (const use of usage.workflows) {
     const steps = byWorkflow.get(use.workflow.name) ?? [];
     if (!steps.includes(use.step.name)) steps.push(use.step.name);
     byWorkflow.set(use.workflow.name, steps);
   }
-  if (byWorkflow.size === 0) return null;
-  return [...byWorkflow].map(([workflow, steps]) => `${andList(steps)} in ${workflow}`).join(", ");
+  const parts = [...[...byWorkflow].map(([workflow, steps]) => `${andList(steps)} in ${workflow}`), ...usage.step_types.map((type) => `${type.name} (usual)`)];
+  return parts.length === 0 ? null : parts.join(", ");
+}
+
+/** What usually happens to a piece with a defect, as the Defects list says it: "Rework at Casting", "Rework at this step", "Scrap" or "Continue". */
+export function defectOutcomeText(defect: {
+  outcome: "rework" | "scrap" | "continue";
+  rework_to_step_type: { name: string; active?: boolean } | null;
+}): string {
+  switch (defect.outcome) {
+    case "rework": {
+      const target = defect.rework_to_step_type;
+      return target === null ? "Rework at this step" : `Rework at ${target.name}${target.active === false ? " (off)" : ""}`;
+    }
+    case "scrap":
+      return "Scrap";
+    case "continue":
+      return "Continue";
+  }
+}
+
+/**
+ * The names of the defects and step types whose usual settings send a rework to a step (["Porosity", "Polishing"]); empty when none do.
+ * Turning the step off doesn't change them: their reworks go back to the same step instead.
+ */
+export function reworkHereNames(usage: Pick<StepTypeUsage, "step_types" | "defects">): string[] {
+  return [...new Set([...usage.defects, ...usage.step_types].map((one) => one.name))];
+}
+
+/** The note in Turn off: whose usual settings rework at the step. Empty when nobody's do. */
+export function reworkHereText(usage: Pick<StepTypeUsage, "step_types" | "defects">): string | null {
+  const names = reworkHereNames(usage);
+  return names.length === 0 ? null : `${andList(names)}'s usual settings send reworks here; they'll go back to the same step instead`;
 }
 
 /** Why a step type can't be turned off yet. */

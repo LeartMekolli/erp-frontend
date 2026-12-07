@@ -6,7 +6,7 @@
 
 import type { SetStepsBody, StepInput, StepTypeRef, WorkflowDetail, WorkflowStep } from "@/lib/api/schema-types";
 
-import { EMPTY_RULES, rulesOf } from "./rules";
+import { rulesOf } from "./rules";
 import type { SectionKey, SectionValue, StepRules } from "./rules";
 
 export type DoneBy = "partner" | "workspace";
@@ -18,17 +18,20 @@ export interface DraftStep {
   doneBy: DoneBy;
   /** The step's rules as the draft has them: the saved ones to start with, then changed section by section. */
   rules: StepRules;
+  /** What the copy of the step type's usual settings left out or changed; empty for a saved step. */
+  notes: string[];
   /** The saved step this one started from; null for a step added in this draft. */
   saved: WorkflowStep | null;
 }
 
 export type Change =
-  | { kind: "add"; key: string; stepType: StepTypeRef; doneBy: DoneBy }
+  | { kind: "add"; key: string; stepType: StepTypeRef; doneBy: DoneBy; rules: StepRules; notes: string[] }
   | { kind: "move"; key: string; to: number }
   | { kind: "remove"; key: string }
   | { kind: "rename"; key: string; name: string }
   | { kind: "who"; key: string; doneBy: DoneBy }
-  | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey> }
+  // `notes` are what adding something in the section changed from its usual settings; they join the step's notes.
+  | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey>; notes?: string[] }
   | { kind: "payout"; key: string };
 
 export interface Draft {
@@ -62,6 +65,7 @@ export function draftFrom(workflow: WorkflowDetail): Draft {
       stepType: step.step_type,
       doneBy: step.done_by,
       rules: rulesOf(step),
+      notes: [],
       saved: step,
     })),
     payoutStep: version?.payout_step ?? null,
@@ -75,10 +79,18 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
   switch (change.kind) {
     case "add":
       if (at >= 0) return steps;
-      // EMPTY_RULES holds shared objects, so a new step gets its own copy.
+      // The change's rules may be shared with other adds or with EMPTY_RULES, so each replay gives the step its own copy.
       return [
         ...steps,
-        { key: change.key, name: change.stepType.name, stepType: change.stepType, doneBy: change.doneBy, rules: structuredClone(EMPTY_RULES), saved: null },
+        {
+          key: change.key,
+          name: change.stepType.name,
+          stepType: change.stepType,
+          doneBy: change.doneBy,
+          rules: structuredClone(change.rules),
+          notes: [...change.notes],
+          saved: null,
+        },
       ];
     case "move": {
       if (at < 0) return steps;
@@ -94,7 +106,18 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, doneBy: change.doneBy } : step));
     case "section":
       // A section's value is the part of the rules it owns: it replaces that part and leaves the rest.
-      return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, rules: { ...step.rules, ...change.value } } : step));
+      return at < 0
+        ? steps
+        : steps.map((step, index) =>
+            index === at
+              ? {
+                  ...step,
+                  rules: { ...step.rules, ...change.value },
+                  // A note already on the step isn't said twice.
+                  notes: [...step.notes, ...(change.notes ?? []).filter((note) => !step.notes.includes(note))],
+                }
+              : step,
+          );
     case "payout":
       // Which step is paid is not a property of a step: `chosenPayout` reads it from the changes.
       return steps;

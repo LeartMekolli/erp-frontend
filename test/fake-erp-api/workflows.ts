@@ -7,21 +7,27 @@
  * from a version that is no longer the current one, when a rework target is missing or after its step, when
  * a partner step needs a skill, or when the payout step isn't a partner step.
  *
+ * A step type also carries every default a workflow step is filled in with, a defect its outcome and rework step, and a
+ * step type may own an uploaded SOP (`workflow-step-types.service.ts`, `defects.service.ts`, `step-type-sop.controller.ts`).
+ *
  * Production keeps serving `/workflow/workflows/{id}/versions/{number}` and its pieces stay on version 1 of
  * "Standard production", the version this store starts with.
  */
 
 import type {
+  DefectDetail,
   DefectListItem,
+  NameTakenDefect,
+  NameTakenStepType,
   paths,
   SetStepsBody,
   SopRef,
   StepInput,
+  StepTypeDetail,
   StepTypeListItem,
   WorkflowDetail,
   WorkflowSkill,
   WorkflowStep,
-  WorkflowStepType,
   WorkflowSummary,
   WorkflowVersion,
 } from "../../src/lib/api/schema-types";
@@ -42,11 +48,17 @@ import {
 
 type DoneBy = WorkflowStep["done_by"];
 type CreateBody = { name: unknown; key?: unknown };
-type Named = { id: string; name: string };
+type Outcome = DefectDetail["outcome"];
+/** A skill without its usage: the part the people store knows. The workflows store adds `used_by`. */
+type SkillBase = Omit<WorkflowSkill, "used_by">;
 type StartSop = paths["/workflow/workflows/{id}/sop-uploads"]["post"]["responses"][201]["content"]["application/json"];
 type SopVersion = StartSop["version"];
-/** A defect as `POST` and `PATCH /workflow/defects` answer it: the list item without `used_by`. */
-type DefectView = Omit<DefectListItem, "used_by">;
+
+/** Who owns a SOP document: a workflow, or a step type (`sop-files.ts` `SopOwner`). */
+export interface SopOwner {
+  type: "workflow" | "step_type";
+  id: string;
+}
 
 /** One uploaded SOP document as the fake's file store knows it. */
 export interface SopFile {
@@ -55,19 +67,31 @@ export interface SopFile {
   kind: string;
   /** The workflow that owns the file, or null when something else does. */
   workflowId: string | null;
+  /** The step type that owns the file, or null when something else does. */
+  stepTypeId: string | null;
   status: SopVersion["status"];
 }
 
 /**
- * What the workflows store asks of the fake's file store: start and complete an upload that a workflow owns, find a
- * version by id, and sign a download link. `createFakeState` wires it to the same files `/files` uses, so the bytes go
- * to the same `__storage` route.
+ * What the workflows store asks of the fake's file store: start and complete an upload that a workflow or a step type
+ * owns, find a version by id, and sign a download link. `createFakeState` wires it to the same files `/files` uses, so
+ * the bytes go to the same `__storage` route.
  */
 export interface SopFiles {
-  start(workflowId: string, body: { name: string; content_type: string; size: number }, origin: string): StartSop;
-  complete(workflowId: string, fileId: string, versionId: string): SopVersion | { status: 404 | 409 };
+  start(owner: SopOwner, body: { name: string; content_type: string; size: number }, origin: string): StartSop;
+  complete(owner: SopOwner, fileId: string, versionId: string): SopVersion | { status: 404 | 409 };
   version(versionId: string): SopFile | null;
   downloadUrl(versionId: string): { url: string; expires_at: string };
+}
+
+/** What a step type fills a new workflow step with, apart from its description, who does it and its skill and duration. */
+interface StepTypeConfig {
+  checklist: StepTypeDetail["checklist"];
+  defects: { defectId: string; outcome: Outcome; reworkToStepTypeId: string | null }[];
+  pass: StepTypeDetail["pass"];
+  fail: StepTypeDetail["fail"];
+  customer: StepTypeDetail["customer"];
+  sampling: StepTypeDetail["sampling"];
 }
 
 interface StepTypeRecord {
@@ -76,6 +100,12 @@ interface StepTypeRecord {
   name: string;
   priced: boolean;
   active: boolean;
+  description: string | null;
+  doneBy: DoneBy;
+  requiredSkillId: string | null;
+  expectedMinutes: string | null;
+  sopFileVersionId: string | null;
+  config: StepTypeConfig;
 }
 
 interface DefectRecord {
@@ -83,6 +113,14 @@ interface DefectRecord {
   key: string;
   name: string;
   active: boolean;
+  description: string | null;
+  outcome: Outcome;
+  reworkToStepTypeId: string | null;
+}
+
+/** A step type with nothing set: done by a partner, no description, skill, duration, checks, defects, evidence, customer view or sampling. */
+function emptyConfig(): StepTypeConfig {
+  return { checklist: [], defects: [], pass: { ...NO_EVIDENCE }, fail: { ...NO_EVIDENCE }, customer: { visible: false }, sampling: null };
 }
 
 interface WorkflowRecord {
@@ -118,7 +156,7 @@ const SEEDED_SKILLS: ReadonlySet<string> = new Set([
 ]);
 
 /** The workspace's skills as `GET /workflow/skills` lists them when nothing else says: the seed's, Engraving archived. */
-const DEFAULT_SKILLS: readonly WorkflowSkill[] = [
+const DEFAULT_SKILLS: readonly SkillBase[] = [
   { id: ASSEMBLY_SKILL_ID, name: "Assembly", archived: false },
   { id: CASTING_SKILL_ID, name: "Casting", archived: false },
   { id: ENGRAVING_SKILL_ID, name: "Engraving", archived: true },
@@ -149,7 +187,21 @@ const PRINTED_PARTS = { id: uuid("3c111111", 2), name: "Printed parts" };
 /** The seed's step types that something prices: the print and the finish. Final QC and packing run in every piece's path. */
 const PRICED_STEPS: ReadonlySet<string> = new Set(["print", "finish"]);
 
+/**
+ * What the seed gives each defect (`seed-workflows.ts:155-157`). Porosity's rework goes back to casting in erp-api; the fake's
+ * workspace has no casting step type, so it goes back to the same step. Old crack has no defaults.
+ */
+const DEFECT_DEFAULTS: Record<string, Pick<DefectRecord, "description" | "outcome">> = {
+  porosity: { description: "Small holes or voids in a cast surface.", outcome: "rework" },
+  scratch: { description: "A visible line or mark on a finished surface.", outcome: "rework" },
+  crack: { description: "A split through the part; it can't be repaired.", outcome: "scrap" },
+};
+const SCRATCH_DEFECT_ID = DEFECTS.find((defect) => defect.key === "scratch")!.defect_id;
+
 const invalid = (errors: FieldError[]): Answer<never> => ({ ok: false, status: 400, errors });
+
+/** A 400 with a `detail` and the fields it names, as erp-api's `BadRequestException({ message, errors })` answers. */
+const refuse = (errors: FieldError[]): Answer<never> => ({ ok: false, status: 400, detail: errors.map((error) => error.message).join("; "), errors });
 
 const failure = (status: 403 | 404 | 409, detail: string, code?: string, extensions?: Record<string, unknown>): Answer<never> => ({
   ok: false,
@@ -212,6 +264,9 @@ function checkStep(step: StepInput, at: string, add: (path: string, message: str
   if (step.done_by !== undefined && step.done_by !== "partner" && step.done_by !== "workspace") {
     add(`${at}.done_by`, 'Invalid option: expected one of "partner"|"workspace"');
   }
+  if (step.runs !== undefined && step.runs?.when !== "always" && step.runs?.when !== "chosen" && step.runs?.when !== "not_chosen") {
+    add(`${at}.runs.when`, 'Invalid option: expected one of "always"|"chosen"|"not_chosen"');
+  }
   if (badOptionalUuid(step.required_skill_id)) add(`${at}.required_skill_id`, "Invalid UUID");
   if (badOptionalUuid(step.sop_file_version_id)) add(`${at}.sop_file_version_id`, "Invalid UUID");
   if (step.expected_minutes !== undefined && step.expected_minutes !== null && (typeof step.expected_minutes !== "string" || !AMOUNT.test(step.expected_minutes))) {
@@ -248,25 +303,249 @@ function checkStep(step: StepInput, at: string, add: (path: string, message: str
       if (new Set(step.defects.map((defect) => defect?.defect_id)).size !== step.defects.length) add(`${at}.defects`, "a defect must not repeat");
     }
   }
+  checkSettings(step, `${at}.`, add);
+}
+
+/** What a pass or a fail must bring, the sampling rule and the customer view: the same on a workflow step and on a step type's defaults. */
+function checkSettings(settings: Pick<StepInput, "pass" | "fail" | "sampling" | "customer">, prefix: string, add: (path: string, message: string) => void): void {
   for (const side of ["pass", "fail"] as const) {
-    const evidence = step[side];
+    const evidence = settings[side];
     if (evidence === undefined) continue;
-    if (!Number.isInteger(evidence?.min_photos) || evidence.min_photos < 0 || evidence.min_photos > 20) add(`${at}.${side}.min_photos`, "must be 0 to 20");
-    if (typeof evidence?.comment_required !== "boolean") add(`${at}.${side}.comment_required`, "Invalid input: expected boolean");
+    if (!Number.isInteger(evidence?.min_photos) || evidence.min_photos < 0 || evidence.min_photos > 20) add(`${prefix}${side}.min_photos`, "must be 0 to 20");
+    if (typeof evidence?.comment_required !== "boolean") add(`${prefix}${side}.comment_required`, "Invalid input: expected boolean");
   }
-  if (step.sampling !== undefined && step.sampling !== null) {
-    const { inspect, of_every } = step.sampling;
-    if (!Number.isInteger(inspect) || inspect < 1) add(`${at}.sampling.inspect`, "Too small: expected number to be >=1");
-    if (!Number.isInteger(of_every) || of_every < 1 || of_every > 100_000) add(`${at}.sampling.of_every`, "must be 1 to 100000");
-    if (Number.isInteger(inspect) && Number.isInteger(of_every) && inspect > of_every) add(`${at}.sampling.inspect`, "inspect must not be above of_every");
+  if (settings.sampling !== undefined && settings.sampling !== null) {
+    const { inspect, of_every } = settings.sampling;
+    if (!Number.isInteger(inspect) || inspect < 1) add(`${prefix}sampling.inspect`, "Too small: expected number to be >=1");
+    if (!Number.isInteger(of_every) || of_every < 1 || of_every > 100_000) add(`${prefix}sampling.of_every`, "must be 1 to 100000");
+    if (Number.isInteger(inspect) && Number.isInteger(of_every) && inspect > of_every) add(`${prefix}sampling.inspect`, "inspect must not be above of_every");
   }
-  if (step.customer !== undefined) {
-    if (step.customer?.visible === true) {
+  if (settings.customer !== undefined) {
+    if (settings.customer?.visible === true) {
       const shown: FieldError[] = [];
-      readName(step.customer.name, `${at}.customer.name`, shown);
+      readName(settings.customer.name, `${prefix}customer.name`, shown);
       for (const error of shown) add(error.path, error.message);
-    } else if (step.customer?.visible !== false) add(`${at}.customer.visible`, "Invalid input: expected boolean");
+    } else if (settings.customer?.visible !== false) add(`${prefix}customer.visible`, "Invalid input: expected boolean");
   }
+}
+
+const KIND_MESSAGE = 'Invalid option: expected one of "yes_no"|"choice"|"number"|"text"';
+
+/** One checklist item as `checklistItemSchema` has it (`workflow-config.ts:17-45`): its kind decides what else it needs. */
+function checkChecklistItem(item: unknown, at: string, add: (path: string, message: string) => void): void {
+  if (typeof item !== "object" || item === null) {
+    add(at, "Invalid input: expected object");
+    return;
+  }
+  const fields = item as Record<string, unknown>;
+  if (typeof fields.key !== "string" || !KEY.test(fields.key)) add(`${at}.key`, KEY_MESSAGE);
+  const label: FieldError[] = [];
+  readName(fields.label, `${at}.label`, label);
+  for (const error of label) add(error.path, error.message);
+  if (typeof fields.required !== "boolean") add(`${at}.required`, "Invalid input: expected boolean");
+  switch (fields.kind) {
+    case "yes_no":
+      if (typeof fields.passing_answer !== "boolean") add(`${at}.passing_answer`, "Invalid input: expected boolean");
+      break;
+    case "text":
+      break;
+    case "choice": {
+      const options = fields.options;
+      if (!Array.isArray(options)) add(`${at}.options`, "Invalid input: expected array");
+      else {
+        if (options.length < 2) add(`${at}.options`, "Too small: expected array to have >=2 items");
+        if (options.length > 20) add(`${at}.options`, "Too big: expected array to have <=20 items");
+        options.forEach((option: Record<string, unknown> | null, index) => {
+          const where = `${at}.options.${index}`;
+          if (typeof option?.key !== "string" || !KEY.test(option.key)) add(`${where}.key`, KEY_MESSAGE);
+          const named: FieldError[] = [];
+          readName(option?.label, `${where}.label`, named);
+          for (const error of named) add(error.path, error.message);
+          if (typeof option?.passing !== "boolean") add(`${where}.passing`, "Invalid input: expected boolean");
+        });
+        if (new Set(options.map((option: { key?: unknown } | null) => option?.key)).size !== options.length) add(`${at}.options`, "option keys must not repeat");
+      }
+      break;
+    }
+    case "number": {
+      const { unit, min, max } = fields;
+      if (unit !== undefined && unit !== null && (typeof unit !== "string" || unit.trim().length < 1 || unit.trim().length > 20)) add(`${at}.unit`, "must be 1 to 20 characters");
+      for (const [name, value] of [["min", min], ["max", max]] as const) {
+        if (value !== undefined && value !== null && (typeof value !== "string" || !AMOUNT.test(value))) add(`${at}.${name}`, "must be a decimal with at most 6 places, such as 0.85");
+      }
+      if (typeof min === "string" && typeof max === "string" && AMOUNT.test(min) && AMOUNT.test(max) && Number(min) > Number(max)) add(`${at}.min`, "min must not be above max");
+      break;
+    }
+    default:
+      add(`${at}.kind`, KIND_MESSAGE);
+  }
+}
+
+/** A checklist item as it is stored: its label trimmed, and a number's unit and limits set. */
+function checklistItemOf(item: StepTypeDetail["checklist"][number]): StepTypeDetail["checklist"][number] {
+  const label = item.label.trim();
+  return item.kind === "number"
+    ? { ...item, label, unit: item.unit?.trim() ?? null, min: item.min ?? null, max: item.max ?? null }
+    : { ...structuredClone(item), label };
+}
+
+/** What `POST` and `PUT /workflow/step-types` read from a body once it has passed (`workflow-config.ts:141-158`). */
+interface StepTypeInput {
+  name: string;
+  description: string | null;
+  doneBy: DoneBy;
+  requiredSkillId: string | null;
+  expectedMinutes: string | null;
+  sopFileVersionId: string | null;
+  config: StepTypeConfig;
+}
+
+const STEP_TYPE_FIELDS = ["name", "description", "done_by", "required_skill_id", "expected_minutes", "checklist", "defects", "pass", "fail", "customer", "sampling"];
+const OUTCOME_MESSAGE = 'Invalid option: expected one of "rework"|"scrap"|"continue"';
+const REWORK_ONLY = "only a rework names a step to go back to";
+
+/** The keys a strict object doesn't have, as one issue on the object itself. */
+function unknownKeys(body: Record<string, unknown>, allowed: readonly string[], errors: FieldError[]): void {
+  const extra = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (extra.length > 0) errors.push({ path: "", message: `Unrecognized key${extra.length > 1 ? "s" : ""}: ${extra.map((key) => `"${key}"`).join(", ")}` });
+}
+
+/** A description: left out or null is none, else trimmed text of 1 to 2000 characters (`descriptionSchema`). */
+function readDescription(value: unknown, errors: FieldError[]): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") {
+    errors.push({ path: "description", message: "Invalid input: expected string" });
+    return null;
+  }
+  const text = value.trim();
+  if (text.length < 1) errors.push({ path: "description", message: "Too small: expected string to have >=1 characters" });
+  if (text.length > 2000) errors.push({ path: "description", message: "Too big: expected string to have <=2000 characters" });
+  return text;
+}
+
+/** An outcome, `rework` when left out. */
+function readOutcome(value: unknown, path: string, errors: FieldError[]): Outcome {
+  if (value === undefined) return "rework";
+  if (typeof value !== "string" || !OUTCOMES.includes(value)) {
+    errors.push({ path, message: OUTCOME_MESSAGE });
+    return "rework";
+  }
+  return value as Outcome;
+}
+
+/** An optional uuid field: left out or null is none (the same step, for a rework). */
+function readOptionalUuid(value: unknown, path: string, errors: FieldError[]): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !UUID.test(value)) {
+    errors.push({ path, message: "Invalid UUID" });
+    return null;
+  }
+  return value;
+}
+
+/**
+ * Everything the Zod schemas of `POST` and `PUT /workflow/step-types` refuse on their own (`workflow-step-types.service.ts:23-31`):
+ * a strict object, then the defaults with what is left out reset, then a skill only on an in-house step. `withSop` is
+ * the replace body, which may name the instructions; a new step type has none.
+ */
+function readStepType(raw: unknown, withSop: boolean, errors: FieldError[]): StepTypeInput {
+  const empty: StepTypeInput = { name: "", description: null, doneBy: "partner", requiredSkillId: null, expectedMinutes: null, sopFileVersionId: null, config: emptyConfig() };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    errors.push({ path: "", message: "Invalid input: expected object" });
+    return empty;
+  }
+  const body = raw as Record<string, unknown>;
+  const before = errors.length;
+  const add = (path: string, message: string) => errors.push({ path, message });
+  unknownKeys(body, withSop ? [...STEP_TYPE_FIELDS, "sop_file_version_id"] : STEP_TYPE_FIELDS, errors);
+  const name = readName(body.name, "name", errors);
+  const description = readDescription(body.description, errors);
+
+  let doneBy: DoneBy = "partner";
+  if (body.done_by !== undefined) {
+    if (body.done_by === "partner" || body.done_by === "workspace") doneBy = body.done_by;
+    else add("done_by", 'Invalid option: expected one of "partner"|"workspace"');
+  }
+  const requiredSkillId = readOptionalUuid(body.required_skill_id, "required_skill_id", errors);
+  let expectedMinutes: string | null = null;
+  if (body.expected_minutes !== undefined && body.expected_minutes !== null) {
+    if (typeof body.expected_minutes !== "string" || !AMOUNT.test(body.expected_minutes)) add("expected_minutes", "must be a decimal with at most 6 places, such as 0.85");
+    else if (Number(body.expected_minutes) === 0) add("expected_minutes", "must be greater than 0");
+    else expectedMinutes = plainDecimal(body.expected_minutes);
+  }
+  const sopFileVersionId = withSop ? readOptionalUuid(body.sop_file_version_id, "sop_file_version_id", errors) : null;
+
+  let checklist: StepTypeDetail["checklist"] = [];
+  if (body.checklist !== undefined) {
+    if (!Array.isArray(body.checklist)) add("checklist", "Invalid input: expected array");
+    else {
+      if (body.checklist.length > 50) add("checklist", "Too big: expected array to have <=50 items");
+      body.checklist.forEach((item, index) => checkChecklistItem(item, `checklist.${index}`, add));
+      const keys = body.checklist.map((item: { key?: unknown } | null) => item?.key);
+      if (new Set(keys).size !== keys.length) add("checklist", "checklist keys must not repeat");
+      checklist = errors.length === before ? body.checklist.map(checklistItemOf) : [];
+    }
+  }
+
+  const listed: StepTypeConfig["defects"] = [];
+  if (body.defects !== undefined) {
+    if (!Array.isArray(body.defects)) add("defects", "Invalid input: expected array");
+    else {
+      if (body.defects.length > 50) add("defects", "Too big: expected array to have <=50 items");
+      body.defects.forEach((entry: Record<string, unknown> | null, index) => {
+        const where = `defects.${index}`;
+        if (typeof entry?.defect_id !== "string" || !UUID.test(entry.defect_id)) add(`${where}.defect_id`, "Invalid UUID");
+        const outcome = readOutcome(entry?.outcome, `${where}.outcome`, errors);
+        const reworkTo = readOptionalUuid(entry?.rework_to_step_type_id, `${where}.rework_to_step_type_id`, errors);
+        if (reworkTo !== null && outcome !== "rework") add(`${where}.rework_to_step_type_id`, REWORK_ONLY);
+        listed.push({ defectId: String(entry?.defect_id), outcome, reworkToStepTypeId: reworkTo });
+      });
+      if (new Set(listed.map((entry) => entry.defectId)).size !== listed.length) add("defects", "a defect must not repeat");
+    }
+  }
+
+  checkSettings(body as unknown as Pick<StepInput, "pass" | "fail" | "sampling" | "customer">, "", add);
+  if (requiredSkillId !== null && doneBy !== "workspace") add("required_skill_id", "only an in-house step can require a skill");
+
+  const { pass, fail, sampling, customer } = body as unknown as Pick<StepInput, "pass" | "fail" | "sampling" | "customer">;
+  return {
+    name,
+    description,
+    doneBy,
+    requiredSkillId,
+    expectedMinutes,
+    sopFileVersionId,
+    config: {
+      checklist,
+      defects: listed,
+      pass: { ...(pass ?? NO_EVIDENCE) },
+      fail: { ...(fail ?? NO_EVIDENCE) },
+      customer: customer?.visible === true ? { visible: true, name: String(customer.name).trim(), email: customer.email ?? false } : { visible: false },
+      sampling: sampling ? { ...sampling } : null,
+    },
+  };
+}
+
+/** The body of `POST` and `PUT /workflow/defects` (`workflow-config.ts:176-182`); a new defect may also name its `key`. */
+function readDefect(raw: unknown, withKey: boolean, errors: FieldError[]) {
+  const empty = { name: "", key: undefined as string | undefined, description: null as string | null, outcome: "rework" as Outcome, reworkToStepTypeId: null as string | null };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    errors.push({ path: "", message: "Invalid input: expected object" });
+    return empty;
+  }
+  const body = raw as Record<string, unknown>;
+  unknownKeys(body, withKey ? ["key", "name", "description", "outcome", "rework_to_step_type_id"] : ["name", "description", "outcome", "rework_to_step_type_id"], errors);
+  let key: string | undefined;
+  if (withKey && body.key !== undefined) {
+    if (typeof body.key !== "string" || !KEY.test(body.key)) errors.push({ path: "key", message: KEY_MESSAGE });
+    else key = body.key;
+  }
+  const name = readName(body.name, "name", errors);
+  const description = readDescription(body.description, errors);
+  const outcome = readOutcome(body.outcome, "outcome", errors);
+  const reworkToStepTypeId = readOptionalUuid(body.rework_to_step_type_id, "rework_to_step_type_id", errors);
+  if (reworkToStepTypeId !== null && outcome !== "rework") errors.push({ path: "rework_to_step_type_id", message: REWORK_ONLY });
+  return { name, key, description, outcome, reworkToStepTypeId };
 }
 
 /**
@@ -326,6 +605,7 @@ function stepFrom(
   position: number,
   type: StepTypeRecord,
   doneBy: DoneBy,
+  runs: WorkflowStep["runs"],
   defects: ReadonlyMap<string, DefectRecord>,
   sopOf: (versionId: string) => SopRef | null,
 ): WorkflowStep {
@@ -334,13 +614,14 @@ function stepFrom(
     position,
     key: input.key,
     name: input.name.trim(),
-    step_type: { id: type.id, key: type.key, name: type.name, priced: type.priced },
+    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: type.priced },
+    runs: structuredClone(runs),
     checklist: (input.checklist ?? []).map((item) =>
       item.kind === "number" ? { ...item, unit: item.unit ?? null, min: item.min ?? null, max: item.max ?? null } : structuredClone(item),
     ),
     defects: (input.defects ?? []).map((defect) => {
       const known = defects.get(defect.defect_id)!;
-      return { defect_id: defect.defect_id, key: known.key, name: known.name, outcome: defect.outcome, rework_to: defect.rework_to ?? null };
+      return { defect_id: defect.defect_id, key: known.key, name: known.name, description: known.description, outcome: defect.outcome, rework_to: defect.rework_to ?? null };
     }),
     rework_targets: [...(input.rework_targets ?? [])],
     pass: { ...(input.pass ?? NO_EVIDENCE) },
@@ -393,25 +674,49 @@ const byName = <T extends { name: string; id: string }>(a: T, b: T) => a.name.lo
 export function createWorkflowsStore(
   now: () => number | Date,
   isUsableSkill: (id: string) => boolean = (id) => SEEDED_SKILLS.has(id),
-  listSkills: () => readonly WorkflowSkill[] = () => DEFAULT_SKILLS,
+  listSkills: () => readonly SkillBase[] = () => DEFAULT_SKILLS,
   files: SopFiles = noFiles(now),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
 
+  const newStepType = (id: string, key: string, name: string, priced: boolean): StepTypeRecord => ({
+    id,
+    key,
+    name,
+    priced,
+    active: true,
+    description: null,
+    doneBy: "partner",
+    requiredSkillId: null,
+    expectedMinutes: null,
+    sopFileVersionId: null,
+    config: emptyConfig(),
+  });
+
   const stepTypes: StepTypeRecord[] = [
-    ...STEPS.map((step) => ({ id: step.step_type.id, key: step.step_type.key, name: step.step_type.name, priced: PRICED_STEPS.has(step.key), active: true })),
-    { id: uuid("b1b1b1b1", 5), key: "polishing", name: "Polishing", priced: true, active: true },
+    ...STEPS.map((step) => newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key))),
+    // Polishing's defaults, as the seed has them: in-house, one check, Scratch (a rework at the same step) and 12 minutes.
+    {
+      ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),
+      doneBy: "workspace",
+      expectedMinutes: "12",
+      config: {
+        ...emptyConfig(),
+        checklist: [{ key: "surface_smooth", label: "Surface smooth", kind: "yes_no", required: true, passing_answer: true }],
+        defects: [{ defectId: SCRATCH_DEFECT_ID, outcome: "rework", reworkToStepTypeId: null }],
+      },
+    },
   ];
 
-  const defects: DefectRecord[] = DEFECTS.map(({ defect_id, key, name, active }) => ({ id: defect_id, key, name, active }));
-
-  /** The category and product chains and the option values that use a step type, by its key: Finish is in Printed parts' chain. */
-  const chains = {
-    categories: new Map<string, Named[]>([["finish", [{ ...PRINTED_PARTS }]]]),
-    products: new Map<string, Named[]>(),
-  };
-  const optionValues = new Map<string, StepTypeListItem["used_by"]["option_values"]>();
+  const defects: DefectRecord[] = DEFECTS.map(({ defect_id, key, name, active }) => ({
+    id: defect_id,
+    key,
+    name,
+    active,
+    reworkToStepTypeId: null,
+    ...(DEFECT_DEFAULTS[key] ?? { description: null, outcome: "rework" as const }),
+  }));
 
   const records: WorkflowRecord[] = [
     {
@@ -438,7 +743,7 @@ export function createWorkflowsStore(
   ];
 
   const createKeys: Keyed<WorkflowSummary> = new Map();
-  const stepTypeKeys: Keyed<WorkflowStepType> = new Map();
+  const stepTypeKeys: Keyed<StepTypeDetail> = new Map();
 
   const find = (id: string) => records.find((record) => record.id === id);
 
@@ -461,9 +766,27 @@ export function createWorkflowsStore(
     ...usageOf(record),
   });
 
-  const stepTypeView = (type: StepTypeRecord): WorkflowStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
+  /** A step type as the 409 `name_taken` of a step type's `POST` and `PATCH` carries it: no defaults, no usage. */
+  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
 
-  const defectView = (defect: DefectRecord): DefectView => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
+  /** A defect as the 409 `name_taken` of a defect's `POST` and `PATCH` carries it: no defaults. */
+  const takenDefect = (defect: DefectRecord): NameTakenDefect => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
+
+  const stepTypeRef = (id: string | null): DefectDetail["rework_to_step_type"] => {
+    const type = id === null ? undefined : stepTypes.find((one) => one.id === id);
+    return type ? { id: type.id, key: type.key, name: type.name, active: type.active } : null;
+  };
+
+  /** A defect as `GET`, `POST`, `PUT` and `PATCH /workflow/defects` answer it: its defaults, without its usage. */
+  const defectView = (defect: DefectRecord): DefectDetail => ({
+    id: defect.id,
+    key: defect.key,
+    name: defect.name,
+    active: defect.active,
+    description: defect.description,
+    outcome: defect.outcome,
+    rework_to_step_type: stepTypeRef(defect.reworkToStepTypeId),
+  });
 
   /** One entry per step of each workflow's current version that `has`, workflows by name then the steps in order (`step-type-usage.ts:25-45`). */
   const workflowUse = (has: (step: WorkflowStep) => boolean) =>
@@ -473,12 +796,21 @@ export function createWorkflowsStore(
         .map((step) => ({ workflow: { id: record.id, name: record.name }, step: { key: step.key, name: step.name } })),
     );
 
-  /** Where a step type is used (`workflow-response.ts:130-145`): workflow steps, then the chains and option values seeded here. */
+  /**
+   * Where a step type is used: the steps of workflows' current versions, then the step types and defects whose defaults send
+   * a rework to it. Only the workflows block turning it off.
+   */
   const stepTypeUse = (type: StepTypeRecord): StepTypeListItem["used_by"] => ({
     workflows: workflowUse((step) => step.step_type.id === type.id),
-    products: [...(chains.products.get(type.key) ?? [])].sort(byName).map((one) => ({ ...one })),
-    categories: [...(chains.categories.get(type.key) ?? [])].sort(byName).map((one) => ({ ...one })),
-    option_values: structuredClone(optionValues.get(type.key) ?? []),
+    step_types: stepTypes
+      // A step type sending rework back to itself doesn't list itself as a user (`step-type-usage.ts`, `defaultsUsage`).
+      .filter((one) => one.id !== type.id && one.config.defects.some((entry) => entry.reworkToStepTypeId === type.id))
+      .map(({ id, key, name }) => ({ id, key, name }))
+      .sort(byName),
+    defects: defects
+      .filter((one) => one.reworkToStepTypeId === type.id)
+      .map(({ id, key, name }) => ({ id, key, name }))
+      .sort(byName),
   });
 
   /** What the SOP of a saved step says of its file: the one production seeds, or an upload of this store's files. */
@@ -488,17 +820,146 @@ export function createWorkflowsStore(
     return file ? { file_id: file.fileId, file_version_id: versionId, name: file.name } : null;
   };
 
+  /** A step type with every default, as `GET`, `POST`, `PUT` and `PATCH /workflow/step-types` answer it. */
+  const stepTypeDetail = (type: StepTypeRecord): StepTypeDetail => {
+    const skill = type.requiredSkillId === null ? undefined : listSkills().find((one) => one.id === type.requiredSkillId);
+    return {
+      id: type.id,
+      key: type.key,
+      name: type.name,
+      priced: type.priced,
+      active: type.active,
+      description: type.description,
+      done_by: type.doneBy,
+      required_skill: skill ? { id: skill.id, name: skill.name, archived: skill.archived } : null,
+      expected_minutes: type.expectedMinutes,
+      checklist: structuredClone(type.config.checklist),
+      defects: type.config.defects.map((entry) => {
+        const defect = defects.find((one) => one.id === entry.defectId)!;
+        return {
+          defect: { id: defect.id, key: defect.key, name: defect.name, active: defect.active, description: defect.description },
+          outcome: entry.outcome,
+          rework_to_step_type: stepTypeRef(entry.reworkToStepTypeId),
+        };
+      }),
+      pass: { ...type.config.pass },
+      fail: { ...type.config.fail },
+      customer: { ...type.config.customer },
+      sampling: type.config.sampling ? { ...type.config.sampling } : null,
+      sop_file_version_id: type.sopFileVersionId,
+      sop: type.sopFileVersionId ? sopOf(type.sopFileVersionId) : null,
+      used_by: stepTypeUse(type),
+    };
+  };
+
+  /** A step type as the list carries it: its defaults in short, and where it is used. */
+  const stepTypeItem = (type: StepTypeRecord): StepTypeListItem => ({
+    id: type.id,
+    key: type.key,
+    name: type.name,
+    priced: type.priced,
+    active: type.active,
+    description: type.description,
+    done_by: type.doneBy,
+    checks_count: type.config.checklist.length,
+    defects_count: type.config.defects.length,
+    has_sop: type.sopFileVersionId !== null,
+    used_by: stepTypeUse(type),
+  });
+
   /** The step with this key in the workflow's current version: what a kept skill, defect or SOP is judged against. */
   const currentStep = (record: WorkflowRecord, key: string) => record.versions.at(-1)?.steps.find((step) => step.key === key);
 
-  const updateStepTypeKeys: Keyed<WorkflowStepType> = new Map();
-  const defectKeys: Keyed<DefectView> = new Map();
-  const updateDefectKeys: Keyed<DefectView> = new Map();
+  const updateStepTypeKeys: Keyed<StepTypeDetail> = new Map();
+  const defectKeys: Keyed<DefectDetail> = new Map();
+  const updateDefectKeys: Keyed<DefectDetail> = new Map();
   const setStepsKeys: Keyed<WorkflowVersion> = new Map();
   const startSopKeys: Keyed<StartSop> = new Map();
+  const replaceStepTypeKeys: Keyed<StepTypeDetail> = new Map();
+  const replaceDefectKeys: Keyed<DefectDetail> = new Map();
 
   /** A path id as `z.uuid()` reads it: anything else is a 400 on `id`. */
   const badId = (id: string): Answer<never> | null => (UUID.test(id) ? null : invalid([{ path: "id", message: "Invalid UUID" }]));
+
+  /**
+   * The step type a defect sends its rework to (`defects.service.ts:55-72`): it must exist (404) and be turned on (400 at
+   * `path`), unless it is `keptId`, the one the defect already names.
+   */
+  const checkReworkStepType = (stepTypeId: string | null, keptId: string | null, path: string): Answer<never> | null => {
+    if (stepTypeId === null) return null;
+    const type = stepTypes.find((one) => one.id === stepTypeId);
+    if (!type) return failure(404, "Step type not found");
+    return !type.active && stepTypeId !== keptId ? refuse([{ path, message: `${type.name} is turned off` }]) : null;
+  };
+
+  /**
+   * What `checkDefaults` refuses of a step type's defaults (`workflow-step-types.service.ts:256-289`), in its order: an
+   * unknown defect (404), a turned-off one that isn't in the saved defaults (400 on its `defect_id`), a rework step type
+   * (404, or 400 when turned off and not already kept), then the skill (404, or 400 when archived and not already kept).
+   * `current` is what the step type has saved, or null for a new one.
+   */
+  const checkDefaults = (input: StepTypeInput, current: StepTypeRecord | null): Answer<never> | null => {
+    const known = new Map(defects.map((defect) => [defect.id, defect]));
+    if (input.config.defects.some((entry) => !known.has(entry.defectId))) return failure(404, "Defect not found");
+    const had = new Map((current?.config.defects ?? []).map((entry) => [entry.defectId, entry]));
+    const turnedOff = input.config.defects.flatMap((entry, at) => {
+      const defect = known.get(entry.defectId)!;
+      return defect.active || had.has(entry.defectId) ? [] : [{ path: `defects.${at}.defect_id`, message: `${defect.name} is turned off` }];
+    });
+    if (turnedOff.length > 0) return refuse(turnedOff);
+    for (const [at, entry] of input.config.defects.entries()) {
+      const refused = checkReworkStepType(entry.reworkToStepTypeId, had.get(entry.defectId)?.reworkToStepTypeId ?? null, `defects.${at}.rework_to_step_type_id`);
+      if (refused) return refused;
+    }
+    if (input.requiredSkillId !== null) {
+      const skill = listSkills().find((one) => one.id === input.requiredSkillId);
+      if (!skill) return failure(404, "Skill not found");
+      if (skill.archived && current?.requiredSkillId !== input.requiredSkillId) return refuse([{ path: "required_skill_id", message: `${skill.name} is archived` }]);
+    }
+    return null;
+  };
+
+  /** `POST` of a SOP upload for a workflow or a step type (`sop.controller.ts:37-58`, `step-type-sop.controller.ts:42-58`): the same body rules. */
+  const startSopFor = (
+    owner: SopOwner,
+    exists: boolean,
+    missing: string,
+    body: { name: unknown; content_type: unknown; size: unknown },
+    origin: string,
+    key: string | null,
+  ): Answer<StartSop> =>
+    once(startSopKeys, key, JSON.stringify({ owner, body }), () => {
+      const errors: FieldError[] = [];
+      if (!UUID.test(owner.id)) errors.push({ path: "id", message: "Invalid UUID" });
+      const name = typeof body?.name === "string" ? body.name.trim() : null;
+      if (name === null) errors.push({ path: "name", message: "Invalid input: expected string" });
+      else if (name.length < 1) errors.push({ path: "name", message: "Too small: expected string to have >=1 characters" });
+      else if (name.length > 255) errors.push({ path: "name", message: "Too big: expected string to have <=255 characters" });
+      const contentType = typeof body?.content_type === "string" ? body.content_type.trim().toLowerCase() : null;
+      if (contentType === null) errors.push({ path: "content_type", message: "Invalid input: expected string" });
+      else if (!CONTENT_TYPE.test(contentType)) errors.push({ path: "content_type", message: "must be a type/subtype" });
+      const size = body?.size;
+      if (typeof size !== "number" || !Number.isInteger(size)) errors.push({ path: "size", message: "Invalid input: expected int" });
+      else if (size < 1) errors.push({ path: "size", message: "Too small: expected number to be >=1" });
+      else if (size > FILE_MAX_BYTES) errors.push({ path: "size", message: `Too big: expected number to be <=${FILE_MAX_BYTES}` });
+      if (errors.length > 0) return invalid(errors);
+
+      if (!exists) return failure(404, missing);
+      return { ok: true, body: files.start(owner, { name: name!, content_type: contentType!, size: size as number }, origin) };
+    });
+
+  /** `POST …/sop-uploads/{fileId}/versions/{versionId}/complete`: a file or version the owner doesn't have is a 404, missing or mismatched bytes a 409. */
+  const completeSopFor = (owner: SopOwner, exists: boolean, missing: string, fileId: string, versionId: string): Answer<SopVersion> => {
+    const errors: FieldError[] = [];
+    if (!UUID.test(owner.id)) errors.push({ path: "id", message: "Invalid UUID" });
+    if (!UUID.test(fileId)) errors.push({ path: "fileId", message: "Invalid UUID" });
+    if (!UUID.test(versionId)) errors.push({ path: "versionId", message: "Invalid UUID" });
+    if (errors.length > 0) return invalid(errors);
+    if (!exists) return failure(404, missing);
+    const done = files.complete(owner, fileId, versionId);
+    if (!("id" in done)) return done.status === 409 ? failure(409, "Upload not found") : failure(404, "File version not found");
+    return { ok: true, body: done };
+  };
 
   return {
     /** `GET /workflow/workflows` (`workflows.service.ts:92-97`): every workflow by key, with its current version's size and what uses it. */
@@ -577,16 +1038,17 @@ export function createWorkflowsStore(
       const data = stepTypes
         .filter((type) => includeInactive || type.active)
         .toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
-        .map((type) => ({ ...stepTypeView(type), used_by: stepTypeUse(type) }));
+        .map(stepTypeItem);
       return { ok: true, body: { data } };
     },
 
     /**
      * `PATCH /workflow/step-types/{id}` (`workflows.service.ts:187-215`): a new name, or on or off, at least one. A name
      * another step type has, in any case, is a 409 `name_taken` (the same step type may change its own case); turning one
-     * off while a workflow's current version, a chain or an option uses it is a 409 `in_use` with `used_by`.
+     * off while a workflow's current version uses it is a 409 `in_use` with `used_by.workflows`; defaults that send a
+     * rework to it never block it. It answers the step type with every default.
      */
-    updateStepType(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<WorkflowStepType> {
+    updateStepType(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<StepTypeDetail> {
       return once(updateStepTypeKeys, key, JSON.stringify({ id, body }), () => {
         const errors: FieldError[] = [];
         if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
@@ -599,30 +1061,53 @@ export function createWorkflowsStore(
         if (!type) return failure(404, "Step type not found");
         if (name !== undefined) {
           const same = stepTypes.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
-          if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: stepTypeView(same) });
+          if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: takenStepType(same) });
         }
         if (body.active === false && type.active) {
-          const used = stepTypeUse(type);
-          if (Object.values(used).some((uses) => uses.length > 0)) {
-            return failure(409, `${type.name} is used by a workflow, a chain or an option, so it can't be turned off`, "in_use", { used_by: used });
+          const { workflows } = stepTypeUse(type);
+          if (workflows.length > 0) {
+            return failure(409, `${type.name} is used by a workflow, so it can't be turned off`, "in_use", { used_by: { workflows } });
           }
         }
         if (name !== undefined) type.name = name;
         if (typeof body.active === "boolean") type.active = body.active;
-        return { ok: true, body: stepTypeView(type) };
+        return { ok: true, body: stepTypeDetail(type) };
       });
     },
 
-    /** `GET /workflow/skills` (`workflows.controller.ts:118-129`): every skill by name, archived ones included. */
+    /**
+     * `GET /workflow/skills` (`workflows.controller.ts:118-129`): every skill by name, archived ones included, each with the
+     * step types whose defaults require it (`used_by.step_types`, by name).
+     */
     skills(): Answer<{ data: WorkflowSkill[] }> {
-      return { ok: true, body: { data: listSkills().map((skill) => ({ ...skill })).toSorted(byName) } };
+      const data = listSkills()
+        .map((skill) => ({
+          ...skill,
+          used_by: {
+            step_types: stepTypes
+              .filter((type) => type.requiredSkillId === skill.id)
+              .map(({ id, key, name }) => ({ id, key, name }))
+              .sort(byName),
+          },
+        }))
+        .toSorted(byName);
+      return { ok: true, body: { data } };
     },
 
     /** `GET /workflow/defects` (`defects.controller.ts:38-47`): every defect by key, active or not, with the steps of current versions that have it. */
     defects(): Answer<{ data: DefectListItem[] }> {
       const data = defects
         .toSorted((a, b) => a.key.localeCompare(b.key))
-        .map((defect) => ({ ...defectView(defect), used_by: { workflows: workflowUse((step) => step.defects.some((one) => one.defect_id === defect.id)) } }));
+        .map((defect) => ({
+          ...defectView(defect),
+          used_by: {
+            workflows: workflowUse((step) => step.defects.some((one) => one.defect_id === defect.id)),
+            step_types: stepTypes
+              .filter((type) => type.config.defects.some((entry) => entry.defectId === defect.id))
+              .map(({ id, key, name }) => ({ id, key, name }))
+              .sort(byName),
+          },
+        }));
       return { ok: true, body: { data } };
     },
 
@@ -630,25 +1115,61 @@ export function createWorkflowsStore(
      * `POST /workflow/defects` (`defects.controller.ts:19-36`, `defects.service.ts:24-45`): the key is made from the name
      * unless one is sent. A name another defect has, in any case, is a 409 `name_taken` with that `defect`.
      */
-    createDefect(body: { name: unknown; key?: unknown }, key: string | null = null): Answer<DefectView> {
+    createDefect(body: unknown, key: string | null = null): Answer<DefectDetail> {
       return once(defectKeys, key, JSON.stringify(body), () => {
         const errors: FieldError[] = [];
-        const name = readName(body?.name, "name", errors);
-        const given = body?.key;
-        if (given !== undefined && (typeof given !== "string" || !KEY.test(given))) errors.push({ path: "key", message: KEY_MESSAGE });
+        const input = readDefect(body, true, errors);
         if (errors.length > 0) return invalid(errors);
 
-        const same = defects.find((defect) => defect.name.toLowerCase() === name.toLowerCase());
-        if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: defectView(same) });
+        const same = defects.find((defect) => defect.name.toLowerCase() === input.name.toLowerCase());
+        if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: takenDefect(same) });
+        const refused = checkReworkStepType(input.reworkToStepTypeId, null, "rework_to_step_type_id");
+        if (refused) return refused;
         const taken = new Set(defects.map((defect) => defect.key));
-        if (typeof given === "string" && taken.has(given)) return failure(409, `A defect with key ${given} already exists`);
+        if (input.key !== undefined && taken.has(input.key)) return failure(409, `A defect with key ${input.key} already exists`);
         const defect: DefectRecord = {
           id: crypto.randomUUID(),
-          key: typeof given === "string" ? given : firstFreeKey(keyFromName(name, "defect"), taken),
-          name,
+          key: input.key ?? firstFreeKey(keyFromName(input.name, "defect"), taken),
+          name: input.name,
           active: true,
+          description: input.description,
+          outcome: input.outcome,
+          reworkToStepTypeId: input.reworkToStepTypeId,
         };
         defects.push(defect);
+        return { ok: true, body: defectView(defect) };
+      });
+    },
+
+    /** `GET /workflow/defects/{id}` (`defects.service.ts:127-135`): one defect with its defaults, turned off or not. */
+    defect(id: string): Answer<DefectDetail> {
+      const bad = badId(id);
+      if (bad) return bad;
+      const defect = defects.find((one) => one.id === id);
+      return defect ? { ok: true, body: defectView(defect) } : failure(404, "Defect not found");
+    },
+
+    /**
+     * `PUT /workflow/defects/{id}` (`defects.service.ts:138-162`): replaces the name and the defaults; what the body leaves out
+     * resets (`rework`, no description, the same step). `active` and the key stay. The step type it goes back to must exist
+     * (404) and be turned on (400 on `rework_to_step_type_id`) unless the defect already names it.
+     */
+    replaceDefect(id: string, body: unknown, key: string | null = null): Answer<DefectDetail> {
+      return once(replaceDefectKeys, key, JSON.stringify({ id, body }), () => {
+        const errors: FieldError[] = UUID.test(id) ? [] : [{ path: "id", message: "Invalid UUID" }];
+        const input = readDefect(body, false, errors);
+        if (errors.length > 0) return invalid(errors);
+
+        const defect = defects.find((one) => one.id === id);
+        if (!defect) return failure(404, "Defect not found");
+        const same = defects.find((one) => one.id !== id && one.name.toLowerCase() === input.name.toLowerCase());
+        if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: takenDefect(same) });
+        const refused = checkReworkStepType(input.reworkToStepTypeId, defect.reworkToStepTypeId, "rework_to_step_type_id");
+        if (refused) return refused;
+        defect.name = input.name;
+        defect.description = input.description;
+        defect.outcome = input.outcome;
+        defect.reworkToStepTypeId = input.reworkToStepTypeId;
         return { ok: true, body: defectView(defect) };
       });
     },
@@ -657,7 +1178,7 @@ export function createWorkflowsStore(
      * `PATCH /workflow/defects/{id}` (`defects.controller.ts:49-63`, `defects.service.ts:57-72`): a new name, or on or off.
      * Turning a used defect off is allowed: the steps that have it keep it.
      */
-    updateDefect(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<DefectView> {
+    updateDefect(id: string, body: { name?: unknown; active?: unknown }, key: string | null = null): Answer<DefectDetail> {
       return once(updateDefectKeys, key, JSON.stringify({ id, body }), () => {
         const errors: FieldError[] = [];
         if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
@@ -669,7 +1190,7 @@ export function createWorkflowsStore(
         if (!defect) return failure(404, "Defect not found");
         if (name !== undefined) {
           const same = defects.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
-          if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: defectView(same) });
+          if (same) return failure(409, "A defect with this name already exists", "name_taken", { defect: takenDefect(same) });
           defect.name = name;
         }
         if (typeof body.active === "boolean") defect.active = body.active;
@@ -682,25 +1203,7 @@ export function createWorkflowsStore(
      * (1 to `FILE_MAX_BYTES`), answered with the file, its first version and a signed link to PUT the bytes to.
      */
     startSop(id: string, body: { name: unknown; content_type: unknown; size: unknown }, origin: string, key: string | null = null): Answer<StartSop> {
-      return once(startSopKeys, key, JSON.stringify({ id, body }), () => {
-        const errors: FieldError[] = [];
-        if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
-        const name = typeof body?.name === "string" ? body.name.trim() : null;
-        if (name === null) errors.push({ path: "name", message: "Invalid input: expected string" });
-        else if (name.length < 1) errors.push({ path: "name", message: "Too small: expected string to have >=1 characters" });
-        else if (name.length > 255) errors.push({ path: "name", message: "Too big: expected string to have <=255 characters" });
-        const contentType = typeof body?.content_type === "string" ? body.content_type.trim().toLowerCase() : null;
-        if (contentType === null) errors.push({ path: "content_type", message: "Invalid input: expected string" });
-        else if (!CONTENT_TYPE.test(contentType)) errors.push({ path: "content_type", message: "must be a type/subtype" });
-        const size = body?.size;
-        if (typeof size !== "number" || !Number.isInteger(size)) errors.push({ path: "size", message: "Invalid input: expected int" });
-        else if (size < 1) errors.push({ path: "size", message: "Too small: expected number to be >=1" });
-        else if (size > FILE_MAX_BYTES) errors.push({ path: "size", message: `Too big: expected number to be <=${FILE_MAX_BYTES}` });
-        if (errors.length > 0) return invalid(errors);
-
-        if (!find(id)) return failure(404, "Workflow not found");
-        return { ok: true, body: files.start(id, { name: name!, content_type: contentType!, size: size as number }, origin) };
-      });
+      return startSopFor({ type: "workflow", id }, find(id) !== undefined, "Workflow not found", body, origin, key);
     },
 
     /**
@@ -709,15 +1212,7 @@ export function createWorkflowsStore(
      * missing or don't match are a 409; completing again answers the version as it is.
      */
     completeSop(id: string, fileId: string, versionId: string): Answer<SopVersion> {
-      const errors: FieldError[] = [];
-      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
-      if (!UUID.test(fileId)) errors.push({ path: "fileId", message: "Invalid UUID" });
-      if (!UUID.test(versionId)) errors.push({ path: "versionId", message: "Invalid UUID" });
-      if (errors.length > 0) return invalid(errors);
-      if (!find(id)) return failure(404, "Workflow not found");
-      const done = files.complete(id, fileId, versionId);
-      if (!("id" in done)) return done.status === 409 ? failure(409, "Upload not found") : failure(404, "File version not found");
-      return { ok: true, body: done };
+      return completeSopFor({ type: "workflow", id }, find(id) !== undefined, "Workflow not found", fileId, versionId);
     },
 
     /**
@@ -760,27 +1255,97 @@ export function createWorkflowsStore(
     },
 
     /**
-     * `POST /workflow/step-types` (`workflows.service.ts:133-156`): a step type by name only, not priced. A name any step
-     * type has, in any case, is a 409 `name_taken` carrying that `step_type` to use instead.
+     * `POST /workflow/step-types` (`workflow-step-types.service.ts:124-171`): a step type with a name and its defaults, not
+     * priced; what is left out is empty. A name any step type has, in any case, is a 409 `name_taken` carrying that
+     * `step_type` to use instead. No instructions: a step type has none until one is uploaded to it.
      */
-    createStepType(body: { name: unknown }, key: string | null = null): Answer<WorkflowStepType> {
+    createStepType(body: unknown, key: string | null = null): Answer<StepTypeDetail> {
       return once(stepTypeKeys, key, JSON.stringify(body), () => {
         const errors: FieldError[] = [];
-        const name = readName(body?.name, "name", errors);
+        const input = readStepType(body, false, errors);
         if (errors.length > 0) return invalid(errors);
 
-        const same = stepTypes.find((type) => type.name.toLowerCase() === name.toLowerCase());
-        if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: stepTypeView(same) });
+        const same = stepTypes.find((type) => type.name.toLowerCase() === input.name.toLowerCase());
+        if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: takenStepType(same) });
+        const refused = checkDefaults(input, null);
+        if (refused) return refused;
         const type: StepTypeRecord = {
-          id: crypto.randomUUID(),
-          key: firstFreeKey(keyFromName(name, "step"), new Set(stepTypes.map((one) => one.key))),
-          name,
-          priced: false,
-          active: true,
+          ...newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(input.name, "step"), new Set(stepTypes.map((one) => one.key))), input.name, false),
+          description: input.description,
+          doneBy: input.doneBy,
+          requiredSkillId: input.requiredSkillId,
+          expectedMinutes: input.expectedMinutes,
+          config: input.config,
         };
         stepTypes.push(type);
-        return { ok: true, body: stepTypeView(type) };
+        return { ok: true, body: stepTypeDetail(type) };
       });
+    },
+
+    /** `GET /workflow/step-types/{id}` (`workflow-step-types.service.ts:114-116`): one step type with every default, turned off or not. */
+    stepType(id: string): Answer<StepTypeDetail> {
+      const bad = badId(id);
+      if (bad) return bad;
+      const type = stepTypes.find((one) => one.id === id);
+      return type ? { ok: true, body: stepTypeDetail(type) } : failure(404, "Step type not found");
+    },
+
+    /**
+     * `PUT /workflow/step-types/{id}` (`workflow-step-types.service.ts:177-211`): replaces the name and every default; what the
+     * body leaves out resets. `active`, the key and the price stay. The body is checked first (400), then the step type (404),
+     * its name (409 `name_taken`, its own case may change), the defaults (`checkDefaults`) and the instructions: none, the ones
+     * it has, or a finished upload of this step type (404 when unknown, 400 on `sop_file_version_id` otherwise).
+     */
+    replaceStepType(id: string, body: unknown, key: string | null = null): Answer<StepTypeDetail> {
+      return once(replaceStepTypeKeys, key, JSON.stringify({ id, body }), () => {
+        const errors: FieldError[] = UUID.test(id) ? [] : [{ path: "id", message: "Invalid UUID" }];
+        const input = readStepType(body, true, errors);
+        if (errors.length > 0) return invalid(errors);
+
+        const type = stepTypes.find((one) => one.id === id);
+        if (!type) return failure(404, "Step type not found");
+        const same = stepTypes.find((one) => one.id !== id && one.name.toLowerCase() === input.name.toLowerCase());
+        if (same) return failure(409, "A step with this name already exists", "name_taken", { step_type: takenStepType(same) });
+        const refused = checkDefaults(input, type);
+        if (refused) return refused;
+        if (input.sopFileVersionId !== null && input.sopFileVersionId !== type.sopFileVersionId) {
+          const file = files.version(input.sopFileVersionId);
+          if (!file) return failure(404, "SOP file version not found");
+          if (!(file.kind === "document" && file.stepTypeId === type.id && FINISHED.includes(file.status))) {
+            return refuse([{ path: "sop_file_version_id", message: `${input.name}'s instructions must be a finished upload for this step type` }]);
+          }
+        }
+        type.name = input.name;
+        type.description = input.description;
+        type.doneBy = input.doneBy;
+        type.requiredSkillId = input.requiredSkillId;
+        type.expectedMinutes = input.expectedMinutes;
+        type.sopFileVersionId = input.sopFileVersionId;
+        type.config = input.config;
+        return { ok: true, body: stepTypeDetail(type) };
+      });
+    },
+
+    /** `POST /workflow/step-types/{id}/sop-uploads` (`step-type-sop.controller.ts:42-58`): the same upload as a workflow's, owned by the step type. */
+    startStepTypeSop(id: string, body: { name: unknown; content_type: unknown; size: unknown }, origin: string, key: string | null = null): Answer<StartSop> {
+      return startSopFor({ type: "step_type", id }, stepTypes.some((one) => one.id === id), "Step type not found", body, origin, key);
+    },
+
+    /** `POST /workflow/step-types/{id}/sop-uploads/{fileId}/versions/{versionId}/complete` (`step-type-sop.controller.ts:60-84`): completing again answers the version as it is. */
+    completeStepTypeSop(id: string, fileId: string, versionId: string): Answer<SopVersion> {
+      return completeSopFor({ type: "step_type", id }, stepTypes.some((one) => one.id === id), "Step type not found", fileId, versionId);
+    },
+
+    /** `GET /workflow/step-types/{id}/sop` (`step-type-sop.controller.ts:86-100`): a link to the instructions. 404 for none, 409 while the upload isn't finished. */
+    stepTypeSop(id: string): Answer<{ url: string; expires_at: string }> {
+      const bad = badId(id);
+      if (bad) return bad;
+      const type = stepTypes.find((one) => one.id === id);
+      if (!type) return failure(404, "Step type not found");
+      if (type.sopFileVersionId === null) return failure(404, "Step type instructions not found");
+      const file = files.version(type.sopFileVersionId);
+      if (!file || !FINISHED.includes(file.status)) return failure(409, "Upload not completed");
+      return { ok: true, body: files.downloadUrl(type.sopFileVersionId) };
     },
 
     /**
@@ -843,8 +1408,9 @@ export function createWorkflowsStore(
           const versionId = step.sop_file_version_id;
           if (!versionId || currentStep(record, step.key)?.sop_file_version_id === versionId) return [];
           const file = files.version(versionId);
-          if (file && file.kind === "document" && file.workflowId === record.id && FINISHED.includes(file.status)) return [];
-          return [{ path: `steps.${at}.sop_file_version_id`, message: `${step.name}'s instructions must be a finished upload for this workflow` }];
+          const owned = file !== null && (file.workflowId === record.id || file.stepTypeId === step.step_type_id);
+          if (file && owned && file.kind === "document" && FINISHED.includes(file.status)) return [];
+          return [{ path: `steps.${at}.sop_file_version_id`, message: `${step.name}'s instructions must be a finished upload for this workflow or its step type` }];
         });
         if (unfit.length > 0) return refused(unfit);
 
@@ -871,7 +1437,14 @@ export function createWorkflowsStore(
           return { ok: false, status: 400, detail: skillProblems.map((problem) => problem.message).join("; "), errors: skillProblems };
         }
 
-        const steps = body.steps.map((step, position) => stepFrom(step, position, types.get(step.step_type_id)!, doneBy.get(step.key)!, known, sopOf));
+        // Likewise a step sent without `runs` keeps its rule; a new one runs always.
+        const rulesBefore = new Map<string, WorkflowStep["runs"]>((latest?.steps ?? []).map((step) => [step.key, step.runs]));
+        const steps = body.steps.map((step, position) => {
+          // The fake has no option values to build a rule from, so a saved rule other than "always" can only be kept, not sent.
+          if (step.runs !== undefined && step.runs.when !== "always") throw new Error("The fake erp-api only saves runs: { when: \"always\" }; it has no option values.");
+          const runs = step.runs ?? rulesBefore.get(step.key) ?? { when: "always" as const };
+          return stepFrom(step, position, types.get(step.step_type_id)!, doneBy.get(step.key)!, runs, known, sopOf);
+        });
         const version: WorkflowVersion = {
           workflow_id: record.id,
           number: (latest?.number ?? 0) + 1,

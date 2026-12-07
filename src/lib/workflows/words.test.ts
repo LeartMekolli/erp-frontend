@@ -10,6 +10,7 @@ import {
   checkKindText,
   checkText,
   customerText,
+  defectOutcomeText,
   defectText,
   defectUsedIn,
   droppedWords,
@@ -33,9 +34,10 @@ type Defect = WorkflowStep["defects"][number];
 const step = (doneBy: DraftStep["doneBy"], priced: boolean): DraftStep => ({
   key: "casting",
   name: "Casting",
-  stepType: { id: "t1", key: "casting", name: "Casting", priced },
+  stepType: { id: "t1", key: "casting", name: "Casting", description: null, priced },
   doneBy,
   rules: structuredClone(EMPTY_RULES),
+  notes: [],
   saved: null,
 });
 
@@ -116,6 +118,7 @@ describe("defectText", () => {
     defect_id: "d1",
     key: "porosity",
     name: "Porosity",
+    description: null,
     outcome,
     rework_to,
   });
@@ -185,9 +188,8 @@ const use = (workflow: string, stepName: string) => ({
 
 const usage = (over: Partial<StepTypeUsage> = {}): StepTypeUsage => ({
   workflows: [],
-  products: [],
-  categories: [],
-  option_values: [],
+  step_types: [],
+  defects: [],
   ...over,
 });
 
@@ -198,21 +200,14 @@ describe("stepUsedIn", () => {
     expect(result.renamed).toEqual(["Called “Inspection” in Printed parts"]);
   });
 
-  it("lists each workflow once, then chains and option values, with “and” from three on", () => {
-    const result = stepUsedIn(
-      usage({
-        workflows: [use("Cast metal parts", "Plating"), use("Cast metal parts", "Plating")],
-        categories: [{ id: "c1", name: "Cast metal parts" }],
-        option_values: [{ id: "v1", name: "Gold plating", option: { id: "o1", name: "Finish" } }],
-      }),
-      "Plating",
-    );
-    expect(result.line).toBe("Cast metal parts, the Cast metal parts chain and Finish: Gold plating");
+  it("lists each workflow once", () => {
+    const result = stepUsedIn(usage({ workflows: [use("Cast metal parts", "Plating"), use("Cast metal parts", "Plating")] }), "Plating");
+    expect(result.line).toBe("Cast metal parts");
     expect(result.renamed).toEqual([]);
   });
 
-  it("names a product's chain, and is null when nothing uses the step", () => {
-    expect(stepUsedIn(usage({ products: [{ id: "p1", name: "Ring" }] }), "Print").line).toBe("the Ring chain");
+  it("is null when no workflow uses the step, even if a default sends a rework to it", () => {
+    expect(stepUsedIn(usage({ step_types: [{ id: "t1", key: "casting", name: "Casting" }] }), "Print").line).toBeNull();
     expect(stepUsedIn(usage(), "Engraving")).toEqual({ line: null, renamed: [] });
   });
 
@@ -225,34 +220,40 @@ describe("stepUsedIn", () => {
 
 describe("defectUsedIn", () => {
   it("groups a defect's steps by workflow", () => {
-    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Casting"), use("Cast metal parts", "Final QC")] })).toBe(
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Casting"), use("Cast metal parts", "Final QC")], step_types: [] })).toBe(
       "Casting and Final QC in Cast metal parts",
     );
-    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Polishing")] })).toBe(
+    expect(defectUsedIn({ workflows: [use("Cast metal parts", "Final QC"), use("Printed parts", "Polishing")], step_types: [] })).toBe(
       "Final QC in Cast metal parts, Polishing in Printed parts",
     );
   });
 
+  it("adds the step types that have it as a usual defect, after the workflow parts", () => {
+    expect(
+      defectUsedIn({ workflows: [use("Cast metal parts", "Final QC")], step_types: [{ id: "t1", key: "casting", name: "Casting" }] }),
+    ).toBe("Final QC in Cast metal parts, Casting (usual)");
+    expect(defectUsedIn({ workflows: [], step_types: [{ id: "t1", key: "casting", name: "Casting" }] })).toBe("Casting (usual)");
+  });
+
   it("is null when no step has it", () => {
-    expect(defectUsedIn({ workflows: [] })).toBeNull();
+    expect(defectUsedIn({ workflows: [], step_types: [] })).toBeNull();
   });
 });
 
 describe("inUseText", () => {
-  it("names the workflows, the chains, or both, then what to do", () => {
+  it("names the workflows, then what to do", () => {
     const tail = " Change those first, then turn it off.";
     expect(inUseText(usage({ workflows: [use("Cast metal parts", "Casting")] }))).toBe(`Used in Cast metal parts.${tail}`);
-    expect(inUseText(usage({ categories: [{ id: "c1", name: "Cast metal parts" }] }))).toBe(`Used in the Cast metal parts chain.${tail}`);
-    expect(
-      inUseText(usage({ workflows: [use("Cast metal parts", "Casting")], categories: [{ id: "c1", name: "Cast metal parts" }] })),
-    ).toBe(`Used in Cast metal parts and the Cast metal parts chain.${tail}`);
+    expect(inUseText(usage({ workflows: [use("Cast metal parts", "Casting"), use("Printed parts", "Print")] }))).toBe(
+      `Used in Cast metal parts and Printed parts.${tail}`,
+    );
   });
 });
 
 describe("skillText", () => {
   const skills = new Map<string, WorkflowSkill>([
-    ["s1", { id: "s1", name: "Casting certified", archived: false }],
-    ["s2", { id: "s2", name: "Hand polishing", archived: true }],
+    ["s1", { id: "s1", name: "Casting certified", archived: false, used_by: { step_types: [] } }],
+    ["s2", { id: "s2", name: "Hand polishing", archived: true, used_by: { step_types: [] } }],
   ]);
 
   it("says Anyone, or what the step requires", () => {
@@ -266,6 +267,19 @@ describe("skillText", () => {
 
   it("says when the skill isn't listed at all", () => {
     expect(skillText("gone", skills)).toBe("Requires a skill that’s no longer listed");
+  });
+});
+
+describe("defectOutcomeText", () => {
+  it("words a rework, a scrap and a continue", () => {
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: null })).toBe("Rework at this step");
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: { name: "Casting", active: true } })).toBe("Rework at Casting");
+    expect(defectOutcomeText({ outcome: "scrap", rework_to_step_type: null })).toBe("Scrap");
+    expect(defectOutcomeText({ outcome: "continue", rework_to_step_type: null })).toBe("Continue");
+  });
+
+  it("marks a turned-off rework step with (off)", () => {
+    expect(defectOutcomeText({ outcome: "rework", rework_to_step_type: { name: "Casting", active: false } })).toBe("Rework at Casting (off)");
   });
 });
 

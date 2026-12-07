@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WORKFLOW } from "../../../test/fake-erp-api/production";
 import { FAKE_API_URL, STAFF, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs } from "../../../test/render";
@@ -67,16 +68,78 @@ describe("Add step", () => {
     expect(within(form).getByText("No step on the list matches. A new step isn’t priced yet, so it always runs.")).toBeInTheDocument();
   });
 
-  it("keeps Add off until a step and who does it are both chosen", async () => {
+  it("keeps Add off until a step is picked, and starts Who does it on that step's own setting", async () => {
     renderAs(STAFF, <WorkflowPage />);
     const { form, combobox, add } = await openForm();
     expect(add()).toBeDisabled();
     await userEvent.type(combobox, "pol");
     await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+    // Polishing's usual settings are in-house.
+    expect(who(form, "In-house")).toHaveAttribute("aria-pressed", "true");
+    expect(who(form, "A partner")).toHaveAttribute("aria-pressed", "false");
+    expect(add()).toBeEnabled();
+
+    await userEvent.click(who(form, "A partner"));
+    expect(who(form, "A partner")).toHaveAttribute("aria-pressed", "true");
+    expect(add()).toBeEnabled();
+  });
+
+  it("keeps Add off for a new name until who does it is chosen", async () => {
+    renderAs(STAFF, <WorkflowPage />);
+    const { form, combobox, add } = await openForm();
+    await userEvent.type(combobox, "Engraving");
+    await userEvent.click(await within(form).findByRole("option", { name: "Create “Engraving”" }));
     expect(add()).toBeDisabled();
     await userEvent.click(who(form, "In-house"));
-    expect(who(form, "In-house")).toHaveAttribute("aria-pressed", "true");
     expect(add()).toBeEnabled();
+  });
+
+  it("brings the picked step's usual settings: its checks and defects, as In-house", async () => {
+    renderAs(STAFF, <WorkflowPage />);
+    const { form, combobox, add } = await openForm();
+    await userEvent.type(combobox, "pol");
+    await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+    await userEvent.click(add());
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a step" })).not.toBeInTheDocument());
+    expect(row("Polishing")).toHaveTextContent("In-house");
+    const checks = within(screen.getByRole("region", { name: "Checks" }));
+    expect(checks.getByText("Surface smooth")).toBeInTheDocument();
+    const fails = within(screen.getByRole("region", { name: "When a piece fails" }));
+    expect(fails.getByText("Scratch")).toBeInTheDocument();
+    expect(fails.getByText("Rework: back to Polishing")).toBeInTheDocument();
+    expect(screen.getByText("12 minutes a piece")).toBeInTheDocument();
+  });
+
+  it("reads Adding… and keeps the button off while the step's settings load", async () => {
+    // The settings never arrive, so the form stays as it is while it waits.
+    server.use(http.get(`${FAKE_API_URL}/workflow/step-types/:id`, () => new Promise<Response>(() => {})));
+    renderAs(STAFF, <WorkflowPage />);
+    const { form, combobox, add } = await openForm();
+    await userEvent.type(combobox, "pol");
+    await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+    await userEvent.click(add());
+
+    expect(await within(form).findByRole("button", { name: "Adding…" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Polishing\b/ })).not.toBeInTheDocument();
+  });
+
+  it("adds nothing and says why when the step's settings can't be read", async () => {
+    server.use(
+      http.get(`${FAKE_API_URL}/workflow/step-types/:id`, () =>
+        HttpResponse.json({ type: "about:blank", title: "Internal Server Error", status: 500, detail: "The step couldn't be read." }, { status: 500 }),
+      ),
+    );
+    renderAs(STAFF, <WorkflowPage />);
+    const { form, combobox, add } = await openForm();
+    await userEvent.type(combobox, "pol");
+    await userEvent.click(await within(form).findByRole("option", { name: /Polishing/ }));
+    await userEvent.click(add());
+
+    expect(await within(form).findByRole("alert")).toHaveTextContent("The step couldn't be read.");
+    expect(add()).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /^Polishing\b/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Steps" })).getAllByRole("listitem")).toHaveLength(4);
   });
 
   it("adds a step from the list at the end, marked New and open beside the outline", async () => {
@@ -122,31 +185,42 @@ describe("Add step", () => {
     expect(screen.queryByText(/There’s already a step called/)).not.toBeInTheDocument();
   });
 
-  it("adds the existing step when erp-api says the name is taken, and says so", async () => {
-    server.use(
-      http.post(`${FAKE_API_URL}/workflow/step-types`, () =>
-        HttpResponse.json(
-          {
-            type: "about:blank",
-            title: "Conflict",
-            status: 409,
-            code: "name_taken",
-            detail: "A step with this name already exists",
-            step_type: { id: "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", key: "engraving", name: "Engraving", priced: true, active: true },
-          },
-          { status: 409 },
-        ),
-      ),
-    );
+  it("adds the existing step, with its usual settings, when erp-api says the name is taken, and says so", async () => {
     renderAs(STAFF, <WorkflowPage />);
     const { form, combobox, add } = await openForm();
+    // Once the list is here, someone else makes the step: this page's list doesn't have it, so Create is offered.
+    await within(form).findByRole("option", { name: /Polishing/ });
+    const made = fakeState().workflows.createStepType({
+      name: "Engraving",
+      description: "Laser engraving",
+      done_by: "workspace",
+      checklist: [{ key: "legible", label: "Legible", kind: "yes_no", required: true, passing_answer: true }],
+    });
+    expect(made.ok).toBe(true);
     await userEvent.type(combobox, "Engraving");
     await userEvent.click(await within(form).findByRole("option", { name: "Create “Engraving”" }));
     await userEvent.click(who(form, "In-house"));
     await userEvent.click(add());
 
-    await waitFor(() => expect(row("Engraving")).toHaveTextContent("In-house · Runs when priced"));
+    await waitFor(() => expect(row("Engraving")).toHaveTextContent("In-house · Always runs"));
     expect(await screen.findByText("There’s already a step called Engraving, so it was added instead.")).toBeInTheDocument();
+    // It is an existing step, so its settings came with it.
+    expect(within(screen.getByRole("region", { name: "Checks" })).getByText("Legible")).toBeInTheDocument();
+    expect(screen.getByText("Laser engraving")).toBeInTheDocument();
+  });
+
+  it("gives a step made from a new name no settings", async () => {
+    renderAs(STAFF, <WorkflowPage />);
+    const { form, combobox, add } = await openForm();
+    await userEvent.type(combobox, "Engraving");
+    await userEvent.click(await within(form).findByRole("option", { name: "Create “Engraving”" }));
+    await userEvent.click(who(form, "A partner"));
+    await userEvent.click(add());
+
+    await waitFor(() => expect(row("Engraving")).toBeInTheDocument());
+    expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "When a piece fails" })).getByText("None")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "What couldn't be added" })).not.toBeInTheDocument();
   });
 
   it("closes without a change on Escape and on Cancel", async () => {

@@ -1632,7 +1632,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every step type, in chain order, with whether it has a default price and how many materials have their own.
+         * Every step type, in position order, with whether it has a default price and how many materials have their own.
          * @description A priced step with `has_default_price: false` refuses every quote through it, with `step_price_missing`, for a material without its own price. Turned-off step types are left out unless `include_inactive=true`.
          *
          *     Access: permission `pricing.read`.
@@ -1641,7 +1641,7 @@ export interface paths {
         put?: never;
         /**
          * Create a step type, a production operation the workspace prices.
-         * @description `position` orders the steps of a chain; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never in a chain or priced, and runs in every workflow that has it. Without `key`, one is made from the name, numbered when taken (`casting`, then `casting_2`). A `key` sent that is already in use is a 409. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
+         * @description `position` orders the step types on the list; `summary_group` places the step in the customer summary. `summary_group: null` makes a step nobody prices, such as final QC: it is never priced; whether it runs is up to each workflow step's run rule. Without `key`, one is made from the name, numbered when taken (`casting`, then `casting_2`). A `key` sent that is already in use is a 409. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1669,7 +1669,7 @@ export interface paths {
         head?: never;
         /**
          * Change a step type's name, position or summary group.
-         * @description A step type in a chain, an option effect or a step price stays priced: `summary_group: null` is then a 409. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
+         * @description A step type with a step price stays priced: `summary_group: null` is then a 409. Whether a step type is priced is saved with each workflow version, so pricing or unpricing one reaches quotes only through workflow versions saved afterwards; re-saving such a workflow is then a pricing change and needs `pricing.write`. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1701,94 +1701,6 @@ export interface paths {
          *     Access: permission `pricing.write`.
          */
         put: operations["StepTypesController_setProfile"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/pricing/categories/{id}/steps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A category's chain of steps.
-         * @description Access: permission `pricing.read`.
-         */
-        get: operations["ChainsController_getCategory"];
-        /**
-         * Set a category's usual chain of steps.
-         * @description Replaces the whole chain. Steps run in their position order, whatever order they are sent in.
-         *
-         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
-         *
-         *     Access: permission `pricing.write`.
-         */
-        put: operations["ChainsController_setCategory"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/pricing/products/{id}/steps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * A product's chain of steps: its own, or its category's.
-         * @description Access: permission `pricing.read`.
-         */
-        get: operations["ChainsController_getProduct"];
-        /**
-         * Give a product its own chain of steps instead of its category's.
-         * @description Replaces the whole chain; an empty list is allowed. `DELETE` returns the product to its category chain.
-         *
-         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
-         *
-         *     Access: permission `pricing.write`.
-         */
-        put: operations["ChainsController_setProduct"];
-        post?: never;
-        /**
-         * Return a product to its category's chain of steps.
-         * @description Access: permission `pricing.write`.
-         */
-        delete: operations["ChainsController_clearProduct"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/pricing/option-values/{id}/step-effects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The steps choosing an option value adds or removes.
-         * @description Access: permission `pricing.read`.
-         */
-        get: operations["ChainsController_getEffects"];
-        /**
-         * Set which steps choosing an option value adds or removes.
-         * @description Replaces both lists. Adding a step already in the chain, or removing one that is not, changes nothing; two chosen values that add and remove the same step make a quote refuse. A turned-off step can be named in `remove` but not in `add`.
-         *
-         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
-         *
-         *     Access: permission `pricing.write`.
-         */
-        put: operations["ChainsController_setEffects"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4078,8 +3990,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every defect in the catalogue, active or not, by key, with the workflow steps that use it.
-         * @description `used_by` lists the steps of the current version of each workflow that have the defect, one entry per step.
+         * Every defect in the catalogue, active or not, by key, with its defaults and where it is used.
+         * @description `used_by.workflows` lists the steps of the current version of each workflow that have the defect, one entry per step. `used_by.step_types` lists the step types whose defaults allow it, by name.
          *
          *     Access: permission `workflow.read`.
          */
@@ -4087,7 +3999,7 @@ export interface paths {
         put?: never;
         /**
          * Add a defect to the catalogue, a failure reason staff can record when a piece fails a check.
-         * @description The key is optional and made from the name (`deep_scratch`, then `deep_scratch_2`); a key sent and already in use is a 409. A name another defect has, in any case, is a 409 `name_taken` with that `defect`. Defects are never deleted, since past transitions point at them.
+         * @description The key is optional and made from the name (`deep_scratch`, then `deep_scratch_2`); a key sent and already in use is a 409. A name another defect has, in any case, is a 409 `name_taken` with that `defect`. Optional defaults fill in a workflow step that takes the defect: a `description`, an `outcome` (`rework` unless sent) and, for a rework, the step type it goes back to in `rework_to_step_type_id` (null: the same step). A step type to rework at is a 404 when unknown and a 400 on `rework_to_step_type_id` when turned off; naming one with an outcome other than `rework` is a 400 too. Defects are never deleted, since past transitions point at them.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4107,8 +4019,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
+        /**
+         * One defect, with its description, default outcome and the step type its rework goes back to.
+         * @description Access: permission `workflow.read`.
+         */
+        get: operations["DefectsController_get"];
+        /**
+         * Replace a defect's name and defaults.
+         * @description Every default is set from the body: `description` left out becomes null, `outcome` becomes `rework` and `rework_to_step_type_id` becomes null (the same step). `active` and the key are untouched. A turned-off rework step type is a 400 on `rework_to_step_type_id`, unless the defect already names it. The last save wins; the audit trail keeps the values before and after.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        put: operations["DefectsController_replace"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4178,36 +4102,6 @@ export interface paths {
         patch: operations["WorkflowsController_rename"];
         trace?: never;
     };
-    "/workflow/step-types": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Every step type a workflow step can be, by name, without pricing.
-         * @description For people who edit workflows; the pricing setup of each step type is under `/pricing/step-types`. `used_by` says where each is used: the steps of the current version of each workflow (one entry per step), categories and products whose chain has it, and option values whose effect adds or removes it. Turned-off step types are left out unless `include_inactive=true`.
-         *
-         *     Access: permission `workflow.read`.
-         */
-        get: operations["WorkflowsController_stepTypes"];
-        put?: never;
-        /**
-         * Create a step type from inside a workflow, by name only.
-         * @description The key is made from the name, the step type goes after the last one in chain order, and it starts not priced: Pricing gives it a summary group and a price later. A name a step type already has, in any case, is a 409 `name_taken` with that `step_type`, to use instead.
-         *
-         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
-         *
-         *     Access: permission `workflow.write`.
-         */
-        post: operations["WorkflowsController_createStepType"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/workflow/skills": {
         parameters: {
             query?: never;
@@ -4217,7 +4111,7 @@ export interface paths {
         };
         /**
          * Skills a step may require, by name, archived ones included.
-         * @description For people who edit workflows. An archived skill is marked `archived: true`: it can not be required by a step again, but a step that already requires it keeps it. Holder counts are under `/skills`.
+         * @description For people who edit workflows. An archived skill is marked `archived: true`: it can not be required by a step again, but a step that already requires it keeps it. `used_by.step_types` lists the step types whose defaults require the skill; archiving is never blocked by them. Holder counts are under `/skills`.
          *
          *     Access: permission `workflow.read`.
          */
@@ -4230,30 +4124,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workflow/step-types/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Rename a step type, or turn it off or on.
-         * @description Renaming changes only the list's name, not the name each workflow gives its step. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`; the same step type may change its own case. Turning a step type off (`active: false`) is a 409 `in_use` with `used_by` while the current version of a workflow, a category or product chain or an option effect uses it. A turned-off step type can not be added to workflow steps, chains, effects or partner capabilities; a partner keeps a capability it has.
-         *
-         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
-         *
-         *     Access: permission `workflow.write`.
-         */
-        patch: operations["WorkflowsController_updateStepType"];
-        trace?: never;
-    };
     "/workflow/workflows/{id}/steps": {
         parameters: {
             query?: never;
@@ -4264,7 +4134,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a workflow's steps, which adds its next version.
-         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown defect, step type or SOP file version is a 404. A turned-off defect or an archived skill is a 400 on its field when added to a step; a step that has it in the current version keeps it, so turning one off never makes a workflow impossible to save. Send `based_on_version`, the version the steps were edited from (null for none yet): when someone else has saved since, nothing is saved and the answer is a 409 `version_changed` with `current_version`.
+         * @description Steps run in the order given. Each has its checklist, the defects allowed there with their default outcome, the steps a failed piece may go back to (itself or earlier ones), what a pass or a fail must bring, an SOP document, an expected duration and the customer view. Pieces already in production keep the version they started on. An unknown defect, step type or SOP file version is a 404. A turned-off defect or an archived skill is a 400 on its field when added to a step; a step that has it in the current version keeps it, so turning one off never makes a workflow impossible to save. Send `based_on_version`, the version the steps were edited from (null for none yet): when someone else has saved since, nothing is saved and the answer is a 409 `version_changed` with `current_version`. `runs` says when a step runs: `always`, or only when (`chosen`) or unless (`not_chosen`) any of its `option_value_ids` is picked; a quote charges each priced step type once among the steps that run. Left out, `runs` and `done_by` keep what the step has in the current version; a new step runs always and is the partner's. An unknown option value is a 400 on `steps.N.runs.option_value_ids.M`. A save that changes what customers are charged (a priced step added, removed or retyped, or its rule or `done_by` changed; on a first version, any priced step) also needs `pricing.write`, else nothing is saved and the answer is a 403 `pricing_permission_required` naming the steps. Reordering, checklists, QC and unpriced steps need only `workflow.write`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -4308,7 +4178,9 @@ export interface paths {
         get?: never;
         /**
          * Set the workflow a category's products go through.
-         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         * @description When the new workflow's priced steps differ from the current one's, this changes what customers are charged and also needs `pricing.write`, else a 403 `pricing_permission_required` naming the steps. Products with their own workflow aren't affected.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `workflow.write`.
          */
@@ -4334,7 +4206,9 @@ export interface paths {
         get: operations["WorkflowsController_productWorkflow"];
         /**
          * Give a product its own workflow in place of its category's.
-         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         * @description Compared with the workflow the product goes through now (its own, else its category's): when the priced steps differ, this also needs `pricing.write`, else a 403 `pricing_permission_required` naming the steps.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `workflow.write`.
          */
@@ -4342,9 +4216,149 @@ export interface paths {
         post?: never;
         /**
          * Send a product back to its category's workflow.
-         * @description Access: permission `workflow.write`.
+         * @description When the category's workflow prices different steps from the product's own, this also needs `pricing.write`, else a 403 `pricing_permission_required` naming the steps.
+         *
+         *     Access: permission `workflow.write`.
          */
         delete: operations["WorkflowsController_clearProduct"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/step-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every step type a workflow step can be, by name, without pricing, with a summary of its defaults.
+         * @description For people who edit workflows; the pricing setup of each step type is under `/pricing/step-types`. `description`, `done_by`, `checks_count`, `defects_count` and `has_sop` summarise the defaults; read one step type for all of them. `used_by` says where each is used: `workflows` are the steps of the current version of each workflow (one entry per step); `step_types` and `defects` are the step types and defects whose defaults send a rework here. Turning a step type off is blocked by `workflows` only. Turned-off step types are left out unless `include_inactive=true`.
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["WorkflowStepTypesController_list"];
+        put?: never;
+        /**
+         * Create a step type, with every default a workflow step is filled in with.
+         * @description Only `name` is required: a name only gives empty defaults (done by a partner, no description, skill, duration, checks, defects, evidence, customer view or sampling). The key is made from the name, the step type goes after the last one in position order, and it starts not priced: Pricing gives it a summary group and a price later. A name a step type already has, in any case, is a 409 `name_taken` with that `step_type`, to use instead. Optional defaults: `description`, `done_by`, `required_skill_id` (in-house steps only), `expected_minutes`, `checklist`, `defects` (each with its `outcome` and, for a rework, the step type it goes back to in `rework_to_step_type_id`; null is the same step), `pass`, `fail`, `customer` and `sampling`, as on a workflow step. There is no `sop_file_version_id`: the step type has no instructions until one is uploaded to it. A skill on a partner step, a turned-off defect or rework step type and an archived skill are a 400 on their field; an unknown defect, skill or step type is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["WorkflowStepTypesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/step-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One step type with all its defaults, to copy into a workflow step.
+         * @description Defaults are copied into a workflow, never inherited: editing them later changes no workflow that already has the step type, its versions or running pieces. The client builds a new draft step from this response when a step type is added to a workflow, in these steps. (1) `step_type_id` is the step type and `name` its name (the client picks the step `key`); `done_by`, `expected_minutes`, `sop_file_version_id`, `checklist`, `pass`, `fail`, `customer` and `sampling` are copied as they are, and `required_skill_id` from `required_skill.id`, or null when `required_skill.archived`. (2) `defects` takes each allowed defect with its `outcome`, leaving out a defect whose `defect.active` is false. (3) For a `rework`, `rework_to` is the step's own key when `rework_to_step_type` is null; otherwise it is the key of the closest step of that step type at or before this step in the draft. When there is none, or the step type is turned off (`rework_to_step_type.active` false), it falls back to the step's own key and the client flags it. (4) The resulting `rework_to` key is added to the step's `rework_targets` when it is not there; that is the only time defaults touch rework targets. Left out of the copy: `runs` (a new step runs always), `rework_targets` otherwise, and the payout step. The description is read live from the step type and not copied. Copying a defect into a step type's own defaults works the same way, except that a named rework step type is kept as it is unless it is turned off, in which case it becomes the same step (null).
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["WorkflowStepTypesController_get"];
+        /**
+         * Replace a step type's name and defaults.
+         * @description Every default is set from the body: a field left out resets to empty (as on a workflow save), so send the whole set. `active`, the key and the pricing setup are untouched. `sop_file_version_id` may be null, the one the step type already has, or a finished document uploaded to this step type (`/sop-uploads`); anything else is a 400 on `sop_file_version_id`, and an unknown version is a 404. A turned-off defect or rework step type, or an archived skill, is a 400 on its field when newly named; one the step type already has stays, so turning one off never makes it impossible to save. A skill on a partner step is a 400 on `required_skill_id`. An unknown defect, skill or step type is a 404. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`. The last save wins; the audit trail keeps the values before and after.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        put: operations["WorkflowStepTypesController_replace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a step type, or turn it off or on.
+         * @description Renaming changes only the list's name, not the name each workflow gives its step. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`; the same step type may change its own case. Turning a step type off (`active: false`) is a 409 `in_use` with `used_by` while the current version of a workflow uses it; defaults that name it as a rework step never block it. A turned-off step type can not be added to workflow steps or partner capabilities; a partner keeps a capability it has.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        patch: operations["WorkflowStepTypesController_update"];
+        trace?: never;
+    };
+    "/workflow/step-types/{id}/sop-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an upload of a step type's instructions document, and get a signed upload link.
+         * @description PUT the bytes to `upload.url` with exactly `upload.headers`, before `upload.expires_at`, then complete the upload. The finished upload's `version.id` goes in the step type's `sop_file_version_id` when it is replaced, and in a workflow step's `sop_file_version_id` of that step type when the steps are saved. A step type's SOP files are never removed; a workflow step that copied one keeps its version.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["StepTypeSopController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/step-types/{id}/sop-uploads/{fileId}/versions/{versionId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an upload of a step type's instructions once the bytes are in storage.
+         * @description Checks the stored object against the declared size and type. A mismatch, or an upload that is missing, is a 409. Completing again returns the version as it is and records nothing more. A step type's SOP files are never removed; a workflow step that copied one keeps its version.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `workflow.write`.
+         */
+        post: operations["StepTypeSopController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflow/step-types/{id}/sop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived download link for a step type's instructions.
+         * @description A step type without instructions is a 404. Instructions whose upload is not complete yet are a 409. A step type's SOP files are never removed; a workflow step that copied one keeps its version.
+         *
+         *     Access: permission `workflow.read`.
+         */
+        get: operations["StepTypeSopController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -11299,7 +11313,7 @@ export interface operations {
                         accepted: false;
                         reasons: {
                             /** @enum {string} */
-                            code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_conflict" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "workflow_step_missing" | "partner_unavailable" | "quantity_too_large";
+                            code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "partner_unavailable" | "quantity_too_large";
                             message: string;
                         }[];
                     };
@@ -14871,570 +14885,6 @@ export interface operations {
             };
         };
     };
-    ChainsController_getCategory: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        category_id: string;
-                        steps: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_setCategory: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    step_type_ids: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        category_id: string;
-                        steps: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_getProduct: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        product_id: string;
-                        own_chain: boolean;
-                        steps: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_setProduct: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    step_type_ids: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        product_id: string;
-                        own_chain: boolean;
-                        steps: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_clearProduct: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_getEffects: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        value_id: string;
-                        add: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                        remove: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    ChainsController_setEffects: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    add: string[];
-                    remove: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        value_id: string;
-                        add: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                        remove: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            position: number;
-                            /** @enum {string|null} */
-                            summary_group: "material" | "making" | "finishing" | null;
-                            priced: boolean;
-                            active: boolean;
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     StepPricesController_list: {
         parameters: {
             query?: never;
@@ -16893,6 +16343,16 @@ export interface operations {
                                 id: string;
                                 cost: string;
                             } | null;
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                version: number;
+                                steps: {
+                                    key: string;
+                                    name: string;
+                                }[];
+                            };
                             inputs: {
                                 options: {
                                     [key: string]: string;
@@ -17055,7 +16515,7 @@ export interface operations {
                         accepted: false;
                         reasons: {
                             /** @enum {string} */
-                            code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_conflict" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "workflow_step_missing" | "partner_unavailable" | "quantity_too_large";
+                            code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "partner_unavailable" | "quantity_too_large";
                             message: string;
                             /** Format: uuid */
                             rule_id?: string;
@@ -17245,6 +16705,16 @@ export interface operations {
                             id: string;
                             cost: string;
                         } | null;
+                        workflow: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            version: number;
+                            steps: {
+                                key: string;
+                                name: string;
+                            }[];
+                        };
                         inputs: {
                             options: {
                                 [key: string]: string;
@@ -22683,6 +22153,7 @@ export interface operations {
                         steps: {
                             key: string;
                             name: string;
+                            description: string | null;
                             /** Format: uuid */
                             sop_file_version_id: string | null;
                             checklist: ({
@@ -22727,6 +22198,7 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                description: string | null;
                                 /** @enum {string} */
                                 outcome: "rework" | "scrap" | "continue";
                                 rework_to: string | null;
@@ -25077,7 +24549,7 @@ export interface operations {
                             } | null;
                             reasons: {
                                 /** @enum {string} */
-                                code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_conflict" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "workflow_step_missing" | "partner_unavailable" | "quantity_too_large";
+                                code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "partner_unavailable" | "quantity_too_large";
                                 message: string;
                                 /** Format: uuid */
                                 rule_id?: string;
@@ -27369,7 +26841,7 @@ export interface operations {
                             } | null;
                             reasons: {
                                 /** @enum {string} */
-                                code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_conflict" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "workflow_step_missing" | "partner_unavailable" | "quantity_too_large";
+                                code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "partner_unavailable" | "quantity_too_large";
                                 message: string;
                                 /** Format: uuid */
                                 rule_id?: string;
@@ -28208,6 +27680,16 @@ export interface operations {
                             key: string;
                             name: string;
                             active: boolean;
+                            description: string | null;
+                            /** @enum {string} */
+                            outcome: "rework" | "scrap" | "continue";
+                            rework_to_step_type: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                            } | null;
                             used_by: {
                                 workflows: {
                                     workflow: {
@@ -28219,6 +27701,12 @@ export interface operations {
                                         key: string;
                                         name: string;
                                     };
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
                                 }[];
                             };
                         }[];
@@ -28259,6 +27747,18 @@ export interface operations {
                 "application/json": {
                     key?: string;
                     name: string;
+                    /** @default null */
+                    description?: string | null;
+                    /**
+                     * @default rework
+                     * @enum {string}
+                     */
+                    outcome?: "rework" | "scrap" | "continue";
+                    /**
+                     * Format: uuid
+                     * @default null
+                     */
+                    rework_to_step_type_id?: string | null;
                 };
             };
         };
@@ -28275,6 +27775,16 @@ export interface operations {
                         key: string;
                         name: string;
                         active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        rework_to_step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        } | null;
                     };
                 };
             };
@@ -28298,6 +27808,207 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        defect: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    DefectsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        rework_to_step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    DefectsController_replace: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @default null */
+                    description?: string | null;
+                    /**
+                     * @default rework
+                     * @enum {string}
+                     */
+                    outcome?: "rework" | "scrap" | "continue";
+                    /**
+                     * Format: uuid
+                     * @default null
+                     */
+                    rework_to_step_type_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        rework_to_step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28363,6 +28074,16 @@ export interface operations {
                         key: string;
                         name: string;
                         active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        rework_to_step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                        } | null;
                     };
                 };
             };
@@ -28602,7 +28323,27 @@ export interface operations {
                                     id: string;
                                     key: string;
                                     name: string;
+                                    description: string | null;
                                     priced: boolean;
+                                };
+                                runs: {
+                                    /** @enum {string} */
+                                    when: "always";
+                                } | {
+                                    /** @enum {string} */
+                                    when: "chosen" | "not_chosen";
+                                    option_values: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        key: string;
+                                        name: string;
+                                        option: {
+                                            /** Format: uuid */
+                                            id: string;
+                                            key: string;
+                                            name: string;
+                                        };
+                                    }[];
                                 };
                                 checklist: ({
                                     key: string;
@@ -28646,6 +28387,7 @@ export interface operations {
                                     defect_id: string;
                                     key: string;
                                     name: string;
+                                    description: string | null;
                                     /** @enum {string} */
                                     outcome: "rework" | "scrap" | "continue";
                                     rework_to: string | null;
@@ -28829,184 +28571,6 @@ export interface operations {
             };
         };
     };
-    WorkflowsController_stepTypes: {
-        parameters: {
-            query?: {
-                include_inactive?: "true" | "false";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            priced: boolean;
-                            active: boolean;
-                            used_by: {
-                                workflows: {
-                                    workflow: {
-                                        /** Format: uuid */
-                                        id: string;
-                                        name: string;
-                                    };
-                                    step: {
-                                        key: string;
-                                        name: string;
-                                    };
-                                }[];
-                                products: {
-                                    /** Format: uuid */
-                                    id: string;
-                                    name: string;
-                                }[];
-                                categories: {
-                                    /** Format: uuid */
-                                    id: string;
-                                    name: string;
-                                }[];
-                                option_values: {
-                                    /** Format: uuid */
-                                    id: string;
-                                    name: string;
-                                    option: {
-                                        /** Format: uuid */
-                                        id: string;
-                                        name: string;
-                                    };
-                                }[];
-                            };
-                        }[];
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    WorkflowsController_createStepType: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        key: string;
-                        name: string;
-                        priced: boolean;
-                        active: boolean;
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": {
-                        type: string;
-                        title: string;
-                        /** @enum {number} */
-                        status: 409;
-                        detail: string;
-                        /** @enum {string} */
-                        code: "name_taken";
-                        step_type: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            priced: boolean;
-                            active: boolean;
-                        };
-                    } | components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     WorkflowsController_skills: {
         parameters: {
             query?: never;
@@ -29028,6 +28592,14 @@ export interface operations {
                             id: string;
                             name: string;
                             archived: boolean;
+                            used_by: {
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
+                                }[];
+                            };
                         }[];
                     };
                 };
@@ -29048,146 +28620,6 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    WorkflowsController_updateStepType: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name?: string;
-                    active?: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        key: string;
-                        name: string;
-                        priced: boolean;
-                        active: boolean;
-                    };
-                };
-            };
-            /** @description Invalid request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Missing or invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Conflict with the current state */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": {
-                        type: string;
-                        title: string;
-                        /** @enum {number} */
-                        status: 409;
-                        detail: string;
-                        /** @enum {string} */
-                        code: "name_taken";
-                        step_type: {
-                            /** Format: uuid */
-                            id: string;
-                            key: string;
-                            name: string;
-                            priced: boolean;
-                            active: boolean;
-                        };
-                    } | {
-                        type: string;
-                        title: string;
-                        /** @enum {number} */
-                        status: 409;
-                        detail: string;
-                        /** @enum {string} */
-                        code: "in_use";
-                        used_by: {
-                            workflows: {
-                                workflow: {
-                                    /** Format: uuid */
-                                    id: string;
-                                    name: string;
-                                };
-                                step: {
-                                    key: string;
-                                    name: string;
-                                };
-                            }[];
-                            products: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                            }[];
-                            categories: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                            }[];
-                            option_values: {
-                                /** Format: uuid */
-                                id: string;
-                                name: string;
-                                option: {
-                                    /** Format: uuid */
-                                    id: string;
-                                    name: string;
-                                };
-                            }[];
-                        };
-                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -29211,6 +28643,14 @@ export interface operations {
                         name: string;
                         /** Format: uuid */
                         step_type_id: string;
+                        runs?: {
+                            /** @enum {string} */
+                            when: "always";
+                        } | {
+                            /** @enum {string} */
+                            when: "chosen" | "not_chosen";
+                            option_value_ids: string[];
+                        };
                         /** @default [] */
                         checklist?: ({
                             key: string;
@@ -29342,7 +28782,27 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                description: string | null;
                                 priced: boolean;
+                            };
+                            runs: {
+                                /** @enum {string} */
+                                when: "always";
+                            } | {
+                                /** @enum {string} */
+                                when: "chosen" | "not_chosen";
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
+                                    option: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        key: string;
+                                        name: string;
+                                    };
+                                }[];
                             };
                             checklist: ({
                                 key: string;
@@ -29386,6 +28846,7 @@ export interface operations {
                                 defect_id: string;
                                 key: string;
                                 name: string;
+                                description: string | null;
                                 /** @enum {string} */
                                 outcome: "rework" | "scrap" | "continue";
                                 rework_to: string | null;
@@ -29455,7 +28916,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 403;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "pricing_permission_required";
+                        steps: string[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Not found */
@@ -29522,7 +28992,27 @@ export interface operations {
                                 id: string;
                                 key: string;
                                 name: string;
+                                description: string | null;
                                 priced: boolean;
+                            };
+                            runs: {
+                                /** @enum {string} */
+                                when: "always";
+                            } | {
+                                /** @enum {string} */
+                                when: "chosen" | "not_chosen";
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
+                                    option: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        key: string;
+                                        name: string;
+                                    };
+                                }[];
                             };
                             checklist: ({
                                 key: string;
@@ -29566,6 +29056,7 @@ export interface operations {
                                 defect_id: string;
                                 key: string;
                                 name: string;
+                                description: string | null;
                                 /** @enum {string} */
                                 outcome: "rework" | "scrap" | "continue";
                                 rework_to: string | null;
@@ -29707,7 +29198,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 403;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "pricing_permission_required";
+                        steps: string[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Not found */
@@ -29861,7 +29361,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 403;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "pricing_permission_required";
+                        steps: string[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Not found */
@@ -29926,11 +29435,1451 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 403;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "pricing_permission_required";
+                        steps: string[];
+                    } | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowStepTypesController_list: {
+        parameters: {
+            query?: {
+                include_inactive?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                            description: string | null;
+                            /** @enum {string} */
+                            done_by: "partner" | "workspace";
+                            checks_count: number;
+                            defects_count: number;
+                            has_sop: boolean;
+                            used_by: {
+                                workflows: {
+                                    workflow: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                    };
+                                    step: {
+                                        key: string;
+                                        name: string;
+                                    };
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
+                                }[];
+                                defects: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    key: string;
+                                    name: string;
+                                }[];
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowStepTypesController_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @default null */
+                    description?: string | null;
+                    /**
+                     * @default partner
+                     * @enum {string}
+                     */
+                    done_by?: "partner" | "workspace";
+                    /**
+                     * Format: uuid
+                     * @default null
+                     */
+                    required_skill_id?: string | null;
+                    /** @default null */
+                    expected_minutes?: string | null;
+                    /** @default [] */
+                    checklist?: ({
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "choice";
+                        options: {
+                            key: string;
+                            label: string;
+                            passing: boolean;
+                        }[];
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "yes_no";
+                        passing_answer: boolean;
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "number";
+                        /** @default null */
+                        unit?: string | null;
+                        /** @default null */
+                        min?: string | null;
+                        /** @default null */
+                        max?: string | null;
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "text";
+                    })[];
+                    /** @default [] */
+                    defects?: {
+                        /** Format: uuid */
+                        defect_id: string;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        rework_to_step_type_id?: string | null;
+                    }[];
+                    /**
+                     * @default {
+                     *       "min_photos": 0,
+                     *       "comment_required": false
+                     *     }
+                     */
+                    pass?: {
+                        min_photos: number;
+                        comment_required: boolean;
+                    };
+                    /**
+                     * @default {
+                     *       "min_photos": 0,
+                     *       "comment_required": false
+                     *     }
+                     */
+                    fail?: {
+                        min_photos: number;
+                        comment_required: boolean;
+                    };
+                    /**
+                     * @default {
+                     *       "visible": false
+                     *     }
+                     */
+                    customer?: {
+                        /** @enum {boolean} */
+                        visible: false;
+                    } | {
+                        /** @enum {boolean} */
+                        visible: true;
+                        name: string;
+                        email?: boolean;
+                    };
+                    /** @default null */
+                    sampling?: {
+                        inspect: number;
+                        of_every: number;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        done_by: "partner" | "workspace";
+                        required_skill: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        expected_minutes: string | null;
+                        checklist: ({
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "choice";
+                            options: {
+                                key: string;
+                                label: string;
+                                passing: boolean;
+                            }[];
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "yes_no";
+                            passing_answer: boolean;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "number";
+                            /** @default null */
+                            unit: string | null;
+                            /** @default null */
+                            min: string | null;
+                            /** @default null */
+                            max: string | null;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "text";
+                        })[];
+                        defects: {
+                            defect: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                                description: string | null;
+                            };
+                            /** @enum {string} */
+                            outcome: "rework" | "scrap" | "continue";
+                            rework_to_step_type: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                            } | null;
+                        }[];
+                        pass: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        fail: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        customer: {
+                            /** @enum {boolean} */
+                            visible: false;
+                        } | {
+                            /** @enum {boolean} */
+                            visible: true;
+                            name: string;
+                            email: boolean;
+                        };
+                        sampling: {
+                            inspect: number;
+                            of_every: number;
+                        } | null;
+                        /** Format: uuid */
+                        sop_file_version_id: string | null;
+                        sop: {
+                            /** Format: uuid */
+                            file_id: string;
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                            defects: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowStepTypesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        done_by: "partner" | "workspace";
+                        required_skill: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        expected_minutes: string | null;
+                        checklist: ({
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "choice";
+                            options: {
+                                key: string;
+                                label: string;
+                                passing: boolean;
+                            }[];
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "yes_no";
+                            passing_answer: boolean;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "number";
+                            /** @default null */
+                            unit: string | null;
+                            /** @default null */
+                            min: string | null;
+                            /** @default null */
+                            max: string | null;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "text";
+                        })[];
+                        defects: {
+                            defect: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                                description: string | null;
+                            };
+                            /** @enum {string} */
+                            outcome: "rework" | "scrap" | "continue";
+                            rework_to_step_type: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                            } | null;
+                        }[];
+                        pass: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        fail: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        customer: {
+                            /** @enum {boolean} */
+                            visible: false;
+                        } | {
+                            /** @enum {boolean} */
+                            visible: true;
+                            name: string;
+                            email: boolean;
+                        };
+                        sampling: {
+                            inspect: number;
+                            of_every: number;
+                        } | null;
+                        /** Format: uuid */
+                        sop_file_version_id: string | null;
+                        sop: {
+                            /** Format: uuid */
+                            file_id: string;
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                            defects: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowStepTypesController_replace: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @default null */
+                    description?: string | null;
+                    /**
+                     * @default partner
+                     * @enum {string}
+                     */
+                    done_by?: "partner" | "workspace";
+                    /**
+                     * Format: uuid
+                     * @default null
+                     */
+                    required_skill_id?: string | null;
+                    /** @default null */
+                    expected_minutes?: string | null;
+                    /**
+                     * Format: uuid
+                     * @default null
+                     */
+                    sop_file_version_id?: string | null;
+                    /** @default [] */
+                    checklist?: ({
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "choice";
+                        options: {
+                            key: string;
+                            label: string;
+                            passing: boolean;
+                        }[];
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "yes_no";
+                        passing_answer: boolean;
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "number";
+                        /** @default null */
+                        unit?: string | null;
+                        /** @default null */
+                        min?: string | null;
+                        /** @default null */
+                        max?: string | null;
+                    } | {
+                        key: string;
+                        label: string;
+                        required: boolean;
+                        /** @enum {string} */
+                        kind: "text";
+                    })[];
+                    /** @default [] */
+                    defects?: {
+                        /** Format: uuid */
+                        defect_id: string;
+                        /** @enum {string} */
+                        outcome: "rework" | "scrap" | "continue";
+                        /**
+                         * Format: uuid
+                         * @default null
+                         */
+                        rework_to_step_type_id?: string | null;
+                    }[];
+                    /**
+                     * @default {
+                     *       "min_photos": 0,
+                     *       "comment_required": false
+                     *     }
+                     */
+                    pass?: {
+                        min_photos: number;
+                        comment_required: boolean;
+                    };
+                    /**
+                     * @default {
+                     *       "min_photos": 0,
+                     *       "comment_required": false
+                     *     }
+                     */
+                    fail?: {
+                        min_photos: number;
+                        comment_required: boolean;
+                    };
+                    /**
+                     * @default {
+                     *       "visible": false
+                     *     }
+                     */
+                    customer?: {
+                        /** @enum {boolean} */
+                        visible: false;
+                    } | {
+                        /** @enum {boolean} */
+                        visible: true;
+                        name: string;
+                        email?: boolean;
+                    };
+                    /** @default null */
+                    sampling?: {
+                        inspect: number;
+                        of_every: number;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        done_by: "partner" | "workspace";
+                        required_skill: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        expected_minutes: string | null;
+                        checklist: ({
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "choice";
+                            options: {
+                                key: string;
+                                label: string;
+                                passing: boolean;
+                            }[];
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "yes_no";
+                            passing_answer: boolean;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "number";
+                            /** @default null */
+                            unit: string | null;
+                            /** @default null */
+                            min: string | null;
+                            /** @default null */
+                            max: string | null;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "text";
+                        })[];
+                        defects: {
+                            defect: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                                description: string | null;
+                            };
+                            /** @enum {string} */
+                            outcome: "rework" | "scrap" | "continue";
+                            rework_to_step_type: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                            } | null;
+                        }[];
+                        pass: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        fail: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        customer: {
+                            /** @enum {boolean} */
+                            visible: false;
+                        } | {
+                            /** @enum {boolean} */
+                            visible: true;
+                            name: string;
+                            email: boolean;
+                        };
+                        sampling: {
+                            inspect: number;
+                            of_every: number;
+                        } | null;
+                        /** Format: uuid */
+                        sop_file_version_id: string | null;
+                        sop: {
+                            /** Format: uuid */
+                            file_id: string;
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                            defects: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    WorkflowStepTypesController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        priced: boolean;
+                        active: boolean;
+                        description: string | null;
+                        /** @enum {string} */
+                        done_by: "partner" | "workspace";
+                        required_skill: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            archived: boolean;
+                        } | null;
+                        expected_minutes: string | null;
+                        checklist: ({
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "choice";
+                            options: {
+                                key: string;
+                                label: string;
+                                passing: boolean;
+                            }[];
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "yes_no";
+                            passing_answer: boolean;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "number";
+                            /** @default null */
+                            unit: string | null;
+                            /** @default null */
+                            min: string | null;
+                            /** @default null */
+                            max: string | null;
+                        } | {
+                            key: string;
+                            label: string;
+                            required: boolean;
+                            /** @enum {string} */
+                            kind: "text";
+                        })[];
+                        defects: {
+                            defect: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                                description: string | null;
+                            };
+                            /** @enum {string} */
+                            outcome: "rework" | "scrap" | "continue";
+                            rework_to_step_type: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                                active: boolean;
+                            } | null;
+                        }[];
+                        pass: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        fail: {
+                            min_photos: number;
+                            comment_required: boolean;
+                        };
+                        customer: {
+                            /** @enum {boolean} */
+                            visible: false;
+                        } | {
+                            /** @enum {boolean} */
+                            visible: true;
+                            name: string;
+                            email: boolean;
+                        };
+                        sampling: {
+                            inspect: number;
+                            of_every: number;
+                        } | null;
+                        /** Format: uuid */
+                        sop_file_version_id: string | null;
+                        sop: {
+                            /** Format: uuid */
+                            file_id: string;
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                            defects: {
+                                /** Format: uuid */
+                                id: string;
+                                key: string;
+                                name: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        step_type: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced: boolean;
+                            active: boolean;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            workflows: {
+                                workflow: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                step: {
+                                    key: string;
+                                    name: string;
+                                };
+                            }[];
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    StepTypeSopController_start: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    content_type: string;
+                    size: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        file: {
+                            /** Format: uuid */
+                            id: string;
+                            kind: string;
+                            name: string;
+                            declared_unit: string | null;
+                            owner: {
+                                type: string;
+                                id: string;
+                            } | null;
+                            /** @enum {string} */
+                            status: "active" | "removed";
+                            created_at: string;
+                        };
+                        version: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                            original_name: string;
+                            content_type: string;
+                            size: number;
+                            checksum: string | null;
+                            /** @enum {string} */
+                            status: "pending" | "completing" | "uploaded" | "measuring" | "measured" | "failed";
+                            created_at: string;
+                            completed_at: string | null;
+                        };
+                        upload: {
+                            url: string;
+                            /** @enum {string} */
+                            method: "PUT";
+                            headers: {
+                                "content-type": string;
+                                "content-length": string;
+                            };
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    StepTypeSopController_complete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                fileId: string;
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                        original_name: string;
+                        content_type: string;
+                        size: number;
+                        checksum: string | null;
+                        /** @enum {string} */
+                        status: "pending" | "completing" | "uploaded" | "measuring" | "measured" | "failed";
+                        created_at: string;
+                        completed_at: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    StepTypeSopController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expires_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

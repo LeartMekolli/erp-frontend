@@ -94,6 +94,7 @@ type DetailStep = PartnerJobDetail["steps"][number];
 /** A listed step as the detail sends it, with no rules and nothing inspected yet. */
 const withRules = (step: PartnerJob["steps"][number]): DetailStep => ({
   ...step,
+  description: null,
   checklist: [],
   defects: [],
   rework_targets: [],

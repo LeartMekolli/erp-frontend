@@ -13,7 +13,7 @@ import { StepPanel, type StepPanelProps } from "./step-panel";
 
 const draftStep = (key: string): DraftStep => {
   const saved = STEPS.find((step) => step.key === key)!;
-  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, rules: rulesOf(saved), saved };
+  return { key, name: saved.name, stepType: saved.step_type, doneBy: saved.done_by, rules: rulesOf(saved), notes: [], saved };
 };
 
 const stepNames = new Map(STEPS.map((step) => [step.key, step.name] as const));
@@ -94,7 +94,7 @@ describe("StepPanel", () => {
   });
 
   it("reads a step added in this draft from the draft's own rules: none yet", () => {
-    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), saved: null };
+    const added: DraftStep = { key: "engraving", name: "Engraving", stepType: { id: "t1", key: "engraving", name: "Engraving", description: null, priced: false }, doneBy: "workspace", rules: structuredClone(EMPTY_RULES), notes: [], saved: null };
     panel("final_qc", { step: added, index: 4, count: 5 });
     expect(within(screen.getByRole("region", { name: "Checks" })).getByText("None")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "When a piece fails" })).getByText("None")).toBeInTheDocument();
@@ -232,6 +232,31 @@ describe("StepPanel", () => {
     expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Finish SOP.pdf"]);
     expect(screen.queryByRole("group", { name: "Who does it" })).not.toBeInTheDocument();
     expect(screen.getByText("Partner")).toBeInTheDocument();
+  });
+
+  it("shows the step's own description under its name, labelled as the step's usual settings", () => {
+    const step = draftStep("print");
+    panel("print", { step: { ...step, stepType: { ...step.stepType, description: "Clear coat" } } });
+    expect(screen.getByText("Clear coat")).toBeInTheDocument();
+    expect(screen.getByText("From the step's usual settings")).toBeInTheDocument();
+  });
+
+  it("shows no description line for a step type without one", () => {
+    panel("print");
+    expect(screen.queryByText("From the step's usual settings")).not.toBeInTheDocument();
+  });
+
+  it("says what the step's usual settings couldn't bring, above its sections", () => {
+    const notes = ["Porosity is turned off, so it wasn't added.", "Polisher wasn't added: partner steps have no skill."];
+    panel("print", { step: { ...draftStep("print"), notes } });
+    const box = screen.getByRole("status", { name: "What couldn't be added" });
+    for (const note of notes) expect(within(box).getByText(note)).toBeInTheDocument();
+    expect(box.compareDocumentPosition(screen.getByRole("region", { name: "Checks" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows no notes box for a step that brought everything", () => {
+    panel("print");
+    expect(screen.queryByRole("status", { name: "What couldn't be added" })).not.toBeInTheDocument();
   });
 
   it("puts the four buttons into a More menu on a phone", async () => {

@@ -12,29 +12,24 @@ import { isApiProblem } from "@/lib/api/problem";
 import type { DefectListItem, StepTypeListItem, StepTypeUsage } from "@/lib/api/schema-types";
 import { useOnline } from "@/lib/query/use-online";
 import { useUpdateDefect, useUpdateStepType } from "@/lib/workflows/queries";
-import { defectUsedIn } from "@/lib/workflows/words";
+import { defectUsedIn, reworkHereText } from "@/lib/workflows/words";
 
-import type { ListKind } from "./list-name-dialog";
+/** What a list holds: steps or defects. */
+export type ListKind = "step" | "defect";
+
+/** What blocks turning a step type off: the workflows that have it (erp-api's 409 `in_use` carries nothing else). */
+type BlockingUsage = Pick<StepTypeUsage, "workflows">;
 
 /** What erp-api's 409 `in_use` carries as `used_by`, when it has the shape of a step type's usage. */
-function usageFrom(value: unknown): StepTypeUsage | null {
+function usageFrom(value: unknown): BlockingUsage | null {
   if (typeof value !== "object" || value === null) return null;
-  const usage = value as Partial<StepTypeUsage>;
-  return Array.isArray(usage.workflows) && Array.isArray(usage.products) && Array.isArray(usage.categories) && Array.isArray(usage.option_values)
-    ? (usage as StepTypeUsage)
-    : null;
+  const usage = value as Partial<BlockingUsage>;
+  return Array.isArray(usage.workflows) ? { workflows: usage.workflows } : null;
 }
 
-/** What still uses a step type, grouped as the mock has it: Workflows, Chains and Options. Empty groups are left out. */
-export function usageGroups(usage: StepTypeUsage): { title: string; lines: string[] }[] {
-  const groups = [
-    { title: "Workflows", lines: usage.workflows.map((use) => `${use.step.name} in ${use.workflow.name}`) },
-    {
-      title: "Chains",
-      lines: [...usage.categories.map((category) => `${category.name} (category)`), ...usage.products.map((product) => `${product.name} (product)`)],
-    },
-    { title: "Options", lines: usage.option_values.map((value) => `${value.option.name}: ${value.name}`) },
-  ];
+/** What still uses a step type: a Workflows group, left out when empty. */
+export function usageGroups(usage: BlockingUsage): { title: string; lines: string[] }[] {
+  const groups = [{ title: "Workflows", lines: usage.workflows.map((use) => `${use.step.name} in ${use.workflow.name}`) }];
   return groups.filter((group) => group.lines.length > 0);
 }
 
@@ -60,7 +55,7 @@ export function TurnOffDialog({
   const online = useOnline();
   const pending = updateStep.isPending || updateDefect.isPending;
   const [message, setMessage] = useState<string | null>(null);
-  const [refused, setRefused] = useState<StepTypeUsage | null>(null);
+  const [refused, setRefused] = useState<BlockingUsage | null>(null);
   const [shown, setShown] = useState(item);
   // Keeps the item while the dialog fades out.
   if (item && item !== shown) setShown(item);
@@ -96,11 +91,13 @@ export function TurnOffDialog({
 
   const groups = refused ? usageGroups(refused) : [];
   const defectUse = kind === "defect" && asked ? defectUsedIn((asked as DefectListItem).used_by) : null;
+  // Usual settings elsewhere that rework at this step don't block turning it off; their reworks go back to the same step.
+  const reworkHere = kind === "step" && asked && !refused ? reworkHereText((asked as StepTypeListItem).used_by) : null;
   const title = refused ? `${asked?.name ?? ""} is still used` : `Turn off ${asked?.name ?? ""}?`;
   const description = refused
     ? "Take it out of these first, then turn it off."
     : kind === "step"
-      ? "It can’t be added to workflows, chains or options any more."
+      ? "It can’t be added to workflows any more."
       : `It can’t be added to workflows any more. Where it’s used now, it stays${defectUse ? `: ${defectUse}.` : "."}`;
 
   return (
@@ -117,6 +114,7 @@ export function TurnOffDialog({
         <div className="flex flex-col gap-3">
           <DialogTitle className="text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription className="text-sm text-ink-2">{description}</DialogDescription>
+          {reworkHere && <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{reworkHere}</p>}
           {refused && (
             <ul className="flex flex-col">
               {groups.map((group) => (

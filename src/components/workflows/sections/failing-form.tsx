@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { DefectListItem } from "@/lib/api/schema-types";
+import { copyDefect } from "@/lib/workflows/defaults";
 import { checkFailing, type SectionValue, type StepRules } from "@/lib/workflows/rules";
 
 import { AddDefect } from "./add-defect";
@@ -29,12 +30,13 @@ export interface FailingFormProps {
   value: SectionValue<"failing">;
   stepKey: string;
   /** This step and the ones before it, in order: the only places a piece may go back to. */
-  steps: { key: string; name: string }[];
+  steps: { key: string; name: string; stepTypeId: string }[];
   /** The steps after this one, in order. A step the draft left pointing at one of them is shown and has to be fixed. */
   later?: { key: string; name: string }[];
   /** Every defect, turned-off ones too: a turned-off one the step still has is named and marked, and never offered again. */
   defects: DefectListItem[];
-  onDone: (value: SectionValue<"failing">) => void;
+  /** `notes` say what adding a defect changed from its usual settings, for the defects still on the step. */
+  onDone: (value: SectionValue<"failing">, notes: string[]) => void;
   onCancel: () => void;
   frame: SectionFrame;
 }
@@ -50,6 +52,8 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
   const root = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<Defect[]>(() => value.defects.map((defect) => ({ ...defect })));
   const [extra, setExtra] = useState<string[]>(() => [...value.rework_targets]);
+  // What adding a defect changed from its usual settings (a rework step that isn't earlier, or is turned off).
+  const [added, setAdded] = useState<{ defectId: string; text: string }[]>([]);
 
   // Each time the form opens it starts from what the draft has now.
   const [wasEditing, setWasEditing] = useState(frame.editing);
@@ -58,6 +62,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
     if (frame.editing) {
       setRows(value.defects.map((defect) => ({ ...defect })));
       setExtra([...value.rework_targets]);
+      setAdded([]);
     }
   }
 
@@ -66,6 +71,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
   const names = new Map(order.map((one) => [one.key, one.name] as const));
   const here = steps.findIndex((one) => one.key === stepKey);
   const nameOf = (defect: Defect) => defects.find((one) => one.id === defect.defect_id)?.name ?? defect.name;
+  const descriptionOf = (defect: Defect) => defects.find((one) => one.id === defect.defect_id)?.description ?? null;
   const isOff = (defect: Defect) => defects.find((one) => one.id === defect.defect_id)?.active === false;
 
   // Each step a defect sends pieces back to is locked in May go back to, with the defects that use it.
@@ -110,6 +116,16 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
   }
 
   const taken = new Set(rows.map((defect) => defect.defect_id));
+
+  /** The defect joins with its own usual outcome and rework step; a rework step it can't keep is said under the list. */
+  function addDefect(defect: DefectListItem) {
+    const copy = copyDefect(defect, { key: stepKey, index: here < 0 ? steps.length - 1 : here }, steps);
+    setRows((list) => [...list, copy.row]);
+    const text = copy.note;
+    if (text !== null) setAdded((list) => (list.some((one) => one.text === text) ? list : [...list, { defectId: defect.id, text }]));
+  }
+  // A note goes with its defect: one removed from the list says nothing, and keeps nothing on the step.
+  const notes = added.filter((one) => taken.has(one.defectId)).map((one) => one.text);
   const targetsId = `${uid}-targets`;
 
   const form = (
@@ -118,6 +134,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
         <ul className="flex flex-col gap-2">
           {rows.map((defect, at) => {
             const name = nameOf(defect);
+            const hint = descriptionOf(defect);
             const reworkError = errorAt(`defects.${at}.rework_to`);
             const errorId = `${uid}-${defect.defect_id}-error`;
             const picked = defect.rework_to !== null && steps.some((one) => one.key === defect.rework_to) ? defect.rework_to : "";
@@ -126,6 +143,12 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-card px-3 py-2">
                   <span className="flex min-w-32 flex-1 flex-col gap-0.5">
                     <span className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">{name}</span>
+                    {hint !== null && (
+                      <span className="text-sm text-ink-2 [overflow-wrap:anywhere]">
+                        <span className="sr-only">{"From the defect's usual settings: "}</span>
+                        {hint}
+                      </span>
+                    )}
                     {isOff(defect) && (
                       <span className="flex items-center gap-1.5 text-sm text-ink-2">
                         <span aria-hidden className="size-2 rounded-full bg-ink-2" />
@@ -173,7 +196,16 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
       )}
       {listError && <FieldError id={`${uid}-list`} text={listError.text} />}
 
-      <AddDefect taken={taken} defects={defects} onPick={(defect) => setRows((list) => [...list, { defect_id: defect.id, name: defect.name, outcome: "scrap", rework_to: null }])} />
+      <AddDefect taken={taken} defects={defects} onPick={addDefect} />
+      {notes.length > 0 && (
+        <div role="status" className="flex flex-col gap-1 rounded-xl bg-lilac px-3.5 py-2.5 text-sm text-ink">
+          {notes.map((note) => (
+            <p key={note} className="[overflow-wrap:anywhere]">
+              {note}
+            </p>
+          ))}
+        </div>
+      )}
 
       <div role="group" aria-labelledby={targetsId} className="flex flex-wrap items-center gap-2">
         <span id={targetsId} className="text-sm font-medium text-ink">
@@ -226,7 +258,7 @@ export function FailingForm({ value, stepKey, steps, later = [], defects, onDone
       section="failing"
       {...frame}
       onCancel={onCancel}
-      onDone={() => onDone({ defects: rows.map((defect) => ({ ...defect })), rework_targets: targets })}
+      onDone={() => onDone({ defects: rows.map((defect) => ({ ...defect })), rework_targets: targets }, notes)}
       doneDisabled={errors.length > 0}
       form={form}
     />

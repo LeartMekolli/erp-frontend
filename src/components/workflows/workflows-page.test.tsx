@@ -55,6 +55,15 @@ describe("WorkflowsPage", () => {
     expect(screen.getByText("2 workflows")).toBeInTheDocument();
   });
 
+  it("has no tabs and only a New workflow button", async () => {
+    renderAs(STAFF, <WorkflowsPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Workflows" })).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Standard production" });
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^New / }).map((button) => button.textContent)).toEqual(["New workflow"]);
+  });
+
   it("clamps a long name to two lines that wrap anywhere, instead of cutting it to one", async () => {
     renderAs(STAFF, <WorkflowsPage />);
     const link = await screen.findByRole("link", { name: "Standard production" });

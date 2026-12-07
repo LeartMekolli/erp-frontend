@@ -193,7 +193,7 @@ for (const size of [375, 768, 1280] as const) {
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
     });
 
-    test("sets a step's checks and a new defect, saves them, then renames and turns off the defect in the lists", async ({ page }) => {
+    test("sets a step's checks and a new defect, and saves them as a version", async ({ page }) => {
       await signedIn(page);
       await openFromSidebar(page);
       await page.getByRole("link", { name: "Standard production", exact: true }).click();
@@ -253,43 +253,16 @@ for (const size of [375, 768, 1280] as const) {
       await closeStep(page);
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
 
-      // The Defects tab: Bubbles is used in Final QC; rename it, then turn it off.
+      // The defect made here is on the Defects page too, used in Final QC (the page's own tests are in steps-and-defects.spec.ts).
       await page.getByRole("main").getByRole("link", { name: "Workflows", exact: true }).click();
       await expect(page).toHaveURL(LIST_ADDRESS);
-      await page.getByRole("tab", { name: /^Defects/ }).click();
-      await expect(page).toHaveURL(LIST_ADDRESS);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+      const menu = page.getByRole("button", { name: "Open menu" });
+      if (await menu.isVisible()) await menu.click();
+      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Defects/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Defects" })).toBeVisible();
       await expect(page.getByRole("row").filter({ hasText: "Bubbles" }).getByText("Final QC in Standard production")).toBeVisible();
-
-      await page.getByRole("button", { name: "More for Bubbles", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-      const renaming = page.getByRole("dialog", { name: "Rename Bubbles", exact: true });
-      await renaming.getByLabel("Name", { exact: true }).fill("Air bubbles");
-      await renaming.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "More for Air bubbles", exact: true })).toBeVisible();
-
-      await page.getByRole("button", { name: "More for Air bubbles", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
-      const turningOff = page.getByRole("alertdialog", { name: "Turn off Air bubbles?", exact: true });
-      await turningOff.getByRole("button", { name: "Turn off", exact: true }).click();
-      await expect(page.getByRole("alertdialog")).toHaveCount(0);
-      await page.getByRole("button", { name: "More for Air bubbles", exact: true }).click();
-      await expect(page.getByRole("menuitem", { name: "Turn on", exact: true })).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page).toHaveURL(LIST_ADDRESS);
-
-      // A reload opens the Workflows tab, not the one that was open.
-      await page.reload();
-      await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: /^Workflows/, selected: true })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
-      await expect(page).toHaveURL(LIST_ADDRESS);
-
-      // The turned-off defect is still on the list, marked Off, and still on the step.
-      await page.getByRole("tab", { name: /^Defects/ }).click();
-      await expect(page.getByRole("button", { name: "More for Air bubbles", exact: true })).toBeVisible();
-      await expect(page.getByRole("row").filter({ hasText: "Air bubbles" }).getByText("Off", { exact: true })).toBeVisible();
-      await expect(page).toHaveURL(LIST_ADDRESS);
+      await expect(page).toHaveURL(/\/defects$/);
     });
 
     test("a name of 200 characters and a step typed in another case", async ({ page }) => {
@@ -352,18 +325,12 @@ for (const size of [375, 768, 1280] as const) {
       await expect(saveBar(page)).toHaveCount(0);
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
 
-      // The lists read too: no New step or New defect, and no ⋯ menu on a row.
+      // The Steps and Defects lists read too (steps-and-defects.spec.ts); the workflows list has no tabs.
       await closeStep(page);
       await page.getByRole("main").getByRole("link", { name: "Workflows", exact: true }).click();
       await expect(page).toHaveURL(LIST_ADDRESS);
-      await page.getByRole("tab", { name: /^Defects/ }).click();
-      await expect(page.getByText("Scratch", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: /^New / })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
-      await page.getByRole("tab", { name: /^Steps/ }).click();
-      await expect(page.getByRole("row").filter({ hasText: "Packing" }).first()).toBeVisible();
-      await expect(page.getByRole("button", { name: /^More for / })).toHaveCount(0);
-      await expect(page).toHaveURL(LIST_ADDRESS);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Standard production", exact: true })).toBeVisible();
     });
   });
 }
