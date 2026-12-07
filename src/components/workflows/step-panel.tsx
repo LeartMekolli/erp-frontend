@@ -12,6 +12,7 @@ import type { SectionKey, SectionValue, StepRules } from "@/lib/workflows/rules"
 import { checkText, customerText, defectText, evidenceText, minutesText, samplingText, sectionTitle, skillText, undoText } from "@/lib/workflows/words";
 
 import { RenameStepDialog } from "./rename-step-dialog";
+import { RunsField } from "./runs-field";
 import { ChecksForm } from "./sections/checks-form";
 import { CustomerForm, isUnsaved, SopLink } from "./sections/customer-form";
 import { EvidenceForm } from "./sections/evidence-form";
@@ -32,6 +33,8 @@ export interface StepPanelProps {
   changes: Change[];
   /** Whether the person may change the workflow: buttons and the switch show only then. */
   editable: boolean;
+  /** Whether the person may edit pricing: a priced step's Runs rule changes what customers are charged, so it takes this too. */
+  canPrice: boolean;
   /** A phone: Rename, Move up, Move down and Remove go into a ⋯ menu. */
   phone: boolean;
   /** Defect names by id (a saved step carries its own, which stand in when an id is missing). */
@@ -76,6 +79,7 @@ export function StepPanel({
   problems,
   changes,
   editable,
+  canPrice,
   phone,
   defectNames,
   stepNames,
@@ -277,7 +281,16 @@ export function StepPanel({
         <Fact label="Who does it">
           {editable ? <WhoSwitch value={step.doneBy} disabled={waiting} onPick={(doneBy) => onChange({ kind: "who", key: step.key, doneBy })} /> : step.doneBy === "partner" ? "Partner" : "In-house"}
         </Fact>
-        <Fact label="Runs">{step.stepType.priced ? "Only when the piece’s price includes it" : "Always: nobody prices it"}</Fact>
+        <Fact label="Runs" wide={editable}>
+          <RunsField
+            rule={step.runs}
+            editable={editable}
+            // A priced step's rule decides what customers are charged, so it also takes permission to edit pricing.
+            lockedForPricing={step.stepType.priced && !canPrice}
+            disabled={waiting}
+            onChange={(runs) => onChange({ kind: "runs", key: step.key, runs })}
+          />
+        </Fact>
         <Fact label="Place">{`Step ${index + 1} of ${count}`}</Fact>
         {paid && <Fact label="Partner paid">When a piece passes this step</Fact>}
         {!paid && step.doneBy === "partner" && (
@@ -350,11 +363,12 @@ export function StepPanel({
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+/** A label and its value on one line; `wide` gives the value a line of its own, from the left, for one that carries controls. */
+function Fact({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2.5 first:pt-0">
       <dt className="text-ink-2">{label}</dt>
-      <dd className="min-w-0 text-right font-medium text-ink [overflow-wrap:anywhere]">{children}</dd>
+      <dd className={cn("min-w-0 font-medium text-ink [overflow-wrap:anywhere]", wide ? "basis-full text-left" : "text-right")}>{children}</dd>
     </div>
   );
 }

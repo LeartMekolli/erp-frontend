@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addMoney, formatMoney } from "./money";
+import { addMoney, formatMoney, formatRate } from "./money";
 
 describe("addMoney", () => {
   it("adds two-decimal amounts", () => {
@@ -64,5 +64,32 @@ describe("formatMoney", () => {
 
   it.each(["1e3", "12,50", "", "NaN", " 12.00"])("refuses %j", (amount) => {
     expect(() => formatMoney(amount, "EUR")).toThrow("Not a money amount");
+  });
+});
+
+describe("formatRate", () => {
+  it("keeps all six decimals of a small rate", () => {
+    expect(formatRate("0.000125", "EUR")).toBe("€0.000125");
+  });
+
+  it("shows the currency's own two decimals for a whole amount", () => {
+    expect(formatRate("30", "EUR")).toBe("€30.00");
+    expect(formatRate("7.5", "EUR")).toBe("€7.50");
+  });
+
+  it("drops no decimal that was sent", () => {
+    expect(formatRate("12.345678", "EUR")).toBe("€12.345678");
+  });
+
+  it("keeps large amounts exact", () => {
+    expect(formatRate("999999999999.999999", "EUR")).toBe("€999,999,999,999.999999");
+  });
+
+  it("shows no decimals for a zero-decimal currency's whole amount", () => {
+    expect(formatRate("1500", "JPY")).toBe("JP¥1,500");
+  });
+
+  it.each(["1e-4", "0,5", "", " 1"])("refuses %j", (amount) => {
+    expect(() => formatRate(amount, "EUR")).toThrow("Not a money amount");
   });
 });

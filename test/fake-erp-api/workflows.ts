@@ -19,6 +19,7 @@ import type {
   DefectListItem,
   NameTakenDefect,
   NameTakenStepType,
+  OptionGroup,
   paths,
   SetStepsBody,
   SopRef,
@@ -32,6 +33,7 @@ import type {
   WorkflowVersion,
 } from "../../src/lib/api/schema-types";
 
+import { createCatalogStore } from "./catalog";
 import type { Answer, FieldError } from "./orders";
 import { uuid } from "./orders-seed";
 import { DEFECTS, SOP, SOP_NAME, STEPS, UNSAVED_WORKFLOW_ID, WORKFLOW, WORKFLOW_KEY } from "./production";
@@ -94,11 +96,19 @@ interface StepTypeConfig {
   sampling: StepTypeDetail["sampling"];
 }
 
-interface StepTypeRecord {
+/** Where a priced step's cost shows in the customer's summary (`pricing-response.ts:9-10`). */
+export type QuoteGroup = "material" | "making" | "finishing";
+
+/**
+ * A step type as the fake keeps it. The pricing store (`pricing.ts`) shares these records: a step type is priced when it has
+ * a `summaryGroup`, so pricing one there shows on `/workflow/step-types` too.
+ */
+export interface StepTypeRecord {
   id: string;
   key: string;
   name: string;
-  priced: boolean;
+  /** The quote group; null for a step nobody prices, which is what `priced: false` means (`step-types.service.ts:72`). */
+  summaryGroup: QuoteGroup | null;
   active: boolean;
   description: string | null;
   doneBy: DoneBy;
@@ -181,8 +191,52 @@ const FINISHED: readonly SopVersion["status"][] = ["uploaded", "measuring", "mea
 /** The categories the seed sets to a workflow: the same ones the people settings name. */
 const PRINTED_PARTS = { id: uuid("3c111111", 2), name: "Printed parts" };
 
-/** The seed's step types that something prices: the print and the finish. Final QC and packing run in every piece's path. */
-const PRICED_STEPS: ReadonlySet<string> = new Set(["print", "finish"]);
+/**
+ * The seed's step types that something prices, each with its quote group: the print and the finish (and Polishing, below).
+ * Final QC and packing run in every piece's path and stay unpriced.
+ */
+const SUMMARY_GROUPS: Readonly<Record<string, QuoteGroup>> = { print: "making", finish: "finishing", polishing: "finishing" };
+
+const isPriced = (type: Pick<StepTypeRecord, "summaryGroup">) => type.summaryGroup !== null;
+
+type RunRule = WorkflowStep["runs"];
+/** An option value as a saved run rule names it. */
+type RunValue = Extract<RunRule, { when: "chosen" | "not_chosen" }>["option_values"][number];
+
+/** Finds an option value of the catalogue by its id, as a run rule carries it; null when there is none. */
+export function optionValueLookup(catalog: { optionGroups(): Answer<{ data: OptionGroup[] }> }): (id: string) => RunValue | null {
+  const listed = catalog.optionGroups();
+  const values = new Map<string, RunValue>();
+  if (listed.ok) {
+    for (const group of listed.body.data) {
+      for (const value of group.values) {
+        values.set(value.id, { id: value.id, key: value.key, name: value.name, option: { id: group.id, key: group.key, name: group.name } });
+      }
+    }
+  }
+  return (id) => values.get(id) ?? null;
+}
+
+/** What a step is charged under, as erp-api compares it (`applicable-steps.ts` `pricingSignature`): its type, rule and who does it. */
+const pricingSignature = (stepTypeId: string, rule: RunRule, by: DoneBy) =>
+  `${stepTypeId}|${rule.when}|${rule.when === "always" ? "" : rule.option_values.map((value) => value.id).sort().join(",")}|${by}`;
+
+/** The keys, sorted and once each, of priced steps whose signature has no match in the other list, as a multiset (`pricingChanges`). */
+function pricingChanges(before: { key: string; sig: string }[], after: { key: string; sig: string }[]): string[] {
+  const unmatched = (from: typeof before, other: typeof before) => {
+    const remaining = new Map<string, number>();
+    for (const entry of other) remaining.set(entry.sig, (remaining.get(entry.sig) ?? 0) + 1);
+    return from.flatMap((entry) => {
+      const count = remaining.get(entry.sig) ?? 0;
+      if (count > 0) {
+        remaining.set(entry.sig, count - 1);
+        return [];
+      }
+      return [entry.key];
+    });
+  };
+  return [...new Set([...unmatched(before, after), ...unmatched(after, before)])].sort();
+}
 
 /**
  * What the seed gives each defect (`seed-workflows.ts:155-157`). Porosity's rework goes back to casting in erp-api; the fake's
@@ -263,6 +317,19 @@ function checkStep(step: StepInput, at: string, add: (path: string, message: str
   }
   if (step.runs !== undefined && step.runs?.when !== "always" && step.runs?.when !== "chosen" && step.runs?.when !== "not_chosen") {
     add(`${at}.runs.when`, 'Invalid option: expected one of "always"|"chosen"|"not_chosen"');
+  } else if (step.runs !== undefined && step.runs.when !== "always") {
+    // As `runsInputSchema` (`workflow-config.ts:76-92`): one to 50 option values, each a uuid, none twice.
+    const ids: unknown = (step.runs as { option_value_ids?: unknown }).option_value_ids;
+    const where = `${at}.runs.option_value_ids`;
+    if (!Array.isArray(ids)) add(where, "Invalid input: expected array");
+    else {
+      if (ids.length < 1) add(where, "Too small: expected array to have >=1 items");
+      if (ids.length > 50) add(where, "Too big: expected array to have <=50 items");
+      ids.forEach((id, index) => {
+        if (typeof id !== "string" || !UUID.test(id)) add(`${where}.${index}`, "Invalid UUID");
+      });
+      if (new Set(ids).size !== ids.length) add(where, "an option value must not repeat");
+    }
   }
   if (badOptionalUuid(step.required_skill_id)) add(`${at}.required_skill_id`, "Invalid UUID");
   if (badOptionalUuid(step.sop_file_version_id)) add(`${at}.sop_file_version_id`, "Invalid UUID");
@@ -611,7 +678,7 @@ function stepFrom(
     position,
     key: input.key,
     name: input.name.trim(),
-    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: type.priced },
+    step_type: { id: type.id, key: type.key, name: type.name, description: type.description, priced: isPriced(type) },
     runs: structuredClone(runs),
     checklist: (input.checklist ?? []).map((item) =>
       item.kind === "number" ? { ...item, unit: item.unit ?? null, min: item.min ?? null, max: item.max ?? null } : structuredClone(item),
@@ -673,15 +740,16 @@ export function createWorkflowsStore(
   isUsableSkill: (id: string) => boolean = (id) => SEEDED_SKILLS.has(id),
   listSkills: () => readonly SkillBase[] = () => DEFAULT_SKILLS,
   files: SopFiles = noFiles(now),
+  optionValue: (id: string) => RunValue | null = optionValueLookup(createCatalogStore()),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
 
-  const newStepType = (id: string, key: string, name: string, priced: boolean): StepTypeRecord => ({
+  const newStepType = (id: string, key: string, name: string, summaryGroup: QuoteGroup | null): StepTypeRecord => ({
     id,
     key,
     name,
-    priced,
+    summaryGroup,
     active: true,
     description: null,
     doneBy: "partner",
@@ -694,12 +762,12 @@ export function createWorkflowsStore(
   const stepTypes: StepTypeRecord[] = [
     // Each with the description its workflow step carries (Finish has one), so both fakes agree.
     ...STEPS.map((step) => ({
-      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, PRICED_STEPS.has(step.key)),
+      ...newStepType(step.step_type.id, step.step_type.key, step.step_type.name, SUMMARY_GROUPS[step.key] ?? null),
       description: step.step_type.description,
     })),
     // Polishing's defaults, as the seed has them: in-house, one check, Scratch (a rework at the same step) and 12 minutes.
     {
-      ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", true),
+      ...newStepType(uuid("b1b1b1b1", 5), "polishing", "Polishing", SUMMARY_GROUPS.polishing!),
       doneBy: "workspace",
       expectedMinutes: "12",
       config: {
@@ -734,7 +802,7 @@ export function createWorkflowsStore(
           // `priced` is as the step type has it: the fake's production leaves it off every step.
           steps: STEPS.map((step) => ({
             ...structuredClone(step),
-            step_type: { ...step.step_type, priced: PRICED_STEPS.has(step.key) },
+            step_type: { ...step.step_type, priced: step.key in SUMMARY_GROUPS },
           })),
           payout_step: "finish",
         },
@@ -768,7 +836,7 @@ export function createWorkflowsStore(
   });
 
   /** A step type as the 409 `name_taken` of a step type's `POST` and `PATCH` carries it: no defaults, no usage. */
-  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: type.priced, active: type.active });
+  const takenStepType = (type: StepTypeRecord): NameTakenStepType => ({ id: type.id, key: type.key, name: type.name, priced: isPriced(type), active: type.active });
 
   /** A defect as the 409 `name_taken` of a defect's `POST` and `PATCH` carries it: no defaults. */
   const takenDefect = (defect: DefectRecord): NameTakenDefect => ({ id: defect.id, key: defect.key, name: defect.name, active: defect.active });
@@ -828,7 +896,7 @@ export function createWorkflowsStore(
       id: type.id,
       key: type.key,
       name: type.name,
-      priced: type.priced,
+      priced: isPriced(type),
       active: type.active,
       description: type.description,
       done_by: type.doneBy,
@@ -858,7 +926,7 @@ export function createWorkflowsStore(
     id: type.id,
     key: type.key,
     name: type.name,
-    priced: type.priced,
+    priced: isPriced(type),
     active: type.active,
     description: type.description,
     done_by: type.doneBy,
@@ -963,6 +1031,9 @@ export function createWorkflowsStore(
   };
 
   return {
+    /** The step type records themselves, for the pricing store: it prices them in place, so both stores agree on `priced`. */
+    stepTypeRecords: (): StepTypeRecord[] => stepTypes,
+
     /** `GET /workflow/workflows` (`workflows.service.ts:92-97`): every workflow by key, with its current version's size and what uses it. */
     list(): Answer<{ data: WorkflowSummary[] }> {
       const data = [...records].sort((a, b) => a.key.localeCompare(b.key)).map(summaryOf);
@@ -1271,7 +1342,7 @@ export function createWorkflowsStore(
         const refused = checkDefaults(input, null);
         if (refused) return refused;
         const type: StepTypeRecord = {
-          ...newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(input.name, "step"), new Set(stepTypes.map((one) => one.key))), input.name, false),
+          ...newStepType(crypto.randomUUID(), firstFreeKey(keyFromName(input.name, "step"), new Set(stepTypes.map((one) => one.key))), input.name, null),
           description: input.description,
           doneBy: input.doneBy,
           requiredSkillId: input.requiredSkillId,
@@ -1357,8 +1428,14 @@ export function createWorkflowsStore(
      * are 400, each under its path), the payout step and the skills (400, each under its path). A step sent without
      * `done_by` keeps who does it now; a new one is the partner's. The same `Idempotency-Key` and body replays the first
      * answer (PR #45), so a save sent again after it landed makes no second version.
+     *
+     * A step's run rule is saved as sent (`chosen` or `not_chosen` with its option values, each one of the catalogue's:
+     * an unknown one is a 400 on `steps.N.runs.option_value_ids.M`). A caller without `pricing.write` (`canPrice` false)
+     * whose save adds, removes or retypes a priced step, or changes its rule or who does it, gets a 403
+     * `pricing_permission_required` naming those steps by key, after every 400 and before anything is saved
+     * (`workflows.service.ts:setSteps`, `applicable-steps.ts:pricingChanges`).
      */
-    setSteps(id: string, body: SetStepsBody, key: string | null = null): Answer<WorkflowVersion> {
+    setSteps(id: string, body: SetStepsBody, key: string | null = null, canPrice = true): Answer<WorkflowVersion> {
       const run = (): Answer<WorkflowVersion> => {
         const errors = [...(UUID.test(id) ? [] : [{ path: "id", message: "Invalid UUID" }]), ...checkBody(body)];
         if (errors.length > 0) return invalid(errors);
@@ -1415,6 +1492,18 @@ export function createWorkflowsStore(
         });
         if (unfit.length > 0) return refused(unfit);
 
+        // Only the rules sent now name option values: a rule kept from the current version names ones that can't be deleted.
+        const unknownValues = body.steps.flatMap((step, at) =>
+          step.runs === undefined || step.runs.when === "always"
+            ? []
+            : step.runs.option_value_ids.flatMap((valueId, valueAt) =>
+                optionValue(valueId) === null
+                  ? [{ path: `steps.${at}.runs.option_value_ids.${valueAt}`, message: `${step.name} runs on an option value that doesn't exist` }]
+                  : [],
+              ),
+        );
+        if (unknownValues.length > 0) return refused(unknownValues);
+
         const before = new Map<string, DoneBy>((latest?.steps ?? []).map((step) => [step.key, step.done_by]));
         const doneBy = new Map<string, DoneBy>(body.steps.map((step) => [step.key, step.done_by ?? before.get(step.key) ?? "partner"]));
         if (body.payout_step !== undefined && doneBy.get(body.payout_step) !== "partner") {
@@ -1439,13 +1528,28 @@ export function createWorkflowsStore(
         }
 
         // Likewise a step sent without `runs` keeps its rule; a new one runs always.
-        const rulesBefore = new Map<string, WorkflowStep["runs"]>((latest?.steps ?? []).map((step) => [step.key, step.runs]));
-        const steps = body.steps.map((step, position) => {
-          // The fake has no option values to build a rule from, so a saved rule other than "always" can only be kept, not sent.
-          if (step.runs !== undefined && step.runs.when !== "always") throw new Error("The fake erp-api only saves runs: { when: \"always\" }; it has no option values.");
-          const runs = step.runs ?? rulesBefore.get(step.key) ?? { when: "always" as const };
-          return stepFrom(step, position, types.get(step.step_type_id)!, doneBy.get(step.key)!, runs, known, sopOf);
-        });
+        const rulesBefore = new Map<string, RunRule>((latest?.steps ?? []).map((step) => [step.key, step.runs]));
+        const ruleOf = (step: StepInput): RunRule => {
+          if (step.runs === undefined) return rulesBefore.get(step.key) ?? { when: "always" };
+          if (step.runs.when === "always") return { when: "always" };
+          return { when: step.runs.when, option_values: step.runs.option_value_ids.map((valueId) => optionValue(valueId)!) };
+        };
+
+        // What customers are charged follows the priced steps, so changing them needs pricing.write; checked before anything is saved.
+        if (!canPrice) {
+          const was = (latest?.steps ?? []).filter((step) => step.step_type.priced).map((step) => ({ key: step.key, sig: pricingSignature(step.step_type.id, step.runs, step.done_by) }));
+          const will = body.steps
+            .filter((step) => isPriced(types.get(step.step_type_id)!))
+            .map((step) => ({ key: step.key, sig: pricingSignature(step.step_type_id, ruleOf(step), doneBy.get(step.key)!) }));
+          const changed = pricingChanges(was, will);
+          if (changed.length > 0) {
+            return failure(403, "Changing what customers are charged needs pricing.write", "pricing_permission_required", { steps: changed });
+          }
+        }
+
+        const steps = body.steps.map((step, position) =>
+          stepFrom(step, position, types.get(step.step_type_id)!, doneBy.get(step.key)!, ruleOf(step), known, sopOf),
+        );
         const version: WorkflowVersion = {
           workflow_id: record.id,
           number: (latest?.number ?? 0) + 1,
@@ -1457,7 +1561,7 @@ export function createWorkflowsStore(
         record.versions.push(version);
         return { ok: true, body: structuredClone(version) };
       };
-      return once(setStepsKeys, key, JSON.stringify({ id, body }), run);
+      return once(setStepsKeys, key, JSON.stringify({ id, body, canPrice }), run);
     },
   };
 }

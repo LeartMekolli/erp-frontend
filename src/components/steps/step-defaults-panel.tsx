@@ -19,6 +19,7 @@ import type { DoneBy } from "@/lib/workflows/draft";
 import { useCreateStepType, useSaveStepType, useStepType } from "@/lib/workflows/queries";
 import { sectionOf, type SectionKey } from "@/lib/workflows/rules";
 
+import { PriceSection } from "../pricing/price-section";
 import { Segmented } from "../workflows/sections/form-parts";
 
 import { DiscardDialog } from "./discard-dialog";
@@ -38,6 +39,10 @@ export interface StepDefaultsPanelProps {
   stepTypeId: string | "new" | null;
   /** Without it there is no Edit, Upload, Create or Save. */
   canWrite: boolean;
+  /** `pricing.write`: the Price section can start pricing and edit prices. */
+  canPrice: boolean;
+  /** `pricing.read`: an existing step shows its Price section. */
+  seesPrices: boolean;
   onClose: () => void;
   /** Switch to another step: after a Create (to the one just made) or "Open {name}", the latter after the discard prompt. */
   onOpen: (id: string) => void;
@@ -59,11 +64,12 @@ export function StepDefaultsPanel({ stepTypeId, ...rest }: StepDefaultsPanelProp
   return <OpenPanel key={stepTypeId} stepTypeId={stepTypeId} {...rest} />;
 }
 
-function OpenPanel({ stepTypeId, canWrite, onClose, onOpen, onRegisterOpen }: StepDefaultsPanelProps & { stepTypeId: string }) {
+function OpenPanel({ stepTypeId, canWrite, canPrice, seesPrices, onClose, onOpen, onRegisterOpen }: StepDefaultsPanelProps & { stepTypeId: string }) {
   const isNew = stepTypeId === "new";
   const detail = useStepType(isNew ? null : stepTypeId);
-  if (isNew) return <Editor detail={null} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
-  if (detail.data) return <Editor detail={detail.data} canWrite={canWrite} onClose={onClose} onOpen={onOpen} onRegisterOpen={onRegisterOpen} />;
+  const shared = { canWrite, canPrice, seesPrices, onClose, onOpen, onRegisterOpen };
+  if (isNew) return <Editor detail={null} {...shared} />;
+  if (detail.data) return <Editor detail={detail.data} {...shared} />;
   const gone = isApiProblem(detail.error) && detail.error.status === 404;
   return (
     <SidePanel open width="wide" label="Step" onClose={onClose}>
@@ -148,10 +154,12 @@ type Pending = { kind: "close" } | { kind: "open"; id: string };
 function Editor({
   detail,
   canWrite,
+  canPrice,
+  seesPrices,
   onClose,
   onOpen,
   onRegisterOpen,
-}: { detail: StepTypeDetail | null; canWrite: boolean } & Pick<StepDefaultsPanelProps, "onClose" | "onOpen" | "onRegisterOpen">) {
+}: { detail: StepTypeDetail | null } & Omit<StepDefaultsPanelProps, "stepTypeId">) {
   const uid = useId();
   const online = useOnline();
   const create = useCreateStepType();
@@ -166,10 +174,13 @@ function Editor({
   const [pending, setPending] = useState<Pending | null>(null);
   const [refusal, setRefusal] = useState<Refusal>(noRefusal);
   const [justSaved, setJustSaved] = useState(false);
+  // The Price section's editor holds changes that aren't saved. Its own Save is separate from the footer's.
+  const [priceDirty, setPriceDirty] = useState(false);
 
   const changed = JSON.stringify(stepDefaultsBody(state)) !== base;
-  // A section still open counts as a change: what is typed in its form isn't kept yet.
-  const dirty = changed || open !== null;
+  // A section still open counts as a change: what is typed in its form isn't kept yet. So does the price editor, and one
+  // prompt covers both.
+  const dirty = changed || open !== null || priceDirty;
   const busy = create.isPending || save.isPending;
   const title = detail === null ? "New step" : (savedName ?? detail.name);
 
@@ -370,6 +381,14 @@ function Editor({
             saved={detail}
             stepTypeId={detail?.id ?? null}
           />
+
+          {detail !== null && seesPrices && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">Price</h3>
+              {canPrice && <p className="text-caption text-ink-2">Prices save on their own.</p>}
+              <PriceSection stepTypeId={detail.id} stepName={title} canWrite={canPrice} onDirtyChange={setPriceDirty} />
+            </div>
+          )}
 
           <p className="flex items-start gap-2 text-sm text-ink-2">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0" />

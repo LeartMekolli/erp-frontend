@@ -10,7 +10,8 @@ import type { ReplaceStepTypeBody } from "@/lib/api/schema-types";
 import { useStepTypeList } from "@/lib/workflows/queries";
 
 import { uuid } from "../../../test/fake-erp-api/orders-seed";
-import { FAKE_API_URL, POLISHING_SKILL_ID, STAFF, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { FAKE_API_URL, POLISHING_SKILL_ID, PRICING_EDITOR, STAFF, WORKFLOW_EDITOR, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs, signInAs } from "../../../test/render";
@@ -68,11 +69,21 @@ function Names() {
 }
 
 /** What the Steps page does with the panel: it holds which step is open, and the panel asks to close or switch. */
-function Host({ initial, canWrite = true }: { initial: string | null; canWrite?: boolean }) {
+function Host({
+  initial,
+  canWrite = true,
+  canPrice = false,
+  seesPrices = false,
+}: {
+  initial: string | null;
+  canWrite?: boolean;
+  canPrice?: boolean;
+  seesPrices?: boolean;
+}) {
   const [id, setId] = useState<string | null>(initial);
   return (
     <>
-      <StepDefaultsPanel stepTypeId={id} canWrite={canWrite} onClose={() => setId(null)} onOpen={setId} />
+      <StepDefaultsPanel stepTypeId={id} canWrite={canWrite} canPrice={canPrice} seesPrices={seesPrices} onClose={() => setId(null)} onOpen={setId} />
       <Names />
     </>
   );
@@ -474,6 +485,101 @@ describe("StepDefaultsPanel", () => {
       await userEvent.click(region("Customer and timing").getByRole("button", { name: /polishing-how-to\.pdf/ }));
       await waitFor(() => expect(open).toHaveBeenLastCalledWith(expect.stringContaining("http"), "_blank", "noopener,noreferrer"));
     }, 15_000);
+  });
+
+  describe("the price", () => {
+    /** A seeded pricing step's id: print, finish, polishing, final_qc or packing. */
+    function idOf(key: string): string {
+      const answer = fakeState().pricing.list();
+      if (!answer.ok) throw new Error("the fake has no steps");
+      return answer.body.data.find((step) => step.key === key)!.id;
+    }
+
+    const price = () => region("Price");
+
+    it("shows an existing step's Price section under its own heading, and says prices save on their own", async () => {
+      renderAs(STAFF, <Host initial={POLISHING} canPrice seesPrices />);
+      await nameField();
+      expect(await screen.findByRole("heading", { level: 3, name: "Price" })).toBeInTheDocument();
+      expect(screen.getByText("Prices save on their own.")).toBeInTheDocument();
+      expect(await price().findByText("Default price")).toBeInTheDocument();
+    });
+
+    it("shows no Price section on a new step", async () => {
+      renderAs(STAFF, <Host initial="new" canPrice seesPrices />);
+      await nameField();
+      expect(screen.queryByRole("heading", { level: 3, name: "Price" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Prices save on their own.")).not.toBeInTheDocument();
+    });
+
+    it("shows no Price section without pricing.read, and the rest of the panel as before", async () => {
+      renderAs(WORKFLOW_EDITOR, <Host initial={POLISHING} />);
+      const name = await nameField();
+      await waitFor(() => expect(name).toHaveValue("Polishing"));
+      expect(screen.queryByRole("heading", { level: 3, name: "Price" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Price" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    });
+
+    it("lets someone with pricing.write but not workflow.write start pricing, with the other sections read only", async () => {
+      renderAs(PRICING_EDITOR, <Host initial={idOf("packing")} canWrite={false} canPrice seesPrices />);
+      const name = await nameField();
+      await waitFor(() => expect(name).toHaveValue("Packing"));
+      expect(name).toHaveAttribute("readonly");
+      expect(region("Checks").queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+
+      expect(await price().findByText("Not priced: it runs, but quotes never charge it.")).toBeInTheDocument();
+      await userEvent.click(price().getByRole("button", { name: "Start pricing" }));
+      expect(await screen.findByRole("dialog", { name: "Start pricing Packing" })).toBeInTheDocument();
+    });
+
+    /** Finish's panel with its Silver 925 price open in the editor and a digit typed into it. */
+    async function editFinishPrice() {
+      renderAs(STAFF, <Host initial={idOf("finish")} canPrice seesPrices />);
+      await nameField();
+      await userEvent.click(await price().findByRole("button", { name: "Edit Silver 925 price" }));
+      await userEvent.type(await screen.findByRole("textbox", { name: "Fixed per piece amount" }), "1");
+    }
+
+    it("asks before closing with only the price editor changed", async () => {
+      await editFinishPrice();
+      await userEvent.keyboard("{Escape}");
+
+      expect(await screen.findByRole("dialog", { name: "Discard changes to Finish?" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+      expect(screen.queryByRole("dialog", { name: /^Discard/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Fixed per piece amount" })).toBeInTheDocument();
+
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument());
+    });
+
+    it("asks once when a section and the price editor both hold changes", async () => {
+      await editFinishPrice();
+      await userEvent.type(screen.getByRole("textbox", { name: "Description" }), "Fine work");
+      await userEvent.keyboard("{Escape}");
+
+      expect(await screen.findByRole("dialog", { name: "Discard changes to Finish?" })).toBeInTheDocument();
+      expect(screen.getAllByText(/^Discard changes to/)).toHaveLength(1);
+      expect(screen.queryByText("Leave without saving?")).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("closes without asking once the price editor is cancelled", async () => {
+      await editFinishPrice();
+      await userEvent.click(within(screen.getByRole("form", { name: /^Finish:/ })).getByRole("button", { name: "Cancel" }));
+      // The editor holds a typed change, so its own prompt asks first.
+      expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Leave without saving?" })).not.toBeInTheDocument());
+      expect(screen.queryByRole("textbox", { name: "Fixed per piece amount" })).not.toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument());
+    });
   });
 
   describe("without Edit workflows", () => {

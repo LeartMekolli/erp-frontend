@@ -19,6 +19,8 @@ import {
   minutesText,
   overWords,
   pickedUpWords,
+  pricingRefusalText,
+  runsText,
   samplingText,
   sectionTitle,
   skillText,
@@ -36,6 +38,7 @@ const step = (doneBy: DraftStep["doneBy"], priced: boolean): DraftStep => ({
   name: "Casting",
   stepType: { id: "t1", key: "casting", name: "Casting", description: null, priced },
   doneBy,
+  runs: { when: "always" },
   rules: structuredClone(EMPTY_RULES),
   notes: [],
   saved: null,
@@ -59,11 +62,40 @@ describe("versionText", () => {
 
 describe("stepLine", () => {
   it("joins who, when and the tags", () => {
-    expect(stepLine(step("partner", true), { paid: false, moved: true })).toBe("Partner · Runs when priced · Moved");
-    expect(stepLine(step("workspace", false), { paid: false, moved: false })).toBe("In-house · Always runs");
-    expect(stepLine(step("partner", true), { paid: true, moved: true })).toBe(
-      "Partner · Runs when priced · Partner paid here · Moved",
+    expect(stepLine(step("partner", true), { paid: false, moved: true })).toBe("Partner · Always · Moved");
+    expect(stepLine(step("workspace", false), { paid: false, moved: false })).toBe("In-house · Always");
+    expect(stepLine({ ...step("partner", true), runs: { when: "chosen", values: [{ id: "v1", name: "Polished" }] } }, { paid: true, moved: true })).toBe(
+      "Partner · Only when Polished is picked · Partner paid here · Moved",
     );
+  });
+});
+
+describe("runsText", () => {
+  const silver = { id: "v1", name: "Silver 925" };
+  const gold = { id: "v2", name: "Gold 18k" };
+  const polished = { id: "v3", name: "Polished" };
+
+  it("says always, only when and unless, with the values joined by or", () => {
+    expect(runsText({ when: "always" })).toBe("Always");
+    expect(runsText({ when: "chosen", values: [silver, gold] })).toBe("Only when Silver 925 or Gold 18k is picked");
+    expect(runsText({ when: "not_chosen", values: [polished] })).toBe("Unless Polished is picked");
+    expect(runsText({ when: "chosen", values: [silver, gold, polished] })).toBe("Only when Silver 925, Gold 18k or Polished is picked");
+  });
+});
+
+describe("pricingRefusalText", () => {
+  const named = (key: string, name: string): DraftStep => ({ ...step("workspace", true), key, name });
+  const steps = [named("casting", "Casting"), named("polish", "Polishing"), named("plate", "Plating")];
+
+  it("names the steps by their names in the draft, joined with and", () => {
+    const tail = "which needs permission to edit pricing.";
+    expect(pricingRefusalText(["casting"], steps)).toBe(`Saving this changes what customers are charged for Casting, ${tail}`);
+    expect(pricingRefusalText(["casting", "polish"], steps)).toBe(`Saving this changes what customers are charged for Casting and Polishing, ${tail}`);
+    expect(pricingRefusalText(["casting", "polish", "plate"], steps)).toBe(`Saving this changes what customers are charged for Casting, Polishing and Plating, ${tail}`);
+  });
+
+  it("falls back to the key for a step that is not in the draft", () => {
+    expect(pricingRefusalText(["gone"], steps)).toContain("charged for gone,");
   });
 });
 

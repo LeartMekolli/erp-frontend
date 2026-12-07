@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SetStepsBody, StepInput, WorkflowStep, WorkflowVersion } from "../../src/lib/api/schema-types";
 
+import { FINISH_GROUP_ID, GOLD_ID, METAL_MATERIAL_GROUP_ID, POLISHED_ID, SILVER_ID } from "./catalog";
 import type { Answer } from "./orders";
 import { uuid } from "./orders-seed";
 import { CASTING_SKILL_ID, ENGRAVING_SKILL_ID, POLISHING_SKILL_ID } from "./seed";
@@ -631,6 +632,98 @@ describe("fake erp-api workflows", () => {
     const added: StepInput = { key: "polishing", name: "Polishing", step_type_id: POLISHING_ID };
     const saved = ok(save(s, [...currentOf(s).steps.map(inputOf), added], { based_on_version: 2 }));
     expect(saved.steps.map((step) => step.runs)).toEqual([rule, { when: "always" }, { when: "always" }, { when: "always" }, { when: "always" }]);
+  });
+
+  describe("when a step runs", () => {
+    const named = (id: string, key: string, name: string) => ({ id, key, name });
+    const POLISHED = { ...named(POLISHED_ID, "polished", "Polished"), option: named(FINISH_GROUP_ID, "finish", "Finish") };
+    const SILVER = { ...named(SILVER_ID, "silver_925", "Silver 925"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Material") };
+    const GOLD = { ...named(GOLD_ID, "gold_18k", "Gold 18k"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Material") };
+
+    /** The current steps as a screen sends them back, with one step's input changed. */
+    const withStep = (s: Store, key: string, change: Partial<StepInput>) =>
+      currentOf(s).steps.map((step) => ({ ...inputOf(step), ...(step.key === key ? change : {}) }));
+
+    /** A save from someone without pricing.write, made from the version that is current now (each save that lands adds one). */
+    const saveWithoutPricing = (s: Store, steps: StepInput[]) =>
+      s.setSteps(STANDARD_ID, { steps, payout_step: "finish", based_on_version: currentOf(s).number }, null, false);
+
+    /** The 403 `pricing_permission_required` as erp-api answers it: its code and the keys of the steps whose pricing differs. */
+    function pricingRefusal(answer: Answer<unknown>) {
+      if (answer.ok || answer.status !== 403) throw new Error("expected a 403");
+      return { code: answer.code, steps: answer.extensions?.steps };
+    }
+
+    it("saves a chosen and a not_chosen rule with the option values by name, and reads them back", () => {
+      const s = store();
+      const saved = ok(
+        save(s, [
+          ...withStep(s, "print", { runs: { when: "chosen", option_value_ids: [SILVER_ID, GOLD_ID] } }).slice(0, 1),
+          ...withStep(s, "finish", { runs: { when: "not_chosen", option_value_ids: [POLISHED_ID] } }).slice(1),
+        ]),
+      );
+      expect(saved.steps[0]!.runs).toEqual({ when: "chosen", option_values: [SILVER, GOLD] });
+      expect(saved.steps[1]!.runs).toEqual({ when: "not_chosen", option_values: [POLISHED] });
+      expect(saved.steps[2]!.runs).toEqual({ when: "always" });
+      expect(currentOf(s).steps[0]!.runs).toEqual({ when: "chosen", option_values: [SILVER, GOLD] });
+    });
+
+    it("refuses an option value that is not in the catalogue, under the value's own path", () => {
+      const s = store();
+      const answer = save(s, withStep(s, "finish", { runs: { when: "chosen", option_value_ids: [SILVER_ID, uuid("a3a3a3a3", 99)] } }));
+      expect(refusal(answer)).toEqual({ status: 400, paths: ["steps.1.runs.option_value_ids.1"] });
+      expect(!answer.ok && answer.status === 400 ? answer.detail : null).toBe("Finish runs on an option value that doesn't exist");
+    });
+
+    it("refuses a rule the schema refuses: no values, a repeated one, or an id that is not a uuid", () => {
+      const s = store();
+      expect(refusal(save(s, withStep(s, "finish", { runs: { when: "chosen", option_value_ids: [] } })))).toEqual({ status: 400, paths: ["steps.1.runs.option_value_ids"] });
+      expect(refusal(save(s, withStep(s, "finish", { runs: { when: "not_chosen", option_value_ids: [SILVER_ID, SILVER_ID] } })))).toEqual({
+        status: 400,
+        paths: ["steps.1.runs.option_value_ids"],
+      });
+      expect(refusal(save(s, withStep(s, "finish", { runs: { when: "chosen", option_value_ids: ["nope"] } })))).toEqual({
+        status: 400,
+        paths: ["steps.1.runs.option_value_ids.0"],
+      });
+    });
+
+    it("answers 403 pricing_permission_required, naming the keys, when a priced step's rule changes without pricing.write", () => {
+      const s = store();
+      const answer = saveWithoutPricing(s, withStep(s, "finish", { runs: { when: "chosen", option_value_ids: [SILVER_ID] } }));
+      expect(pricingRefusal(answer)).toEqual({ code: "pricing_permission_required", steps: ["finish"] });
+      // Nothing was saved.
+      expect(currentOf(s).number).toBe(1);
+    });
+
+    it("answers 403 for a priced step added, removed or given to someone else, each by its key", () => {
+      const s = store();
+      const added: StepInput = { key: "polishing", name: "Polishing", step_type_id: POLISHING_ID };
+      expect(pricingRefusal(saveWithoutPricing(s, [...currentOf(s).steps.map(inputOf), added])).steps).toEqual(["polishing"]);
+      expect(pricingRefusal(saveWithoutPricing(s, currentOf(s).steps.filter((step) => step.key !== "print").map(inputOf))).steps).toEqual(["print"]);
+      expect(pricingRefusal(saveWithoutPricing(s, withStep(s, "print", { done_by: "partner" }))).steps).toEqual(["print"]);
+    });
+
+    it("does not answer 403 for what changes no price: the same rule, a rename, a move, or a step nobody prices", () => {
+      const s = store();
+      expect(saveWithoutPricing(s, currentOf(s).steps.map(inputOf)).ok).toBe(true);
+      expect(saveWithoutPricing(s, withStep(s, "finish", { name: "Finishing", runs: { when: "always" } })).ok).toBe(true);
+      expect(saveWithoutPricing(s, withStep(s, "final_qc", { runs: { when: "not_chosen", option_value_ids: [POLISHED_ID] } })).ok).toBe(true);
+      const moved = currentOf(s).steps.map(inputOf);
+      moved.unshift(moved.splice(1, 1)[0]!);
+      expect(saveWithoutPricing(s, moved).ok).toBe(true);
+    });
+
+    it("lets someone with pricing.write change a priced step's rule", () => {
+      const s = store();
+      expect(save(s, withStep(s, "finish", { runs: { when: "chosen", option_value_ids: [SILVER_ID] } })).ok).toBe(true);
+    });
+
+    it("answers 403 for a priced step on a first version, as erp-api does", () => {
+      const s = store();
+      const answer = s.setSteps(CAST_ID, { steps: [{ key: "polishing", name: "Polishing", step_type_id: POLISHING_ID, done_by: "workspace" }], based_on_version: null }, null, false);
+      expect(pricingRefusal(answer).steps).toEqual(["polishing"]);
+    });
   });
 
   describe("step type defaults", () => {

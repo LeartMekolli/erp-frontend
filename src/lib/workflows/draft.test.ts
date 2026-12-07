@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StepTypeRef, WorkflowDetail } from "@/lib/api/schema-types";
 
+import { GOLD_ID, POLISHED_ID, SILVER_ID } from "../../../test/fake-erp-api/catalog";
 import { STEPS, WORKFLOW } from "../../../test/fake-erp-api/production";
 import { EMPTY_RULES, rulesOf } from "./rules";
 import type { StepRules } from "./rules";
@@ -224,6 +225,7 @@ describe("stepsBody", () => {
       key: "finish",
       name: "Finish",
       step_type_id: finish.step_type.id,
+      runs: { when: "always" },
       checklist: finish.checklist,
       defects: [{ defect_id: finish.defects[0]!.defect_id, outcome: "rework", rework_to: "finish" }],
       rework_targets: ["finish"],
@@ -259,6 +261,7 @@ describe("stepsBody", () => {
       key: "engraving",
       name: "Engraving",
       step_type_id: ENGRAVING.id,
+      runs: { when: "always" },
       checklist: [],
       defects: [],
       rework_targets: [],
@@ -278,6 +281,55 @@ describe("stepsBody", () => {
     const body = stepsBody(draft);
     expect(body.based_on_version).toBeNull();
     expect("payout_step" in body).toBe(false);
+  });
+});
+
+describe("when a step runs", () => {
+  const SILVER = { id: SILVER_ID, name: "Silver 925" };
+  const GOLD = { id: GOLD_ID, name: "Gold 18k" };
+  const only = (...values: { id: string; name: string }[]): Change => ({ kind: "runs", key: "finish", runs: { when: "chosen", values } });
+  const finish = (draft: Draft) => stepsOf(draft).find((step) => step.key === "finish")!;
+
+  it("starts from the saved rule, and a new step runs always", () => {
+    expect(finish(edited()).runs).toEqual({ when: "always" });
+    const saved = STEPS.map((step) =>
+      step.key === "finish" ? { ...step, runs: { when: "not_chosen" as const, option_values: [{ id: POLISHED_ID, key: "polished", name: "Polished", option: { id: "g", key: "finish", name: "Finish" } }] } } : step,
+    );
+    expect(finish(draftFrom(detail(saved))).runs).toEqual({ when: "not_chosen", values: [{ id: POLISHED_ID, name: "Polished" }] });
+    expect(stepsOf(edited(add)).find((step) => step.key === "engraving")!.runs).toEqual({ when: "always" });
+  });
+
+  it("counts a change, words it, and leaves 0 changes when it is set back", () => {
+    const draft = edited(only(SILVER));
+    expect(draft.changes).toHaveLength(1);
+    expect(finish(draft).runs).toEqual({ when: "chosen", values: [SILVER] });
+    expect(changeText(draft.changes[0]!, stepsOf(draft))).toBe("Finish: when it runs changed");
+
+    const back = withChange(draft, { kind: "runs", key: "finish", runs: { when: "always" } });
+    expect(back.changes).toEqual([]);
+    expect(undoLast(draft).changes).toEqual([]);
+  });
+
+  it("takes the same values in another order as the same rule", () => {
+    const saved = STEPS.map((step) =>
+      step.key === "finish"
+        ? {
+            ...step,
+            runs: {
+              when: "chosen" as const,
+              option_values: [SILVER, GOLD].map((value) => ({ ...value, key: value.id, option: { id: "g", key: "metal", name: "Material" } })),
+            },
+          }
+        : step,
+    );
+    const draft = withChange(draftFrom(detail(saved)), only(GOLD, SILVER));
+    expect(draft.changes).toEqual([]);
+  });
+
+  it("sends the rule with the option value ids, and Always as it is", () => {
+    const body = stepsBody(edited(only(SILVER, GOLD)));
+    expect(body.steps[1]!.runs).toEqual({ when: "chosen", option_value_ids: [SILVER_ID, GOLD_ID] });
+    expect(body.steps[0]!.runs).toEqual({ when: "always" });
   });
 });
 
@@ -429,6 +481,8 @@ describe("a step's rules", () => {
         done_by: step.done_by,
         required_skill_id: step.required_skill_id,
         sampling: step.sampling,
+        // Every save sends each step's rule (plan decision 2); the fixture's steps all run always.
+        runs: { when: "always" },
       })),
     );
   });
@@ -462,7 +516,8 @@ describe("an add that carries the step type's usual settings", () => {
       pass: { min_photos: 1, comment_required: true },
       sop_file_version_id: "66666666-6666-4666-8666-666666666666",
     });
-    expect("runs" in sent).toBe(false);
+    // A new step runs always, and every save sends each step's rule (plan decision 2).
+    expect(sent.runs).toEqual({ when: "always" });
   });
 
   it("is one change, and Undo takes the step, its rules and its notes away", () => {

@@ -784,7 +784,7 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.put("/workflow/workflows/{id}/steps", async ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.write");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().workflows.setSteps(params.id, await request.json(), request.headers.get("idempotency-key"));
+      const answer = fakeState().workflows.setSteps(params.id, await request.json(), request.headers.get("idempotency-key"), caller.permissions.includes("pricing.write"));
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -994,6 +994,70 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const caller = staffWith(request, "catalog.read");
       if (caller instanceof Response) return response.untyped(caller);
       const answer = fakeState().catalog.optionGroups();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/materials", ({ request, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalog.materials(new URL(request.url).searchParams);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/units", ({ request, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalog.units();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    // Pricing setup (`step-types.controller.ts`, `step-prices.controller.ts`): reads need `pricing.read`, every change `pricing.write`.
+    http.get("/pricing/step-types", ({ request, response }) => {
+      const caller = staffWith(request, "pricing.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.list(new URL(request.url).searchParams.get("include_inactive") === "true");
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/pricing/step-types/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "pricing.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.setGroup(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/pricing/step-types/{id}/prices", ({ request, params, response }) => {
+      const caller = staffWith(request, "pricing.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.prices(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/pricing/step-types/{id}/prices", async ({ request, params, response }) => {
+      const caller = staffWith(request, "pricing.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.putPrice(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/pricing/step-prices/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "pricing.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.removePrice(params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.get("/pricing/profile", ({ request, response }) => {
+      const caller = staffWith(request, "pricing.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.profile();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/pricing/profile", async ({ request, response }) => {
+      const caller = staffWith(request, "pricing.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().pricing.setProfile(await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

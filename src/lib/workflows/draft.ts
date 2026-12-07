@@ -11,11 +11,16 @@ import type { SectionKey, SectionValue, StepRules } from "./rules";
 
 export type DoneBy = "partner" | "workspace";
 
+/** When a step runs: always, or only when (`chosen`) or unless (`not_chosen`) any of the option values is picked. */
+export type RunRule = { when: "always" } | { when: "chosen" | "not_chosen"; values: { id: string; name: string }[] };
+
 export interface DraftStep {
   key: string;
   name: string;
   stepType: StepTypeRef;
   doneBy: DoneBy;
+  /** When the step runs; a step added in this draft runs always. */
+  runs: RunRule;
   /** The step's rules as the draft has them: the saved ones to start with, then changed section by section. */
   rules: StepRules;
   /** What the copy of the step type's usual settings left out or changed; empty for a saved step. */
@@ -30,6 +35,7 @@ export type Change =
   | { kind: "remove"; key: string }
   | { kind: "rename"; key: string; name: string }
   | { kind: "who"; key: string; doneBy: DoneBy }
+  | { kind: "runs"; key: string; runs: RunRule }
   // `notes` are what adding something in the section changed from its usual settings; they join the step's notes.
   | { kind: "section"; key: string; section: SectionKey; value: SectionValue<SectionKey>; notes?: string[] }
   | { kind: "payout"; key: string };
@@ -56,6 +62,16 @@ export interface Problem {
 
 const MAX_KEY = 64;
 
+/** A saved step's rule as the draft holds it: the option values by id and name. */
+function runRuleOf(step: WorkflowStep): RunRule {
+  return step.runs.when === "always" ? { when: "always" } : { when: step.runs.when, values: step.runs.option_values.map(({ id, name }) => ({ id, name })) };
+}
+
+/** A rule as text that is the same exactly when the rules are: the values in any order count as the same rule. */
+function runRuleKey(rule: RunRule): string {
+  return rule.when === "always" ? "always" : `${rule.when}:${rule.values.map((value) => value.id).sort().join(",")}`;
+}
+
 export function draftFrom(workflow: WorkflowDetail): Draft {
   const version = workflow.current_version;
   return {
@@ -64,6 +80,7 @@ export function draftFrom(workflow: WorkflowDetail): Draft {
       name: step.name,
       stepType: step.step_type,
       doneBy: step.done_by,
+      runs: runRuleOf(step),
       rules: rulesOf(step),
       notes: [],
       saved: step,
@@ -87,6 +104,8 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
           name: change.stepType.name,
           stepType: change.stepType,
           doneBy: change.doneBy,
+          // A step added to a workflow runs always (erp-api leaves `runs` out of the copy of a step type's defaults).
+          runs: { when: "always" },
           rules: structuredClone(change.rules),
           notes: [...change.notes],
           saved: null,
@@ -104,6 +123,8 @@ function apply(steps: DraftStep[], change: Change): DraftStep[] {
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, name: change.name } : step));
     case "who":
       return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, doneBy: change.doneBy } : step));
+    case "runs":
+      return at < 0 ? steps : steps.map((step, index) => (index === at ? { ...step, runs: structuredClone(change.runs) } : step));
     case "section":
       // A section's value is the part of the rules it owns: it replaces that part and leaves the rest.
       return at < 0
@@ -160,6 +181,7 @@ function unchanged(draft: Draft): boolean {
         step.key === saved.key &&
         step.name === saved.name &&
         step.doneBy === saved.doneBy &&
+        runRuleKey(step.runs) === runRuleKey(saved.runs) &&
         // Same shape and key order on both sides, so the text of each is the same exactly when the rules are.
         JSON.stringify(step.rules) === JSON.stringify(saved.rules)
       );
@@ -326,6 +348,8 @@ export function changeText(change: Change, steps: DraftStep[]): string {
       return `${name}: renamed`;
     case "who":
       return `${name}: who does it changed`;
+    case "runs":
+      return `${name}: when it runs changed`;
   }
 }
 
@@ -335,6 +359,8 @@ function inputOf(step: DraftStep): StepInput {
     key: step.key,
     name: step.name,
     step_type_id: step.stepType.id,
+    // Always sent, even unchanged: erp-api compares it with the current version, so the same rule is no pricing change.
+    runs: step.runs.when === "always" ? { when: "always" } : { when: step.runs.when, option_value_ids: step.runs.values.map((value) => value.id) },
     checklist: rules.checklist,
     defects: rules.defects.map((defect) => ({
       defect_id: defect.defect_id,

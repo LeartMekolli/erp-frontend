@@ -3,9 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { leaveArrivalNote, resetArrivalNotes } from "@/lib/navigation/arrival-note";
 import { useStepTypes } from "@/lib/workflows/queries";
 
-import { CLERK, FAKE_API_URL, STAFF, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { CLERK, FAKE_API_URL, PRICING_EDITOR, STAFF, WORKFLOW_EDITOR, WORKFLOW_READER } from "../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs } from "../../../test/render";
@@ -25,6 +27,7 @@ beforeEach(() => {
   setScreenWidth(1280);
 });
 afterEach(() => {
+  resetArrivalNotes();
   vi.unstubAllGlobals();
 });
 
@@ -220,6 +223,60 @@ describe("StepsPage", () => {
   it("is not found without workflow.read", async () => {
     renderAs(CLERK, <StepsPage />);
     await waitFor(() => expect(navigation.notFound).toHaveBeenCalled());
+  });
+
+  describe("prices", () => {
+    /** A seeded pricing step's id: print, finish, polishing, final_qc or packing. */
+    function idOf(key: string): string {
+      const answer = fakeState().pricing.list();
+      if (!answer.ok) throw new Error("the fake has no steps");
+      return answer.body.data.find((step) => step.key === key)!.id;
+    }
+
+    it("says Priced, no default price, with an icon, for a priced step that has no default", async () => {
+      await showSteps();
+      const words = await within(rowOf("Finish")).findByText("Priced, no default price");
+      expect(words.parentElement!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      expect(within(rowOf("Polishing")).queryByText("Priced, no default price")).not.toBeInTheDocument();
+      expect(within(rowOf("Final QC")).getByText("Not priced")).toBeInTheDocument();
+    });
+
+    it("keeps the Priced column as before without pricing.read", async () => {
+      renderAs(WORKFLOW_EDITOR, <StepsPage />);
+      await screen.findByRole("button", { name: "More for Final QC" });
+      expect(within(rowOf("Final QC")).getByText("Not priced")).toBeInTheDocument();
+      expect(screen.queryByText("Priced, no default price")).not.toBeInTheDocument();
+    });
+
+    it("shows a step's Price section in its panel", async () => {
+      await showSteps();
+      await userEvent.click(nameButton("Finish"));
+      expect(await screen.findByRole("heading", { level: 3, name: "Price" })).toBeInTheDocument();
+      expect(screen.getByText("Prices save on their own.")).toBeInTheDocument();
+      expect(await screen.findByText("Silver 925 price")).toBeInTheDocument();
+    });
+
+    it("opens a step's panel for someone with pricing.write but not workflow.write, and Start pricing works", async () => {
+      renderAs(PRICING_EDITOR, <StepsPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Packing" }));
+      expect(await screen.findByRole("heading", { level: 2, name: "Packing" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "New step" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+      await userEvent.click(await screen.findByRole("button", { name: "Start pricing" }));
+      expect(await screen.findByRole("dialog", { name: "Start pricing Packing" })).toBeInTheDocument();
+    });
+
+    it("opens the step Open in Steps handed over, once: a reload opens none", async () => {
+      leaveArrivalNote("/steps", { step: idOf("finish") });
+      const { unmount } = renderAs(STAFF, <StepsPage />);
+      expect(await screen.findByRole("heading", { level: 2, name: "Finish" })).toBeInTheDocument();
+      expect(window.location.href).not.toContain("?");
+      unmount();
+
+      renderAs(STAFF, <StepsPage />);
+      await screen.findByRole("button", { name: "More for Final QC" });
+      expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    });
   });
 
   it("moves the usual settings and Priced under the name at 768px", async () => {

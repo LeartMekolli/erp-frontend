@@ -21,6 +21,7 @@ import {
   PARTNER,
   PEOPLE_ADMIN,
   PEOPLE_READER,
+  PRICING_EDITOR,
   ROLE_READER,
   SALES_LEAD,
   SALES_ROLE_ID,
@@ -178,6 +179,16 @@ describe("fake erp-api people routes", () => {
     expect(admin.permissions).not.toContain("payment.read");
     const partner = await (await (await signedIn(PARTNER.email))("GET", "/me")).json();
     expect(partner).toMatchObject({ roles: [], is_owner: false });
+  });
+
+  it("lists the permissions with what erp-api's catalogue says each one requires", async () => {
+    const { data } = (await (await (await signedIn(STAFF.email))("GET", "/permissions")).json()) as { data: { key: string; requires: string[] }[] };
+    const requires = (key: string) => data.find((permission) => permission.key === key)?.requires;
+    expect(requires("pricing.read")).toEqual(["catalog.read"]);
+    expect(requires("pricing.write")).toEqual(["pricing.read", "workflow.read"]);
+    expect(requires("workflow.write")).toEqual(["workflow.read", "catalog.read"]);
+    expect(WORKFLOW_EDITOR.permissions).toContain("catalog.read");
+    expect(PRICING_EDITOR.permissions).toEqual(["pricing.read", "pricing.write", "workflow.read", "catalog.read"]);
   });
 
   it("refuses a key a list doesn't know as a validation problem", async () => {
@@ -453,7 +464,8 @@ describe("fake erp-api workflow routes", () => {
   });
 
   it("uploads a step's instructions, puts them on a step, and signs a link for them", async () => {
-    const call = await signedIn(WORKFLOW_EDITOR.email);
+    // The save below hands priced steps to the workspace, which needs pricing.write too (PR #49): the owner has both.
+    const call = await signedIn(STAFF.email);
     const started = await call("POST", `/workflow/workflows/${standardId}/sop-uploads`, { name: "Print.pdf", content_type: "application/pdf", size: 12 }, { "idempotency-key": "s1" });
     expect(started.status).toBe(201);
     const { file, version, upload } = (await started.json()) as { file: { id: string }; version: { id: string }; upload: { url: string; headers: Record<string, string> } };
@@ -480,7 +492,8 @@ describe("fake erp-api workflow routes", () => {
   });
 
   it("answers the same save sent twice with the same version", async () => {
-    const call = await signedIn(WORKFLOW_EDITOR.email);
+    // The save hands priced steps to the workspace, which needs pricing.write too (PR #49): the owner has both.
+    const call = await signedIn(STAFF.email);
     const current = (await (await call("GET", `/workflow/workflows/${standardId}`)).json()) as { current_version: { steps: { key: string; step_type: { id: string } }[] } };
     const steps = current.current_version.steps.map((step) => ({ key: step.key, name: step.key, step_type_id: step.step_type.id, done_by: "workspace" }));
     const send = () => call("PUT", `/workflow/workflows/${standardId}/steps`, { steps, based_on_version: 1 }, { "idempotency-key": "same" });
@@ -492,7 +505,8 @@ describe("fake erp-api workflow routes", () => {
   });
 
   it("makes, renames and saves a workflow, and refuses a save from an old version", async () => {
-    const call = await signedIn(WORKFLOW_EDITOR.email);
+    // A first version with a priced step (Print) needs pricing.write too (PR #49): the owner has both.
+    const call = await signedIn(STAFF.email);
     const created = await call("POST", "/workflow/workflows", { name: "Engraved rings" }, { "idempotency-key": "k1" });
     expect(created.status).toBe(201);
     const workflow = (await created.json()) as { id: string; key: string; version: number | null };

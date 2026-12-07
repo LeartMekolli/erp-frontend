@@ -37,7 +37,7 @@ import {
 } from "@/lib/workflows/draft";
 import { useDefects, useSaveSteps, useWorkflow, useWorkflowSkills, workflowKeys } from "@/lib/workflows/queries";
 import { sectionOf, type SectionKey } from "@/lib/workflows/rules";
-import { sectionTitle, usedByText } from "@/lib/workflows/words";
+import { pricingRefusalText, sectionTitle, usedByText } from "@/lib/workflows/words";
 
 import { AddStepButton, type AddedStep } from "./add-step";
 import { Outline } from "./outline";
@@ -51,10 +51,10 @@ export function WorkflowPage() {
   const { data: me } = useMe();
   if (!me) return null;
   if (!can(me, "workflow.read")) notFound();
-  return <OneWorkflow key={id} id={id} editable={can(me, "workflow.write")} timeZone={me.workspace.timezone} />;
+  return <OneWorkflow key={id} id={id} editable={can(me, "workflow.write")} canPrice={can(me, "pricing.write")} timeZone={me.workspace.timezone} />;
 }
 
-function OneWorkflow({ id, editable, timeZone }: { id: string; editable: boolean; timeZone: string }) {
+function OneWorkflow({ id, editable, canPrice, timeZone }: { id: string; editable: boolean; canPrice: boolean; timeZone: string }) {
   const query = useWorkflow(id);
 
   if (query.isPending) {
@@ -74,7 +74,7 @@ function OneWorkflow({ id, editable, timeZone }: { id: string; editable: boolean
       </div>
     );
   }
-  return <LoadedWorkflow workflow={query.data} editable={editable} timeZone={timeZone} />;
+  return <LoadedWorkflow workflow={query.data} editable={editable} canPrice={canPrice} timeZone={timeZone} />;
 }
 
 /** The title row's line: the version and what uses the workflow. */
@@ -112,7 +112,7 @@ interface Conflict {
 
 const changesText = (n: number) => `${n} change${n === 1 ? "" : "s"}`;
 
-function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDetail; editable: boolean; timeZone: string }) {
+function LoadedWorkflow({ workflow, editable, canPrice, timeZone }: { workflow: WorkflowDetail; editable: boolean; canPrice: boolean; timeZone: string }) {
   const client = useQueryClient();
   const saveSteps = useSaveSteps(workflow.id);
   // The changes made since the saved version. With none, the draft is the saved version as last read, so a
@@ -265,6 +265,13 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         setConflict({ version: typeof error.current_version === "number" ? error.current_version : null, count });
         return;
       }
+      if (error.status === 403 && error.code === "pricing_permission_required") {
+        // Nothing was saved and the draft stays, so the person can undo the pricing change and save the rest. erp-api names
+        // the steps by key; the draft's names are the ones on screen.
+        const named = Array.isArray(error.steps) ? error.steps.filter((one): one is string => typeof one === "string") : [];
+        setSaveError(pricingRefusalText(named, [...steps, ...draft.base]));
+        return;
+      }
       const mapped: StepError[] = [];
       const rest: string[] = [];
       for (const refusal of error.status === 400 ? (error.errors ?? []) : []) {
@@ -317,6 +324,7 @@ function LoadedWorkflow({ workflow, editable, timeZone }: { workflow: WorkflowDe
         problems={found.filter((problem) => problem.stepKey === current.key)}
         changes={draft.changes}
         editable={canEdit}
+        canPrice={canPrice}
         phone={phone}
         defectNames={defectNames}
         stepNames={stepNames}

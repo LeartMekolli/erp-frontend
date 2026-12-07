@@ -12,7 +12,7 @@ import type {
 } from "../../src/lib/api/schema-types";
 import { addMoney } from "../../src/lib/format/money";
 
-import { CAST_RING_ID, NAMEPLATE_ID } from "./catalog";
+import { CAST_RING_ID, GIFT_SET_ID, NAMEPLATE_ID } from "./catalog";
 import { FAKE_API_URL, FAKE_PASSWORD, LUNA_ID, MIRA_ID, ORDER_TAKER, WORKSPACE } from "./seed";
 import { fakeState } from "./state";
 
@@ -99,6 +99,27 @@ describe("fake erp-api quotes, shipping rates and placing", () => {
     expect(result.accepted).toBe(false);
     if (result.accepted) return;
     expect(result.reasons.map((reason) => reason.code)).toEqual(["file_required"]);
+  });
+
+  it("refuses a product left without a workflow or without a priced step, in erp-api's words, and only that product", async () => {
+    const token = await signIn();
+    const nameplate = (): QuoteBody => ({ customer_id: LUNA_ID, product_id: NAMEPLATE_ID, options: { print_material: "resin_standard" }, quantity: 1 });
+    const reasons = async () => {
+      const res = await post(token, "/pricing/quotes", nameplate());
+      expect(res.status).toBe(200);
+      const result = (await res.json()) as QuoteResult;
+      return result.accepted ? [] : result.reasons;
+    };
+
+    fakeState().quotes.refuseWorkflow(NAMEPLATE_ID, "workflow_missing");
+    expect(await reasons()).toEqual([{ code: "workflow_missing", message: "Product Nameplate has no workflow" }]);
+
+    fakeState().quotes.refuseWorkflow(NAMEPLATE_ID, "no_steps", "Standard production");
+    expect(await reasons()).toEqual([{ code: "no_steps", message: "No priced step of workflow Standard production applies to this configuration" }]);
+
+    // Another product is priced as before.
+    const other = await post(token, "/pricing/quotes", { customer_id: LUNA_ID, product_id: GIFT_SET_ID, quantity: 1 } satisfies QuoteBody);
+    expect(other.status).toBe(201);
   });
 
   it("refuses a model that isn't measured yet", async () => {

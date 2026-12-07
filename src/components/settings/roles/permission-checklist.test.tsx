@@ -86,8 +86,10 @@ describe("PermissionChecklist", () => {
   it("says what a ticked permission needs when that isn't ticked", () => {
     render(<PermissionChecklist catalogue={PERMISSION_CATALOGUE} ticked={new Set(["pricing.write", "order.ship", "order.read"])} onToggle={() => {}} grantable={everything} layout="open" />);
 
+    // erp-api's Edit pricing needs View pricing and View production (PR #51), and neither is ticked.
     expect(within(rowOf("Edit pricing")).getByText("Needs View pricing")).toBeInTheDocument();
-    expect(tick("Edit pricing")).toHaveAccessibleDescription("Lets someone change the pricing setup. Needs View pricing");
+    expect(within(rowOf("Edit pricing")).getByText("Needs View production")).toBeInTheDocument();
+    expect(tick("Edit pricing")).toHaveAccessibleDescription("Lets someone change the pricing setup. Needs View pricing Needs View production");
     // Ship orders has View orders, so it needs nothing.
     expect(within(rowOf("Ship orders")).queryByText(/^Needs/)).not.toBeInTheDocument();
   });
