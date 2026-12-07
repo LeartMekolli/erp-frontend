@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { Power } from "lucide-react";
+import { Power, TriangleAlert } from "lucide-react";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { LoadFailure } from "@/components/data/load-failure";
@@ -44,7 +44,17 @@ function UsedIn({ step }: { step: StepTypeListItem }) {
   );
 }
 
-const whoText = (step: StepTypeListItem) => (step.done_by === "partner" ? "A partner" : "In-house");
+/** A priced step that quotes can't charge for every material: a warning icon and the words, never colour alone. */
+function NoDefaultPrice() {
+  return (
+    <span className="flex items-start gap-1.5 text-warn">
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>Priced, no default price</span>
+    </span>
+  );
+}
+
+const whoText =(step: StepTypeListItem) => (step.done_by === "partner" ? "A partner" : "In-house");
 
 /** A count in a column: the number, or a dash that a screen reader hears as "None". */
 function Count({ n }: { n: number }) {
@@ -78,7 +88,16 @@ function summaryOf(step: StepTypeListItem, withPriced: boolean): string {
  * From 1024px every column; at 768 the usual settings and Priced move under the name; below 640 a row is one stacked cell
  * with its menu.
  */
-export function StepsTable({ canWrite, onOpen }: { canWrite: boolean; onOpen: (id: string) => void }) {
+export function StepsTable({
+  canWrite,
+  onOpen,
+  missingDefault,
+}: {
+  canWrite: boolean;
+  onOpen: (id: string) => void;
+  /** Ids of priced steps with no default price, for someone who may read prices. Without it the Priced column is as plain as before. */
+  missingDefault?: Set<string>;
+}) {
   const list = useStepTypeList();
   const update = useUpdateStepType();
   const online = useOnline();
@@ -207,7 +226,11 @@ export function StepsTable({ canWrite, onOpen }: { canWrite: boolean; onOpen: (i
                           <>
                             <UsedIn step={step} />
                             <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption">
-                              <span className={step.priced ? "text-ink" : "text-ink-2"}>{step.priced ? "Priced" : "Not priced"}</span>
+                              {missingDefault?.has(step.id) ? (
+                                <NoDefaultPrice />
+                              ) : (
+                                <span className={step.priced ? "text-ink" : "text-ink-2"}>{step.priced ? "Priced" : "Not priced"}</span>
+                              )}
                               <StatusText on={step.active} word={step.active ? "Active" : "Off"} />
                             </span>
                           </>
@@ -242,7 +265,11 @@ export function StepsTable({ canWrite, onOpen }: { canWrite: boolean; onOpen: (i
                         <UsedIn step={step} />
                       </Cell>
                     )}
-                    {full && <Cell className={step.priced ? "text-ink" : "text-ink-2"}>{step.priced ? "Yes" : "Not priced"}</Cell>}
+                    {full && (
+                      <Cell className={step.priced ? "text-ink" : "text-ink-2"}>
+                        {missingDefault?.has(step.id) ? <NoDefaultPrice /> : step.priced ? "Yes" : "Not priced"}
+                      </Cell>
+                    )}
                     {tablet && (
                       <Cell>
                         <StatusText on={step.active} word={step.active ? "Active" : "Off"} />
