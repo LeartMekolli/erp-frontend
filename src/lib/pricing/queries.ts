@@ -50,6 +50,8 @@ export function usePricingSteps(enabled = true) {
 export function useStepPrices(stepTypeId: string) {
   return useQuery({
     queryKey: pricingKeys.prices(stepTypeId),
+    // An empty id is a step not known yet (its list still loading): nothing to ask for.
+    enabled: stepTypeId !== "",
     queryFn: async (): Promise<StepPrice[]> => {
       const { data, error, response } = await api.GET("/pricing/step-types/{id}/prices", { params: { path: { id: stepTypeId } } });
       if (!data) throw problemFrom(error, response);
