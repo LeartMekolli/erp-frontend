@@ -43,7 +43,7 @@ describe("pricing reads", () => {
   });
 
   it("joins every page of materials, following next_cursor at 200 a page", async () => {
-    const page = fakeState().catalog.materials(new URLSearchParams());
+    const page = fakeState().catalogItems.materials(new URLSearchParams());
     if (!page.ok) throw new Error("no materials");
     const requests: URL[] = [];
     // Two pages whatever is asked.
@@ -114,7 +114,7 @@ describe("pricing writes", () => {
       expect(result.current.polishing).toMatchObject({ has_default_price: true, material_price_count: 0 });
       const polishing = result.current.polishing!;
 
-      const materials = fakeState().catalog.materials(new URLSearchParams());
+      const materials = fakeState().catalogItems.materials(new URLSearchParams());
       if (!materials.ok) throw new Error("no materials");
       const silver = materials.body.data.find((material) => material.name === "Silver 925")!;
       await act(async () => {

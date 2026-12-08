@@ -324,7 +324,7 @@ describe("PriceEditor", () => {
 
 /** A seeded material's id, by name. */
 function fakeMaterialId(name: string): string {
-  const page = fakeState().catalog.materials(new URLSearchParams());
+  const page = fakeState().catalogItems.materials(new URLSearchParams());
   if (!page.ok) throw new Error("the fake has no materials");
   return page.body.data.find((material) => material.name === name)!.id;
 }

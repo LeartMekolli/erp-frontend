@@ -5,32 +5,27 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
-import type {
-  Material,
-  PricingProfile,
-  PricingStep,
-  QuoteGroup,
-  StepPrice,
-  StepPriceBody,
-  StepTypeResponse,
-  Unit,
-} from "@/lib/api/schema-types";
+import type { PricingProfile, PricingStep, QuoteGroup, StepPrice, StepPriceBody, StepTypeResponse } from "@/lib/api/schema-types";
+import { catalogKeys, useEveryMaterial, useUnitsList } from "@/lib/catalog/queries";
 import { useApiMutation } from "@/lib/query/use-api-mutation";
 import { workflowKeys } from "@/lib/workflows/queries";
 
-export const pricingKeys = {
-  all: ["pricing"] as const,
-  steps: ["pricing", "steps"] as const,
-  prices: (stepTypeId: string) => ["pricing", "prices", stepTypeId] as const,
-  profile: ["pricing", "profile"] as const,
-  materials: ["pricing", "materials"] as const,
-  units: ["pricing", "units"] as const,
-};
+import { pricingKeys } from "./keys";
 
-/** Pricing changes show on the Pricing page and on `/steps` (its Priced column), so both caches read again. */
+export { pricingKeys };
+
+/**
+ * Pricing changes show on the Pricing page, on `/steps` (its Priced column) and in the Catalog (a material's or unit's
+ * Used by counts the step prices), so all three caches read again.
+ */
 function useInvalidatePricing() {
   const client = useQueryClient();
-  return () => Promise.all([client.invalidateQueries({ queryKey: pricingKeys.all }), client.invalidateQueries({ queryKey: workflowKeys.all })]);
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: pricingKeys.all }),
+      client.invalidateQueries({ queryKey: workflowKeys.all }),
+      client.invalidateQueries({ queryKey: catalogKeys.all }),
+    ]);
 }
 
 /** Every active step type in position order, with whether it has a default price and how many materials have their own. Needs `pricing.read`. */
@@ -134,38 +129,12 @@ export function useSavePricingProfile() {
   );
 }
 
-const MATERIAL_PAGE = 200;
-
-/** Every material, all pages at 200 a page, in the order erp-api gives (newest first). Needs `catalog.read`. */
+/** Every material, all pages at 200 a page, in the order erp-api gives (newest first). Needs `catalog.read`. Read through the Catalog's cache. */
 export function useMaterials(enabled = true) {
-  return useQuery({
-    queryKey: pricingKeys.materials,
-    queryFn: async (): Promise<Material[]> => {
-      const materials: Material[] = [];
-      let cursor: string | undefined;
-      do {
-        const { data, error, response } = await api.GET("/catalog/materials", {
-          params: { query: { limit: MATERIAL_PAGE, ...(cursor ? { cursor } : {}) } },
-        });
-        if (!data) throw problemFrom(error, response);
-        materials.push(...data.data);
-        cursor = data.next_cursor ?? undefined;
-      } while (cursor);
-      return materials;
-    },
-    enabled,
-  });
+  return useEveryMaterial(enabled);
 }
 
-/** Every unit the workspace can use: the seeded ones and its own. Needs `catalog.read`. */
+/** Every unit the workspace can use: the seeded ones and its own. Needs `catalog.read`. Read through the Catalog's cache. */
 export function useUnits(enabled = true) {
-  return useQuery({
-    queryKey: pricingKeys.units,
-    queryFn: async (): Promise<Unit[]> => {
-      const { data, error, response } = await api.GET("/catalog/units");
-      if (!data) throw problemFrom(error, response);
-      return data.data;
-    },
-    enabled,
-  });
+  return useUnitsList(false, enabled);
 }

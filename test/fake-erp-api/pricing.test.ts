@@ -262,11 +262,11 @@ describe("fake erp-api pricing", () => {
     expect((await call("GET", "/catalog/materials?limit=201")).status).toBe(400);
   });
 
-  it("lists the units erp-api seeds, each with a dimension and a factor", async () => {
+  it("lists the units erp-api seeds and the workspace's own, each with a dimension and a factor", async () => {
     const call = await signedIn(PRICING_EDITOR.email);
     const { data } = (await (await call("GET", "/catalog/units")).json()) as { data: { key: string; dimension: string; factor: string; seeded: boolean }[] };
-    expect(data.map((unit) => unit.key)).toEqual(["mm", "cm", "m", "mm2", "cm2", "mm3", "cm3", "ml", "g", "kg", "toz", "piece"]);
-    expect(data.every((unit) => unit.seeded)).toBe(true);
+    expect(data.map((unit) => unit.key)).toEqual(["mm", "cm", "m", "mm2", "cm2", "mm3", "cm3", "ml", "g", "kg", "toz", "piece", "pennyweight"]);
+    expect(data.filter((unit) => !unit.seeded).map((unit) => unit.key)).toEqual(["pennyweight"]);
     expect(data.find((unit) => unit.key === "cm2")).toMatchObject({ dimension: "area", factor: "100" });
     expect(data.find((unit) => unit.key === "kg")).toMatchObject({ dimension: "mass", factor: "1000" });
   });

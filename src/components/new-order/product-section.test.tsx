@@ -15,6 +15,47 @@ import { ProductSection, type RefusedField, type Refusals } from "./product-sect
 
 const NO_REFUSALS: Refusals = new Map();
 
+const optionValue = (groupId: string, id: string, key: string, name: string): OptionGroup["values"][number] => ({
+  id,
+  group_id: groupId,
+  key,
+  name,
+  material_id: null,
+  active: true,
+  used_by: { products: [], rules: 0, partners: [], workflows: [] },
+});
+
+const optionGroup = (id: string, key: string, name: string, values: OptionGroup["values"]): OptionGroup => ({
+  id,
+  key,
+  name,
+  active: true,
+  used_by: { products: [] },
+  values,
+});
+
+/** A published, ready-made product with no options; a test sets the ones it needs. */
+const catalogProduct = (overrides: Partial<CatalogProduct>): CatalogProduct => ({
+  id: "product-bracket",
+  category_id: "category-printed",
+  category: { id: "category-printed", name: "Printed parts" },
+  key: "bracket",
+  name: "Bracket",
+  kind: "ready_made",
+  active: true,
+  material_id: null,
+  material: null,
+  sizing: { mode: "none" },
+  design_file: null,
+  options: [],
+  published: true,
+  customer_id: null,
+  customer: null,
+  own_workflow: false,
+  parts: [],
+  ...overrides,
+});
+
 /** The section inside a form, with what the form holds written out so a test can read it. */
 function Harness({ customerId, refusals = NO_REFUSALS }: { customerId: string; refusals?: Refusals }) {
   const form = useForm<NewOrderValues>({ defaultValues: { ...EMPTY_VALUES, customerId } });
@@ -96,23 +137,14 @@ describe("ProductSection", () => {
       ["resin", "Standard resin"],
       ["nylon", "Nylon PA12"],
       ["pla", "PLA"],
-    ].map(([key, name]) => ({ id: `value-${key}`, group_id: "group-material", key: key!, name: name!, material_id: null }));
-    const group: OptionGroup = { id: "group-material", key: "material", name: "Material", values };
-    const product: CatalogProduct = {
+    ].map(([key, name]) => optionValue("group-material", `value-${key}`, key!, name!));
+    const group = optionGroup("group-material", "material", "Material", values);
+    const product = catalogProduct({
       id: "product-bracket",
-      category_id: "category-printed",
       key: "bracket",
       name: "Bracket",
-      kind: "ready_made",
-      status: "active",
-      material_id: null,
-      sizing: { mode: "none" },
-      design_file: null,
       options: [{ group_id: group.id, required: true, default_value_id: "value-resin", value_ids: values.map((value) => value.id) }],
-      published: true,
-      customer_id: null,
-      parts: [],
-    };
+    });
     server.use(
       http.get(`${FAKE_API_URL}/catalog/option-groups`, () => HttpResponse.json({ data: [group] })),
       http.get(`${FAKE_API_URL}/catalog/products`, () => HttpResponse.json({ data: [product], next_cursor: null })),
@@ -145,29 +177,14 @@ describe("ProductSection", () => {
   });
 
   it("uses a select above six values", async () => {
-    const values = ["a", "b", "c", "d", "e", "f", "g"].map((key) => ({
-      id: `value-${key}`,
-      group_id: "group-alloy",
-      key,
-      name: `Alloy ${key}`,
-      material_id: null,
-    }));
-    const group: OptionGroup = { id: "group-alloy", key: "alloy", name: "Alloy", values };
-    const product: CatalogProduct = {
+    const values = ["a", "b", "c", "d", "e", "f", "g"].map((key) => optionValue("group-alloy", `value-${key}`, key, `Alloy ${key}`));
+    const group = optionGroup("group-alloy", "alloy", "Alloy", values);
+    const product = catalogProduct({
       id: "product-bracelet",
-      category_id: "category-bracelets",
       key: "bracelet",
       name: "Bracelet",
-      kind: "ready_made",
-      status: "active",
-      material_id: null,
-      sizing: { mode: "none" },
-      design_file: null,
       options: [{ group_id: group.id, required: true, default_value_id: "value-b", value_ids: values.map((value) => value.id) }],
-      published: true,
-      customer_id: null,
-      parts: [],
-    };
+    });
     server.use(
       http.get(`${FAKE_API_URL}/catalog/option-groups`, () => HttpResponse.json({ data: [group] })),
       http.get(`${FAKE_API_URL}/catalog/products`, () => HttpResponse.json({ data: [product], next_cursor: null })),
@@ -181,34 +198,21 @@ describe("ProductSection", () => {
   });
 
   it("offers None only on an optional group with no default", async () => {
-    const group = (id: string, count: number): OptionGroup => ({
-      id,
-      key: id,
-      name: id,
-      values: Array.from({ length: count }, (_, n) => ({ id: `${id}-${n}`, group_id: id, key: `${id}${n}`, name: `${id} ${n}`, material_id: null })),
-    });
+    const group = (id: string, count: number) =>
+      optionGroup(id, id, id, Array.from({ length: count }, (_, n) => optionValue(id, `${id}-${n}`, `${id}${n}`, `${id} ${n}`)));
     const groups = [group("engraving", 2), group("box", 2), group("wide", 7), group("wide_default", 7)];
     const offered = (id: string) => groups.find((g) => g.id === id)!.values.map((value) => value.id);
-    const product: CatalogProduct = {
+    const product = catalogProduct({
       id: "product-pendant",
-      category_id: "category-pendants",
       key: "pendant",
       name: "Pendant",
-      kind: "ready_made",
-      status: "active",
-      material_id: null,
-      sizing: { mode: "none" },
-      design_file: null,
       options: [
         { group_id: "engraving", required: false, default_value_id: null, value_ids: offered("engraving") },
         { group_id: "box", required: false, default_value_id: "box-0", value_ids: offered("box") },
         { group_id: "wide", required: false, default_value_id: null, value_ids: offered("wide") },
         { group_id: "wide_default", required: false, default_value_id: "wide_default-1", value_ids: offered("wide_default") },
       ],
-      published: true,
-      customer_id: null,
-      parts: [],
-    };
+    });
     server.use(
       http.get(`${FAKE_API_URL}/catalog/option-groups`, () => HttpResponse.json({ data: groups })),
       http.get(`${FAKE_API_URL}/catalog/products`, () => HttpResponse.json({ data: [product], next_cursor: null })),

@@ -15,8 +15,8 @@
 
 import type { paths } from "../../src/lib/api/schema-types";
 
-import type { CatalogStore, MaterialItem, UnitItem } from "./catalog";
-import { materialId } from "./catalog";
+import type { CatalogItemsStore, MaterialItem, UnitItem } from "./catalog-items";
+import { materialId } from "./catalog-items";
 import type { Answer, FieldError } from "./orders";
 import { uuid } from "./orders-seed";
 import type { QuoteGroup, StepTypeRecord } from "./workflows";
@@ -310,7 +310,7 @@ function materialFit(material: { pricedDimension: UnitItem["dimension"]; hasDens
  * The fake workspace's pricing. `stepTypes` gives the records the workflows store keeps, which this store prices in place;
  * `catalog` gives the materials and units a price is checked against.
  */
-export function createPricingStore(stepTypes: () => StepTypeRecord[], catalog: CatalogStore) {
+export function createPricingStore(stepTypes: () => StepTypeRecord[], catalog: CatalogItemsStore) {
   const prices: PriceRecord[] = seedPrices(stepTypes());
   let profile: PricingProfile = { margin_percent: "0", overhead_per_piece: "0", quote_valid_hours: 4 };
 

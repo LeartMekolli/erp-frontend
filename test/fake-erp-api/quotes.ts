@@ -23,7 +23,8 @@ import type {
   SummaryLabel,
 } from "../../src/lib/api/schema-types";
 
-import { CAST_RING_ID, GIFT_SET_ID, LUNA_LOGO_ID, NAMEPLATE_ID, type CatalogStore } from "./catalog";
+import type { CatalogStore } from "./catalog";
+import { CAST_RING_ID, GIFT_SET_ID, LUNA_LOGO_ID, NAMEPLATE_ID, type CatalogItemsStore } from "./catalog-items";
 import { workingDaysAfter, type Answer, type FieldError, type OrdersStore } from "./orders";
 
 /** A file version as quoting needs it: whose file it is, and how far measuring has gone. */
@@ -141,7 +142,7 @@ function workflowRefusal(kind: "workflow_missing" | "no_steps", productName: str
     : { code: "no_steps", message: `No priced step of workflow ${workflowName} applies to this configuration` };
 }
 
-export function createQuotesStore(now: () => number, catalog: CatalogStore, findFile: FindFileVersion, orders: OrdersStore) {
+export function createQuotesStore(now: () => number, catalog: CatalogStore, items: CatalogItemsStore, findFile: FindFileVersion, orders: OrdersStore) {
   const quotes = new Map<string, SavedQuote>();
   /** Products a test has left without a workflow, or without a priced step that applies (see `refuseWorkflow`). */
   const refusedProducts = new Map<string, { kind: "workflow_missing" | "no_steps"; workflowName: string }>();
@@ -212,7 +213,7 @@ export function createQuotesStore(now: () => number, catalog: CatalogStore, find
     if (!speed) return invalid("delivery_speed", `${body.delivery_speed ?? "standard"} is not a delivery speed the customer's plan offers`);
 
     const reasons: QuoteRefusal[] = [];
-    const groups = catalog.optionGroups();
+    const groups = items.optionGroups();
     const allGroups = groups.ok ? groups.body.data : [];
     const offered = product.options.flatMap((option) => {
       const group = allGroups.find((candidate) => candidate.id === option.group_id);

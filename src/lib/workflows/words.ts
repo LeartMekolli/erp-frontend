@@ -143,7 +143,7 @@ export function versionText(version: number | null, changedAt: string | null, ti
 }
 
 /** "A", "A or B", "A, B or C". */
-function orList(items: string[]): string {
+export function orList(items: string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }

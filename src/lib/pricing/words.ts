@@ -70,11 +70,15 @@ const UNIT_SYMBOL: Record<string, string> = {
   piece: "piece",
 };
 
-/** A unit in a line of words: its symbol when erp-api seeds it, else its name; never its key. */
+/** A unit's short written form: its symbol when erp-api seeds it, else its name; never its key. */
+export function unitSymbol(unit: Pick<Unit, "key" | "name" | "seeded">): string {
+  return unit.seeded ? (UNIT_SYMBOL[unit.key] ?? unit.name) : unit.name;
+}
+
+/** A unit in a line of words, looked up by key; "a removed unit" when it isn't listed. */
 function unitWords(key: string, context: PriceContext): string {
   const unit = context.units.get(key);
-  if (!unit) return "a removed unit";
-  return unit.seeded ? (UNIT_SYMBOL[unit.key] ?? unit.name) : unit.name;
+  return unit ? unitSymbol(unit) : "a removed unit";
 }
 
 /** The material a block names: "the order's material", or its catalogue name. */

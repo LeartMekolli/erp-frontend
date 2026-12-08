@@ -1,16 +1,16 @@
 /**
- * The fake erp-api's catalog and customers: products with what each customer
- * may see (`products.service.ts`, `productListQuerySchema`), option groups,
- * the customer list with its search and filters, a customer, its saved
- * addresses and payment terms, its money (`customers.controller.ts`,
- * `payment-terms.controller.ts`, `credit.controller.ts`), and the delivery
- * speeds a customer's plan offers (`quotes.controller.ts`, `deliverySpeeds`).
+ * The fake erp-api's customers: the customer list with its search and filters,
+ * a customer, its saved addresses and payment terms, its money
+ * (`customers.controller.ts`, `payment-terms.controller.ts`,
+ * `credit.controller.ts`), the products each customer may see
+ * (`products.service.ts`, read from the catalog items) and the delivery speeds
+ * a customer's plan offers (`quotes.controller.ts`, `deliverySpeeds`). The
+ * catalog itself is in `catalog-items.ts`.
  */
 
 import type {
   Address,
   BandChoice,
-  CatalogProduct,
   CreatedCustomer,
   Customer,
   CustomerAddresses,
@@ -19,43 +19,35 @@ import type {
   CustomerMoney,
   InvitationEmailStatus,
   Order,
-  OptionGroup,
-  paths,
+  Product,
   SentInvitation,
   SpeedChoice,
 } from "../../src/lib/api/schema-types";
 
+import type { CatalogItemsStore } from "./catalog-items";
 import type { Answer, FieldError, Page } from "./orders";
 import { CUSTOMERS } from "./orders-seed";
 import { LUNA_ID, MIRA_ID, OLD_WORKS_ID, USERS, WORKSPACE_INFO } from "./seed";
 
+// The ids tests name now live with the records they belong to.
+export {
+  CAST_RING_ID,
+  DRAFT_PRODUCT_ID,
+  FINISH_GROUP_ID,
+  GIFT_SET_ID,
+  GOLD_ID,
+  LUNA_LOGO_ID,
+  METAL_MATERIAL_GROUP_ID,
+  NAMEPLATE_ID,
+  POLISHED_ID,
+  SILVER_ID,
+  UNITS,
+  materialId,
+} from "./catalog-items";
+
 /** The workspace's currency, which every customer's money is in (`workspace-currency.ts`, erp-api PR #39). */
 const CURRENCY = WORKSPACE_INFO.default_currency;
 
-export const CAST_RING_ID = "a1a1a1a1-0000-4000-8000-000000000001";
-export const NAMEPLATE_ID = "a1a1a1a1-0000-4000-8000-000000000002";
-export const GIFT_SET_ID = "a1a1a1a1-0000-4000-8000-000000000003";
-/** Luna's own product: listed for Luna, hidden from everyone else. */
-export const LUNA_LOGO_ID = "a1a1a1a1-0000-4000-8000-000000000004";
-/** Never listed for a customer. */
-export const DRAFT_PRODUCT_ID = "a1a1a1a1-0000-4000-8000-000000000005";
-
-export const METAL_MATERIAL_GROUP_ID = "a2a2a2a2-0000-4000-8000-000000000001";
-export const FINISH_GROUP_ID = "a2a2a2a2-0000-4000-8000-000000000002";
-export const PRINT_MATERIAL_GROUP_ID = "a2a2a2a2-0000-4000-8000-000000000003";
-
-export const SILVER_ID = "a3a3a3a3-0000-4000-8000-000000000001";
-export const GOLD_ID = "a3a3a3a3-0000-4000-8000-000000000002";
-export const BRASS_ID = "a3a3a3a3-0000-4000-8000-000000000003";
-export const POLISHED_ID = "a3a3a3a3-0000-4000-8000-000000000004";
-export const RAW_ID = "a3a3a3a3-0000-4000-8000-000000000005";
-export const RESIN_ID = "a3a3a3a3-0000-4000-8000-000000000006";
-export const NYLON_ID = "a3a3a3a3-0000-4000-8000-000000000007";
-export const PLA_ID = "a3a3a3a3-0000-4000-8000-000000000008";
-
-const CAST_CATEGORY_ID = "a4a4a4a4-0000-4000-8000-000000000001";
-const PRINTED_CATEGORY_ID = "a4a4a4a4-0000-4000-8000-000000000002";
-const ASSEMBLY_CATEGORY_ID = "a4a4a4a4-0000-4000-8000-000000000003";
 export const TRADE_GROUP_ID = "a4a4a4a4-0000-4000-8000-000000000010";
 
 /** `GET /customers/groups`: erp-api's seed files Luna under Trade. */
@@ -68,210 +60,6 @@ const BANDS: BandChoice[] = [
   { key: "silver", name: "Silver", default: false },
 ];
 const GOLD = { key: "gold", name: "Gold" };
-
-/** A material each material option value selects. */
-const material = (n: number) => `a5a5a5a5-0000-4000-8000-00000000000${n}`;
-/** The materials' ids: the ones the option values above select, `1` Silver 925 to `6` PLA. */
-export const materialId = material;
-
-type MaterialsPage = paths["/catalog/materials"]["get"]["responses"][200]["content"]["application/json"];
-export type MaterialItem = MaterialsPage["data"][number];
-export type UnitItem = paths["/catalog/units"]["get"]["responses"][200]["content"]["application/json"]["data"][number];
-
-/** erp-api's seeded units (`catalog/units.ts:21-34`); the fake workspace adds none of its own. */
-export const UNITS: readonly UnitItem[] = [
-  { key: "mm", name: "Millimetre", dimension: "length", factor: "1", seeded: true },
-  { key: "cm", name: "Centimetre", dimension: "length", factor: "10", seeded: true },
-  { key: "m", name: "Metre", dimension: "length", factor: "1000", seeded: true },
-  { key: "mm2", name: "Square millimetre", dimension: "area", factor: "1", seeded: true },
-  { key: "cm2", name: "Square centimetre", dimension: "area", factor: "100", seeded: true },
-  { key: "mm3", name: "Cubic millimetre", dimension: "volume", factor: "1", seeded: true },
-  { key: "cm3", name: "Cubic centimetre", dimension: "volume", factor: "1000", seeded: true },
-  { key: "ml", name: "Millilitre", dimension: "volume", factor: "1000", seeded: true },
-  { key: "g", name: "Gram", dimension: "mass", factor: "1", seeded: true },
-  { key: "kg", name: "Kilogram", dimension: "mass", factor: "1000", seeded: true },
-  { key: "toz", name: "Troy ounce", dimension: "mass", factor: "31.1034768", seeded: true },
-  { key: "piece", name: "Piece", dimension: "count", factor: "1", seeded: true },
-];
-
-const MATERIAL_STAMP = "2026-01-05T09:00:00.000Z";
-
-/** A material priced by the gram. `feed` names the metal whose live price it follows. */
-function makeMaterial(
-  n: number,
-  key: string,
-  name: string,
-  density: string | null,
-  price: string,
-  feed: string | null = null,
-): MaterialItem {
-  return {
-    id: material(n),
-    key,
-    name,
-    priced_unit: "g",
-    density_g_cm3: density,
-    price_source: feed ? "feed" : "manual",
-    feed_metal: feed,
-    addon_percent: feed ? "10" : "0",
-    addon_amount: "0",
-    manual_price: feed ? null : price,
-    fallback_price: feed ? price : null,
-    currency: CURRENCY,
-    override: null,
-    current_price: { unit_price: price, currency: CURRENCY, per_unit: "g", source: feed ? "feed" : "manual", as_of: feed ? MATERIAL_STAMP : null, stale: false },
-    price_missing: null,
-    created_at: MATERIAL_STAMP,
-    updated_at: MATERIAL_STAMP,
-  };
-}
-
-/**
- * The workspace's materials in the order they were made: the three metals, then the printing materials. All are priced by the
- * gram; PLA has no density, so its weight and volume can't be converted.
- */
-const MATERIALS: readonly MaterialItem[] = [
-  makeMaterial(1, "silver_925", "Silver 925", "10.36", "0.90", "silver"),
-  makeMaterial(2, "gold_18k", "Gold 18k", "15.58", "62.00", "gold"),
-  makeMaterial(3, "brass", "Brass", "8.5", "0.012"),
-  makeMaterial(4, "resin_standard", "Standard resin", "1.18", "0.05"),
-  makeMaterial(5, "nylon_pa12", "Nylon PA12", "1.01", "0.08"),
-  makeMaterial(6, "pla", "PLA", null, "0.03"),
-];
-/** The pinned design file of a ready-made product. */
-const designFile = (n: number) => ({
-  file_id: `a6a6a6a6-0000-4000-8000-00000000000${n}`,
-  version_id: `a6a6a6a6-0000-4000-8000-00000000001${n}`,
-});
-
-const OPTION_GROUPS: OptionGroup[] = [
-  {
-    id: METAL_MATERIAL_GROUP_ID,
-    key: "metal",
-    name: "Material",
-    values: [
-      { id: SILVER_ID, group_id: METAL_MATERIAL_GROUP_ID, key: "silver_925", name: "Silver 925", material_id: material(1) },
-      { id: GOLD_ID, group_id: METAL_MATERIAL_GROUP_ID, key: "gold_18k", name: "Gold 18k", material_id: material(2) },
-      { id: BRASS_ID, group_id: METAL_MATERIAL_GROUP_ID, key: "brass", name: "Brass", material_id: material(3) },
-    ],
-  },
-  {
-    id: FINISH_GROUP_ID,
-    key: "finish",
-    name: "Finish",
-    values: [
-      { id: POLISHED_ID, group_id: FINISH_GROUP_ID, key: "polished", name: "Polished", material_id: null },
-      { id: RAW_ID, group_id: FINISH_GROUP_ID, key: "raw", name: "Raw", material_id: null },
-    ],
-  },
-  {
-    id: PRINT_MATERIAL_GROUP_ID,
-    key: "print_material",
-    name: "Material",
-    values: [
-      { id: RESIN_ID, group_id: PRINT_MATERIAL_GROUP_ID, key: "resin_standard", name: "Standard resin", material_id: material(4) },
-      { id: NYLON_ID, group_id: PRINT_MATERIAL_GROUP_ID, key: "nylon_pa12", name: "Nylon PA12", material_id: material(5) },
-      { id: PLA_ID, group_id: PRINT_MATERIAL_GROUP_ID, key: "pla", name: "PLA", material_id: material(6) },
-    ],
-  },
-];
-
-const PRINT_MATERIAL_OPTION: CatalogProduct["options"][number] = {
-  group_id: PRINT_MATERIAL_GROUP_ID,
-  required: true,
-  default_value_id: RESIN_ID,
-  value_ids: [RESIN_ID, NYLON_ID, PLA_ID],
-};
-
-const NAMED_SIZES: CatalogProduct["sizing"] = {
-  mode: "named",
-  sizes: [
-    { key: "S", scale: "0.8" },
-    { key: "M", scale: "1" },
-    { key: "L", scale: "1.25" },
-  ],
-};
-
-const PRODUCTS: CatalogProduct[] = [
-  {
-    id: CAST_RING_ID,
-    category_id: CAST_CATEGORY_ID,
-    key: "cast_ring",
-    name: "Cast ring",
-    kind: "custom",
-    status: "active",
-    material_id: null,
-    sizing: { mode: "range", min: "0.5", max: "3" },
-    design_file: null,
-    options: [
-      { group_id: METAL_MATERIAL_GROUP_ID, required: true, default_value_id: SILVER_ID, value_ids: [SILVER_ID, GOLD_ID, BRASS_ID] },
-      { group_id: FINISH_GROUP_ID, required: false, default_value_id: POLISHED_ID, value_ids: [POLISHED_ID, RAW_ID] },
-    ],
-    published: true,
-    customer_id: null,
-    parts: [],
-  },
-  {
-    id: NAMEPLATE_ID,
-    category_id: PRINTED_CATEGORY_ID,
-    key: "nameplate",
-    name: "Nameplate",
-    kind: "ready_made",
-    status: "active",
-    material_id: null,
-    sizing: NAMED_SIZES,
-    design_file: designFile(1),
-    options: [PRINT_MATERIAL_OPTION],
-    published: true,
-    customer_id: null,
-    parts: [],
-  },
-  {
-    id: GIFT_SET_ID,
-    category_id: ASSEMBLY_CATEGORY_ID,
-    key: "gift_set",
-    name: "Gift set",
-    kind: "assembly",
-    status: "active",
-    material_id: null,
-    sizing: { mode: "none" },
-    design_file: null,
-    options: [],
-    published: true,
-    customer_id: null,
-    parts: [{ product: { id: NAMEPLATE_ID, name: "Nameplate" }, quantity: 2, size: null }],
-  },
-  {
-    id: LUNA_LOGO_ID,
-    category_id: PRINTED_CATEGORY_ID,
-    key: "luna_logo_stand",
-    name: "Luna logo stand",
-    kind: "ready_made",
-    status: "active",
-    material_id: null,
-    sizing: { mode: "none" },
-    design_file: designFile(2),
-    options: [PRINT_MATERIAL_OPTION],
-    published: true,
-    customer_id: LUNA_ID,
-    parts: [],
-  },
-  {
-    id: DRAFT_PRODUCT_ID,
-    category_id: PRINTED_CATEGORY_ID,
-    key: "desk_tidy",
-    name: "Desk tidy",
-    kind: "ready_made",
-    status: "draft",
-    material_id: null,
-    sizing: { mode: "none" },
-    design_file: designFile(3),
-    options: [PRINT_MATERIAL_OPTION],
-    published: false,
-    customer_id: null,
-    parts: [],
-  },
-];
 
 const SPEEDS: SpeedChoice[] = [
   { key: "standard", name: "Standard", working_days: 5, is_default: true },
@@ -433,10 +221,10 @@ const cents = (amount: string) => {
 const fromCents = (value: number) => `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`;
 
 /**
- * `orders` gives the customer's money its invoices: each order's open invoice, overdue once the order's
- * payment is, so Money and the customer's orders always agree.
+ * `items` gives the products a customer may see. `orders` gives the customer's money its invoices: each
+ * order's open invoice, overdue once the order's payment is, so Money and the customer's orders always agree.
  */
-export function createCatalogStore(orders: () => Order[] = () => []) {
+export function createCatalogStore(items: CatalogItemsStore, orders: () => Order[] = () => []) {
   const customers = seedCustomers();
   const keys = new Map<string, { input: string; body: CreatedCustomer }>();
   const inviteKeys = new Map<string, { input: string; body: SentInvitation }>();
@@ -697,55 +485,12 @@ export function createCatalogStore(orders: () => Order[] = () => []) {
       };
     },
 
-    /** `GET /catalog/products`: with `customer_id`, only the active, published shared products and that customer's own. */
-    products(customerId?: string | null, params: URLSearchParams = new URLSearchParams()): Answer<Page<CatalogProduct>> {
-      const limit = Number(params.get("limit") ?? 50);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 200) return { ok: false, status: 400, errors: [{ path: "limit", message: "must be 1 to 200" }] };
-      const offset = Number(params.get("cursor") ?? 0);
-      if (!Number.isInteger(offset) || offset < 0) return { ok: false, status: 400, errors: [{ path: "cursor", message: "Invalid cursor" }] };
-      if (customerId !== undefined && customerId !== null && !customers.has(customerId)) return CUSTOMER_NOT_FOUND;
-      const all =
-        customerId === undefined || customerId === null
-          ? PRODUCTS
-          : PRODUCTS.filter(
-              (p) => p.status === "active" && p.published && (p.customer_id === null || p.customer_id === customerId),
-            );
-      return {
-        ok: true,
-        body: {
-          data: structuredClone(all.slice(offset, offset + limit)),
-          next_cursor: offset + limit < all.length ? String(offset + limit) : null,
-        },
-      };
-    },
-
-    /** `GET /catalog/option-groups`. */
-    optionGroups(): Answer<{ data: OptionGroup[] }> {
-      return { ok: true, body: { data: structuredClone(OPTION_GROUPS) } };
-    },
-
-    /** `GET /catalog/materials`: newest first, in cursor pages (`limit` 1 to 200, 50 when left out). */
-    materials(params: URLSearchParams = new URLSearchParams()): Answer<Page<MaterialItem>> {
-      const limit = Number(params.get("limit") ?? 50);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 200) return { ok: false, status: 400, errors: [{ path: "limit", message: "must be 1 to 200" }] };
-      const offset = Number(params.get("cursor") ?? 0);
-      if (!Number.isInteger(offset) || offset < 0) return { ok: false, status: 400, errors: [{ path: "cursor", message: "Invalid cursor" }] };
-      const all = MATERIALS.toReversed();
-      return {
-        ok: true,
-        body: { data: structuredClone(all.slice(offset, offset + limit)), next_cursor: offset + limit < all.length ? String(offset + limit) : null },
-      };
-    },
-
-    /** `GET /catalog/units`: the seeded units, then the workspace's own (the fake has none). */
-    units(): Answer<{ data: UnitItem[] }> {
-      return { ok: true, body: { data: structuredClone([...UNITS]) } };
-    },
-
-    /** A material by id, for the pricing store's checks. */
-    materialById(id: string): MaterialItem | null {
-      const found = MATERIALS.find((one) => one.id === id);
-      return found ? structuredClone(found) : null;
+    /** `GET /catalog/products`: with `customer_id` (an unknown one is a 404), only the active, published shared products and that customer's own. */
+    products(customerId?: string | null, params: URLSearchParams = new URLSearchParams()): Answer<Page<Product>> {
+      const answer = items.products(params, customerId);
+      // The query is read first, as erp-api's schema does, then the customer is looked up.
+      if (answer.ok && customerId !== undefined && customerId !== null && !customers.has(customerId)) return CUSTOMER_NOT_FOUND;
+      return answer;
     },
 
     /** `GET /customers/{id}`. */

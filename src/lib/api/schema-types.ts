@@ -307,14 +307,63 @@ export type AiSection = NonNullable<DashboardResponse["ai"]>;
 /** One in-app notification, from `GET /notifications`. */
 export type FeedEntry = JsonOk<"/notifications", "get">["data"][number];
 
-/** One product as `GET /catalog/products` lists it; with `customer_id`, only what that customer can see. */
-export type CatalogProduct = JsonOk<"/catalog/products", "get">["data"][number];
+/** `GET /catalog/products/{id}`: a product with its category, material, customer, options and parts (`GET /catalog/products` lists the same shape). */
+export type Product = JsonOk<"/catalog/products/{id}", "get">;
+
+/** Kept while callers move to `Product`. */
+export type CatalogProduct = Product;
+
+/** One option group a product offers: whether it is required, its default and the values it allows. */
+export type ProductOption = Product["options"][number];
+
+/** One product an assembly is made of, with how many and at which size. */
+export type ProductPart = Product["parts"][number];
+
+/** Whether a product is made to a customer's own file (`custom`), from its own file (`ready_made`) or put together from others (`assembly`). */
+export type ProductKind = Product["kind"];
 
 /** How a product is sized: not at all, a scale in a range, or named sizes. */
-export type ProductSizing = CatalogProduct["sizing"];
+export type ProductSizing = Product["sizing"];
 
-/** One option group with its values' keys and names, from `GET /catalog/option-groups`. */
+/** `GET /catalog/categories`: a category with the measures its products need, its workflow and what uses it; retired ones only with `include_retired`. */
+export type Category = JsonOk<"/catalog/categories", "get">["data"][number];
+
+/** `GET /catalog/option-groups`: an option group with its values, what uses it and whether it's retired. */
 export type OptionGroup = JsonOk<"/catalog/option-groups", "get">["data"][number];
+
+/** One value of an option group, with what uses it. */
+export type OptionValue = OptionGroup["values"][number];
+
+/** `GET /catalog/option-rules`: choosing a value excludes, or requires one of, the target values. */
+export type OptionRule = JsonOk<"/catalog/option-rules", "get">["data"][number];
+
+/** `POST /catalog/products/{id}/check`: a configuration accepted with its measures and material price, or refused with every reason. */
+export type CheckResult = JsonOk<"/catalog/products/{id}/check", "post">;
+
+/** `POST /pricing/quotes/preview`: what a configuration would cost, without saving a quote. */
+export type PricePreview = JsonOk<"/pricing/quotes/preview", "post">;
+
+/** `GET /workflow/products/{id}/workflow`: the workflow a product goes through, its own or its category's. */
+export type ProductWorkflow = JsonOk<"/workflow/products/{id}/workflow", "get">;
+
+export type CreateProductBody = JsonBody<"/catalog/products", "post">;
+export type UpdateProductBody = JsonBody<"/catalog/products/{id}", "patch">;
+export type ProductOptionsBody = JsonBody<"/catalog/products/{id}/options", "put">;
+export type ProductPartsBody = JsonBody<"/catalog/products/{id}/parts", "put">;
+export type CreateCategoryBody = JsonBody<"/catalog/categories", "post">;
+export type UpdateCategoryBody = JsonBody<"/catalog/categories/{id}", "patch">;
+export type CreateGroupBody = JsonBody<"/catalog/option-groups", "post">;
+export type UpdateGroupBody = JsonBody<"/catalog/option-groups/{id}", "patch">;
+export type CreateValueBody = JsonBody<"/catalog/option-groups/{id}/values", "post">;
+export type UpdateValueBody = JsonBody<"/catalog/option-values/{id}", "patch">;
+export type CreateRuleBody = JsonBody<"/catalog/option-rules", "post">;
+export type CreateMaterialBody = JsonBody<"/catalog/materials", "post">;
+export type UpdateMaterialBody = JsonBody<"/catalog/materials/{id}", "patch">;
+export type PriceOverrideBody = JsonBody<"/catalog/materials/{id}/price-override", "put">;
+export type CreateUnitBody = JsonBody<"/catalog/units", "post">;
+export type UpdateUnitBody = JsonBody<"/catalog/units/{key}", "patch">;
+export type CheckBody = JsonBody<"/catalog/products/{id}/check", "post">;
+export type PreviewBody = JsonBody<"/pricing/quotes/preview", "post">;
 
 /** `GET /pricing/step-types`: a step type with whether it is priced, has a default price and how many materials have their own. */
 export type PricingStep = JsonOk<"/pricing/step-types", "get">["data"][number];
@@ -335,11 +384,33 @@ export type PriceBlock = StepPriceBody["blocks"][number];
 /** `GET /pricing/profile`: the workspace's margin, overhead per piece and how long quotes hold. */
 export type PricingProfile = JsonOk<"/pricing/profile", "get">;
 
-/** One material from `GET /catalog/materials`. */
-export type Material = JsonOk<"/catalog/materials", "get">["data"][number];
+/** `GET /catalog/materials/{id}`: a material with its price, any price set by hand, and what uses it (`GET /catalog/materials` lists the same shape). */
+export type Material = JsonOk<"/catalog/materials/{id}", "get">;
 
-/** One unit from `GET /catalog/units`. */
+/** What uses a material: products, option values, step types and partners, retired ones included. */
+export type MaterialUsage = Material["used_by"];
+
+/** `GET /catalog/feed-metals`: a metal whose live price a material can follow. */
+export type FeedMetal = JsonOk<"/catalog/feed-metals", "get">["data"][number];
+
+/** `GET /catalog/feed-metals/{metal}/history`: a metal's recent prices. */
+export type FeedMetalHistory = JsonOk<"/catalog/feed-metals/{metal}/history", "get">;
+
+/** One unit from `GET /catalog/units`: seeded or the workspace's own, with what uses it (null for a seeded one). */
 export type Unit = JsonOk<"/catalog/units", "get">["data"][number];
+export type UnitUsage = NonNullable<Unit["used_by"]>;
+
+/** What a unit measures: mass, volume, area, length or a count. */
+export type Dimension = Unit["dimension"];
+
+/** What uses an option value: products that offer it, how many rules name it, partners and workflows. */
+export type OptionValueUsage = OptionValue["used_by"];
+
+/** What uses an option group: the products that offer it. */
+export type OptionGroupUsage = OptionGroup["used_by"];
+
+/** A measure of a design file that a category can require: volume, surface area, a bounding-box side and so on. */
+export type MeasureType = Category["required_measures"][number];
 
 /** When a workflow step runs: always, or only when or unless one of some option values is picked. */
 export type WorkflowRuns = WorkflowStep["runs"];

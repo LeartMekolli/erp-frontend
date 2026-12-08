@@ -16,6 +16,7 @@ import {
 } from "./seed";
 import { createAiStore } from "./ai";
 import { createCatalogStore } from "./catalog";
+import { createCatalogItems } from "./catalog-items";
 import { createCommentsStore } from "./comments";
 import { createJobsStore } from "./jobs";
 import { createEarningsStore } from "./earnings";
@@ -112,7 +113,8 @@ export function createFakeState(now: () => number = Date.now) {
   const submitted = new Map<string, string>();
   const statusOf = (id: string): PartnerStatus => (suspended.has(id) ? "suspended" : settingUp.has(id) ? "setting_up" : "approved");
   const partners = createPartnersStore((id) => earnings.account(id).state, statusOf, (id) => submitted.get(id) ?? null);
-  const catalog = createCatalogStore(orders.all);
+  const catalogItems = createCatalogItems(now);
+  const catalog = createCatalogStore(catalogItems, orders.all);
   const people = createPeopleStore(
     now,
     USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
@@ -219,11 +221,11 @@ export function createFakeState(now: () => number = Date.now) {
       return listed.ok ? listed.body.data.map(({ id, name, archived }) => ({ id, name, archived })) : [];
     },
     sopFiles,
-    optionValueLookup(catalog),
+    optionValueLookup(catalogItems),
   );
 
   /** Prices the workflows store's own step type records, so a step priced here is priced there too. */
-  const pricing = createPricingStore(workflows.stepTypeRecords, catalog);
+  const pricing = createPricingStore(workflows.stepTypeRecords, catalogItems);
 
   /** A file version for quoting: its file's owner and name, and its status as it is (reading it here measures nothing). */
   function fileVersion(versionId: string): QuoteFile | null {
@@ -234,7 +236,7 @@ export function createFakeState(now: () => number = Date.now) {
     return null;
   }
 
-  const quotes = createQuotesStore(now, catalog, fileVersion, orders);
+  const quotes = createQuotesStore(now, catalog, catalogItems, fileVersion, orders);
 
   /** The file, if the caller may see it: a partner route only sees that workshop's files. */
   function ownFile(fileId: string, partnerId?: string): FakeFile | null {
@@ -281,6 +283,7 @@ export function createFakeState(now: () => number = Date.now) {
     partnerDashboard,
     partners,
     catalog,
+    catalogItems,
     quotes,
     people,
     workflows,

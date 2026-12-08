@@ -118,12 +118,13 @@ export function ListLoading({ label }: { label: string }) {
   );
 }
 
-/** What a list says when nothing is in it yet: a title and one line on what it holds. */
-export function ListEmpty({ title, children }: { title: string; children: ReactNode }) {
+/** What a list says when nothing is in it yet: a title and one line on what it holds, and the way to make the first, for those who may. */
+export function ListEmpty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-1 px-1 py-8 text-center">
       <p className="text-sm font-semibold text-ink">{title}</p>
       <p className="max-w-[52ch] text-sm text-ink-2">{children}</p>
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }
