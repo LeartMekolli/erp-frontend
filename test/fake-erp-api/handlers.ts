@@ -993,21 +993,86 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.get("/catalog/option-groups", ({ request, response }) => {
       const caller = staffWith(request, "catalog.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().catalog.optionGroups();
+      const answer = fakeState().catalogItems.optionGroups(new URL(request.url).searchParams);
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
     http.get("/catalog/materials", ({ request, response }) => {
       const caller = staffWith(request, "catalog.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().catalog.materials(new URL(request.url).searchParams);
+      const answer = fakeState().catalogItems.materials(new URL(request.url).searchParams);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    // Materials (`materials.controller.ts`): reads need `catalog.read`, changes `catalog.write`, a hand-set price `material.price.override`.
+    http.post("/catalog/materials", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createMaterial(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/materials/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.material(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/materials/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateMaterial(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/catalog/materials/{id}/price-override", async ({ request, params, response }) => {
+      const caller = staffWith(request, "material.price.override");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.setOverride(params.id, await request.json(), { id: caller.id, name: caller.name });
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/catalog/materials/{id}/price-override", ({ request, params, response }) => {
+      const caller = staffWith(request, "material.price.override");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.removeOverride(params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/feed-metals", ({ request, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.feedMetals();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/feed-metals/{metal}/history", ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const query = new URL(request.url).searchParams;
+      const answer = fakeState().catalogItems.metalHistory(params.metal, query.get("from"), query.get("to"));
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
     http.get("/catalog/units", ({ request, response }) => {
       const caller = staffWith(request, "catalog.read");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().catalog.units();
+      const answer = fakeState().catalogItems.units(new URL(request.url).searchParams);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/catalog/units", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createUnit(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/units/{key}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateUnit(params.key, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

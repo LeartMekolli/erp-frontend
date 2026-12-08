@@ -33,7 +33,7 @@ import type {
   WorkflowVersion,
 } from "../../src/lib/api/schema-types";
 
-import { createCatalogStore } from "./catalog";
+import { createCatalogItems } from "./catalog-items";
 import type { Answer, FieldError } from "./orders";
 import { uuid } from "./orders-seed";
 import { DEFECTS, SOP, SOP_NAME, STEPS, UNSAVED_WORKFLOW_ID, WORKFLOW, WORKFLOW_KEY } from "./production";
@@ -740,7 +740,7 @@ export function createWorkflowsStore(
   isUsableSkill: (id: string) => boolean = (id) => SEEDED_SKILLS.has(id),
   listSkills: () => readonly SkillBase[] = () => DEFAULT_SKILLS,
   files: SopFiles = noFiles(now),
-  optionValue: (id: string) => RunValue | null = optionValueLookup(createCatalogStore()),
+  optionValue: (id: string) => RunValue | null = optionValueLookup(createCatalogItems()),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();

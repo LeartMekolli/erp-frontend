@@ -259,6 +259,19 @@ export const PRICING_READER: FakeUser = {
   organisations: [],
 };
 
+/** Not in erp-api's seed: reads and edits the catalog but may not set a material's price by hand (`material.price.override`). */
+export const CATALOG_EDITOR: FakeUser = {
+  id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c38",
+  email: "catalog@demo.example.test",
+  name: "Cleo",
+  kind: "staff",
+  permissions: ["catalog.read", "catalog.write"],
+  // Its id is written out, so adding it moves no other fixture role's id.
+  roles: [{ id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a74", name: "Catalog editor", is_system: false }],
+  isOwner: false,
+  organisations: [],
+};
+
 /** Can change orders but can't refund them. */
 export const ORDER_WRITER: FakeUser = {
   id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c21",
@@ -502,7 +515,7 @@ export const PAYER: FakeUser = {
   organisations: [],
 };
 
-export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, WORKFLOW_EDITOR, PRICING_EDITOR, PRICING_READER, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PEOPLE_ADMIN, PEOPLE_READER, ROLE_READER, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
+export const USERS: readonly FakeUser[] = [STAFF, CLERK, STAFF_MEMBER, PAYER, WORKFLOW_READER, WORKFLOW_EDITOR, PRICING_EDITOR, PRICING_READER, CATALOG_EDITOR, ORDER_WRITER, ORDER_TAKER, PRODUCTION_LEAD, FLOOR_WORKER, SALES_LEAD, CUSTOMER_READER, CUSTOMER_EDITOR, PEOPLE_ADMIN, PEOPLE_READER, ROLE_READER, PARTNER, LAYERLINE_OWNER, NORTHCAST_ADMIN, NORTHCAST_MEMBER, PARTNER_TWO_SHOPS, CUSTOMER, NO_ACCESS];
 
 /** The people the settings list, besides the fake accounts above: ids the people tests and screens name. */
 export const DREN_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c41";

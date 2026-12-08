@@ -30,6 +30,8 @@ export interface Page<T> {
 export interface FieldError {
   path: string;
   message: string;
+  /** The error's own code, when erp-api gives one (`feed_metal_unknown`, `feed-metals.ts:34-40`). */
+  code?: string;
 }
 
 /**

@@ -24,7 +24,7 @@ import type { PriceContext } from "./words";
 const units: Unit[] = [...UNITS];
 
 function context(): PriceContext {
-  const page = fakeState().catalog.materials(new URLSearchParams());
+  const page = fakeState().catalogItems.materials(new URLSearchParams());
   if (!page.ok) throw new Error("no materials");
   return {
     currency: "EUR",

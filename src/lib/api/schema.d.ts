@@ -1099,7 +1099,7 @@ export interface paths {
         };
         /**
          * Every unit the workspace can use: the seeded ones and its own.
-         * @description Each unit has a dimension and its factor to the base unit of that dimension (g, mm3, mm2, mm, piece).
+         * @description Each unit has a dimension and its factor to the base unit of that dimension (g, mm3, mm2, mm, piece). Retired units are left out unless `include_retired=true`; the built-in units are always listed.
          *
          *     Access: permission `catalog.read`.
          */
@@ -1107,13 +1107,81 @@ export interface paths {
         put?: never;
         /**
          * Add a unit within one of the fixed dimensions.
-         * @description The factor is how many base units one of this unit is, for example 1.55517384 g for a pennyweight. A key already in use is a 409.
+         * @description The factor is how many base units one of this unit is, for example 1.55517384 g for a pennyweight. `key` left out is made from the name (up to 32 characters, numbered when taken). A `key` already in use, a built-in unit's included, is a 409 `key_taken`. A name another unit has, a built-in unit's included and in any case, is a 409 `name_taken` with that `unit`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `catalog.write`.
          */
         post: operations["UnitsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/units/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a workspace's own unit, change its factor, or retire or restore it.
+         * @description `active: false` retires the unit and `active: true` brings it back; retiring is a 409 `in_use` with `used_by` while an active material is priced in it, any step price or partner step price uses it, or a minimum-size surcharge names it. Built-in units can't be edited or retired: a 409 `unit_seeded`. The dimension and key never change. A name another unit has, a built-in unit's included and in any case, is a 409 `name_taken` with that `unit`. Changing the factor while a material is priced in the unit, a step price or partner step price uses it, or a minimum-size surcharge names it (retired users included) is a 409 `unit_in_use` with its `used_by`. Recorded in the audit log.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `catalog.write`.
+         */
+        patch: operations["UnitsController_update"];
+        trace?: never;
+    };
+    "/catalog/feed-metals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The metals the price feed knows, each with its latest price per gram in the workspace currency.
+         * @description Lists the metals with a snapshot in the last 30 days, in any currency. `price_per_gram`, `currency` and `as_of` are null when no snapshot is in the workspace currency.
+         *
+         *     Access: permission `catalog.read`.
+         */
+        get: operations["FeedMetalsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/feed-metals/{metal}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One metal's price per gram for each day of a date range, in the workspace currency.
+         * @description Both `from` and `to` are included, up to a year. Each point is the last snapshot of that UTC day; days without a snapshot have no point. A metal the feed does not know is a 404.
+         *
+         *     Access: permission `catalog.read`.
+         */
+        get: operations["FeedMetalsController_history"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1128,14 +1196,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List materials with their current price, newest first.
-         * @description Access: permission `catalog.read`.
+         * List materials with their current price, newest first or by name.
+         * @description Retired materials are left out unless `include_retired=true`. `q` keeps the materials whose name contains it, in any case. `sort` is `-created` (newest first, the default) or `name`. A `cursor` is only good for the sort it came from; another is a 400.
+         *
+         *     Access: permission `catalog.read`.
          */
         get: operations["MaterialsController_list"];
         put?: never;
         /**
          * Create a material with a manual price, or a feed price plus an add-on.
-         * @description A feed material names its `feed_metal` (such as silver), is priced by mass, and needs a `fallback_price` for when no feed price exists yet. A manual material needs `manual_price`. Prices are in `currency`, which defaults to the workspace's. A key already in use is a 409.
+         * @description A feed material names its `feed_metal` (such as silver), is priced by mass, and needs a `fallback_price` for when no feed price exists yet. A manual material needs `manual_price`. Prices are in `currency`, which defaults to the workspace's. `key` left out is made from the name (`silver`, then `silver_2`). A `key` already in use is a 409 `key_taken`; a name another material has, in any case and retired or not, is a 409 `name_taken` with that `material`. A retired `priced_unit` is a 409 `unit_retired`. A `feed_metal` the price feed has no snapshot for is a 400 `feed_metal_unknown`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1167,7 +1237,7 @@ export interface paths {
         head?: never;
         /**
          * Change a material. Any field but the key.
-         * @description The result must still be complete: a feed material keeps its metal and fallback, a manual one its price.
+         * @description The result must still be complete: a feed material keeps its metal and fallback, a manual one its price. A name another material has, in any case, is a 409 `name_taken` with that `material`; a material may change its own name to another case. `active: false` retires the material, `true` brings it back. Retiring is a 409 `in_use` with `used_by` while an active product fixes it or an active option value selects it. Restoring, or changing `priced_unit` to a retired unit, is a 409 `unit_retired` at `priced_unit`. Changing `feed_metal` to a metal the price feed has no snapshot for is a 400 `feed_metal_unknown`. Retiring or restoring is audited.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1215,13 +1285,15 @@ export interface paths {
         };
         /**
          * Every option group with its values.
-         * @description Access: permission `catalog.read`.
+         * @description Retired groups, and retired values inside the other groups, are left out unless `include_retired=true`.
+         *
+         *     Access: permission `catalog.read`.
          */
         get: operations["OptionsController_listGroups"];
         put?: never;
         /**
          * Create an option group, such as material or finish.
-         * @description A key already in use is a 409.
+         * @description `key` left out is made from the name (`finish`, then `finish_2`). A `key` already in use is a 409 `key_taken`; a name another group has, in any case and retired or not, is a 409 `name_taken` with that `option_group`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1232,6 +1304,30 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/catalog/option-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename an option group, or retire or restore it.
+         * @description A name another group has, in any case and retired or not, is a 409 `name_taken` with that `option_group`. `active: false` retires the group, `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active product offers it. Recorded in the audit log.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `catalog.write`.
+         */
+        patch: operations["OptionsController_updateGroup"];
         trace?: never;
     };
     "/catalog/option-groups/{id}/values": {
@@ -1245,7 +1341,7 @@ export interface paths {
         put?: never;
         /**
          * Add a value to an option group, optionally selecting a material.
-         * @description Choosing a value with a `material_id` selects that material. A key already in the group is a 409.
+         * @description Choosing a value with a `material_id` selects that material. `key` left out is made from the name. A `key` already in the group is a 409 `key_taken`; a name already in the group, in any case, is a 409 `name_taken` with that `option_value`. A retired `material_id` is a 409 `material_retired`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1272,8 +1368,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename an option value, or change or clear the material it selects.
-         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         * Rename an option value, change or clear the material it selects, or retire or restore it.
+         * @description A name already in the group, in any case, is a 409 `name_taken` with that `option_value`. `active: false` retires the value, `true` brings it back. Retiring is a 409 `in_use` with `used_by` while an active product offers it or defaults to it. Restoring onto a retired group, or selecting a retired material, is a 409 `option_group_retired` or `material_retired` with the `path` of the field.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
          *     Access: permission `catalog.write`.
          */
@@ -1337,13 +1435,15 @@ export interface paths {
         };
         /**
          * Every category.
-         * @description Access: permission `catalog.read`.
+         * @description Retired categories are left out unless `include_retired=true`.
+         *
+         *     Access: permission `catalog.read`.
          */
         get: operations["ProductsController_listCategories"];
         put?: never;
         /**
          * Create a category and the measures its design files must have.
-         * @description `required_measures` are measure types such as `volume` or `bounding_box_x`. A key already in use is a 409.
+         * @description `required_measures` are measure types such as `volume` or `bounding_box_x`. `key` left out is made from the name (`rings`, then `rings_2`). A `key` already in use is a 409 `key_taken`; a name another category has, in any case and retired or not, is a 409 `name_taken` with that `category`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1356,6 +1456,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a category, change the measures its design files must have, or retire or restore it.
+         * @description `active: false` retires the category, `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active product is in it. `required_measures` replaces the whole list. Adding a measure that an active ready-made product's pinned design file lacks is a 409 `measure_missing` listing those `products`; removing measures always works. A name another category has, in any case and retired or not, is a 409 `name_taken` with that `category`. Recorded in the audit log.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `catalog.write`.
+         */
+        patch: operations["ProductsController_updateCategory"];
+        trace?: never;
+    };
     "/catalog/products": {
         parameters: {
             query?: never;
@@ -1364,8 +1488,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List products with their options and design file, newest first.
-         * @description With `customer_id`, only the products that customer can see and quote.
+         * List products with their options and design file, newest first or by name.
+         * @description With `customer_id`, only the products that customer can see and quote, which never includes a retired one; the other filters narrow that further. Otherwise retired products are left out unless `include_retired=true`. Filters: `category_id`, `kind`, `published`, `scope` (`shared` or `private`) and `q` (part of the name, in any case). `sort` is `-created` (newest first, the default) or `name`. A `cursor` is only good for the sort it came from; another is a 400.
          *
          *     Access: permission `catalog.read`.
          */
@@ -1373,7 +1497,7 @@ export interface paths {
         put?: never;
         /**
          * Create a custom, ready-made or assembly product with how it can be sized.
-         * @description `custom`: the customer brings the design file. `ready_made`: the product pins its own measured file through `PUT /catalog/products/{id}/design-file`. `assembly`: made of ready-made parts (`PUT /catalog/products/{id}/parts`), with no design file and `sizing: none`, never a customer's own. `sizing` is `none`, a `range` of scale factors (`min` < `max`), or `named` sizes each with a scale; scales are decimal strings from 0.01 to 100. `material_id` fixes the material; without it, an option value selects one. A key already in use is a 409.
+         * @description `custom`: the customer brings the design file. `ready_made`: the product pins its own measured file through `PUT /catalog/products/{id}/design-file`. `assembly`: made of ready-made parts (`PUT /catalog/products/{id}/parts`), with no design file and `sizing: none`, never a customer's own. `sizing` is `none`, a `range` of scale factors (`min` < `max`), or `named` sizes each with a scale; scales are decimal strings from 0.01 to 100. `material_id` fixes the material; without it, an option value selects one. `key` left out is made from the name. A `key` already in use is a 409 `key_taken`; a name another product has in the same scope (the shared catalog, or the same customer), in any case and retired or not, is a 409 `name_taken` with that `product`. A retired category or material is a 409 `category_retired` or `material_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1405,7 +1529,7 @@ export interface paths {
         head?: never;
         /**
          * Change a product's name, category, sizing or fixed material.
-         * @description Key and kind stay as created. Moving a ready-made product to a category whose required measures its design file lacks is a 409, and so is changing the customer of a product that carries a customer's own design file.
+         * @description Key and kind stay as created. Moving a ready-made product to a category whose required measures its design file lacks is a 409, and so is changing the customer of a product that carries a customer's own design file. A name another product has in the scope the product ends up in (a rename, a move between the shared catalog and a customer, or both), in any case, is a 409 `name_taken` with that `product`. `active: false` retires the product and `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active assembly has it as a part. Restoring while its category, material, option groups, values or parts include a retired one, and moving it to a retired category or a retired material, is a 409 `category_retired`, `material_retired`, `option_group_retired`, `option_value_retired` or `product_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1424,7 +1548,7 @@ export interface paths {
         get?: never;
         /**
          * Replace the option groups a product offers, with the values it allows and their defaults.
-         * @description Each group lists the values it allows from that group; a default must be one of them. An empty `groups` removes every option.
+         * @description Each group lists the values it allows from that group; a default must be one of them. An empty `groups` removes every option. A retired group or value is a 409 `option_group_retired` or `option_value_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1448,7 +1572,7 @@ export interface paths {
         get?: never;
         /**
          * Replace an assembly's parts, each with how many go into one assembly and the size it is made at.
-         * @description Every part is a shared ready-made product, so never an assembly itself (one level only), listed once, at a size its sizing offers; omit `size` for the part as it is. The options chosen on the assembly pass to every part offering the same option group. A product that is not an assembly is a 400.
+         * @description Every part is a shared ready-made product, so never an assembly itself (one level only), listed once, at a size its sizing offers; omit `size` for the part as it is. The options chosen on the assembly pass to every part offering the same option group. A product that is not an assembly is a 400. A retired part is a 409 `product_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1669,7 +1793,7 @@ export interface paths {
         head?: never;
         /**
          * Change a step type's name, position or summary group.
-         * @description A step type with a step price stays priced: `summary_group: null` is then a 409. Whether a step type is priced is saved with each workflow version, so pricing or unpricing one reaches quotes only through workflow versions saved afterwards; re-saving such a workflow is then a pricing change and needs `pricing.write`. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
+         * @description A step type with a step price stays priced: `summary_group: null` is then a 409 `step_type_has_prices`. Whether a step type is priced is saved with each workflow version, so pricing or unpricing one reaches quotes only through workflow versions saved afterwards; re-saving such a workflow is then a pricing change and needs `pricing.write`. A name another step type has, in any case, is a 409 `name_taken` with that `step_type`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1722,7 +1846,7 @@ export interface paths {
         get: operations["StepPricesController_list"];
         /**
          * Set a step's price, for one material or as the step's default.
-         * @description Creates or replaces the price for the step and `material_id` (omitted: the default, used for every other material). The cost is built only from the typed blocks; amounts are per piece, `setup` per run and `batch` per batch. A step type nobody prices is a 400 `step_not_priced`. Blocks that cannot be used are a 400 `step_price_invalid` with one entry in `errors` per problem, its `path` at the field (`blocks.2.unit`, `blocks.0.source.material_id`) and its `code`: `unit_unknown`, `unit_wrong_dimension` (a unit that does not fit its measure), `measure_not_priced`, `unit_mismatch` (a named material priced in a unit the block cannot charge), `density_missing` (weight and volume without a density) or `material_not_found`. Messages name no keys. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
+         * @description Creates or replaces the price for the step and `material_id` (omitted: the default, used for every other material). The cost is built only from the typed blocks; amounts are per piece, `setup` per run and `batch` per batch. A step type nobody prices is a 400 `step_not_priced`. Blocks that cannot be used are a 400 `step_price_invalid` with one entry in `errors` per problem, its `path` at the field (`blocks.2.unit`, `blocks.0.source.material_id`) and its `code`: `unit_unknown`, `unit_wrong_dimension` (a unit that does not fit its measure), `measure_not_priced`, `unit_mismatch` (a named material priced in a unit the block cannot charge), `density_missing` (weight and volume without a density), `material_not_found`, or `material_retired` and `unit_retired` (a retired material or unit named on a block). Messages name no keys. An unknown step type, or an unknown `material_id` for the price itself, is a 404; a retired `material_id` is a 409 `material_retired` at `material_id`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -2010,6 +2134,30 @@ export interface paths {
          *     Access: permission `quote.create`.
          */
         post: operations["QuotesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pricing/quotes/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Price a configuration of a product without saving anything.
+         * @description Takes the same body as saving a quote and answers the price it would get, for trying a configuration out: no quote, audit entry or order is made. Always a 200: `accepted: true` with the price, or `accepted: false` with every reason, as a saved quote would refuse. `breakdown` is the staff view of every number, and only with `pricing.read`; without it, `null`. For an assembly, `breakdown.parts` lists its parts without quote ids. `customer_id`, `customer_group` and `partner_id` work as when saving.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: permission `quote.create`.
+         */
+        post: operations["QuotesController_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2958,7 +3106,7 @@ export interface paths {
         get?: never;
         /**
          * Set the partner's price for a step, for one material or as the step's default.
-         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404.
+         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404; a retired `material_id` is a 409 `material_retired` at `material_id`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -3028,7 +3176,7 @@ export interface paths {
         get?: never;
         /**
          * Set the partner's price for a step, for one material or as the step's default.
-         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404. Only while the partner is being set up; once approved, a 409: staff change its prices.
+         * @description The same blocks and checks as the workspace's step prices, with the same coded 400s: `step_not_priced` for a step type nobody prices, such as final QC, and `step_price_invalid` with a coded entry in `errors` per problem. An unknown step type, or an unknown `material_id` for the price itself, is a 404; a retired `material_id` is a 409 `material_retired` at `material_id`. Only while the partner is being set up; once approved, a 409: staff change its prices.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -11651,7 +11799,9 @@ export interface operations {
     };
     UnitsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                include_retired?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11672,8 +11822,33 @@ export interface operations {
                             dimension: "mass" | "volume" | "area" | "length" | "count";
                             factor: string;
                             seeded: boolean;
+                            active: boolean;
+                            used_by: {
+                                materials: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                min_size_surcharges: number;
+                            } | null;
                         }[];
                     };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -11708,7 +11883,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                     /** @enum {string} */
                     dimension: "mass" | "volume" | "area" | "length" | "count";
@@ -11730,6 +11905,22 @@ export interface operations {
                         dimension: "mass" | "volume" | "area" | "length" | "count";
                         factor: string;
                         seeded: boolean;
+                        active: boolean;
+                        used_by: {
+                            materials: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            min_size_surcharges: number;
+                        } | null;
                     };
                 };
             };
@@ -11766,6 +11957,331 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        unit: {
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            dimension: "mass" | "volume" | "area" | "length" | "count";
+                            factor: string;
+                            seeded: boolean;
+                            active: boolean;
+                            used_by: {
+                                materials: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                min_size_surcharges: number;
+                            } | null;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    UnitsController_update: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    factor?: string;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        /** @enum {string} */
+                        dimension: "mass" | "volume" | "area" | "length" | "count";
+                        factor: string;
+                        seeded: boolean;
+                        active: boolean;
+                        used_by: {
+                            materials: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            min_size_surcharges: number;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        unit: {
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            dimension: "mass" | "volume" | "area" | "length" | "count";
+                            factor: string;
+                            seeded: boolean;
+                            active: boolean;
+                            used_by: {
+                                materials: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                min_size_surcharges: number;
+                            } | null;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "unit_in_use";
+                        used_by: {
+                            materials: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            min_size_surcharges: number;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            materials: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            min_size_surcharges: number;
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    FeedMetalsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            metal: string;
+                            name: string;
+                            price_per_gram: string | null;
+                            currency: string | null;
+                            as_of: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    FeedMetalsController_history: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                metal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        metal: string;
+                        currency: string;
+                        points: {
+                            /** Format: date */
+                            day: string;
+                            price_per_gram: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -11776,6 +12292,9 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                q?: string;
+                sort?: "name" | "-created";
+                include_retired?: "true" | "false";
             };
             header?: never;
             path?: never;
@@ -11810,6 +12329,10 @@ export interface operations {
                                 reason: string | null;
                                 at: string;
                                 by_user_id: string | null;
+                                by: {
+                                    id: string;
+                                    name: string;
+                                } | null;
                             } | null;
                             current_price: {
                                 unit_price: string;
@@ -11821,6 +12344,33 @@ export interface operations {
                                 stale: boolean;
                             } | null;
                             price_missing: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
                             created_at: string;
                             updated_at: string;
                         }[];
@@ -11880,7 +12430,7 @@ export interface operations {
                     manual_price?: string | null;
                     fallback_price?: string | null;
                     currency?: string;
-                    key: string;
+                    key?: string;
                 };
             };
         };
@@ -11911,6 +12461,10 @@ export interface operations {
                             reason: string | null;
                             at: string;
                             by_user_id: string | null;
+                            by: {
+                                id: string;
+                                name: string;
+                            } | null;
                         } | null;
                         current_price: {
                             unit_price: string;
@@ -11922,6 +12476,33 @@ export interface operations {
                             stale: boolean;
                         } | null;
                         price_missing: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                         created_at: string;
                         updated_at: string;
                     };
@@ -11960,7 +12541,89 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced_unit: string;
+                            density_g_cm3: string | null;
+                            /** @enum {string} */
+                            price_source: "feed" | "manual";
+                            feed_metal: string | null;
+                            addon_percent: string;
+                            addon_amount: string;
+                            manual_price: string | null;
+                            fallback_price: string | null;
+                            currency: string;
+                            override: {
+                                price: string;
+                                reason: string | null;
+                                at: string;
+                                by_user_id: string | null;
+                                by: {
+                                    id: string;
+                                    name: string;
+                                } | null;
+                            } | null;
+                            current_price: {
+                                unit_price: string;
+                                currency: string;
+                                per_unit: string;
+                                /** @enum {string} */
+                                source: "override" | "manual" | "feed" | "fallback";
+                                as_of: string | null;
+                                stale: boolean;
+                            } | null;
+                            price_missing: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                            created_at: string;
+                            updated_at: string;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12002,6 +12665,10 @@ export interface operations {
                             reason: string | null;
                             at: string;
                             by_user_id: string | null;
+                            by: {
+                                id: string;
+                                name: string;
+                            } | null;
                         } | null;
                         current_price: {
                             unit_price: string;
@@ -12013,6 +12680,33 @@ export interface operations {
                             stale: boolean;
                         } | null;
                         price_missing: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                         created_at: string;
                         updated_at: string;
                     };
@@ -12081,6 +12775,7 @@ export interface operations {
                     manual_price?: string | null;
                     fallback_price?: string | null;
                     currency?: string;
+                    active?: boolean;
                 };
             };
         };
@@ -12111,6 +12806,10 @@ export interface operations {
                             reason: string | null;
                             at: string;
                             by_user_id: string | null;
+                            by: {
+                                id: string;
+                                name: string;
+                            } | null;
                         } | null;
                         current_price: {
                             unit_price: string;
@@ -12122,6 +12821,33 @@ export interface operations {
                             stale: boolean;
                         } | null;
                         price_missing: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                         created_at: string;
                         updated_at: string;
                     };
@@ -12169,7 +12895,123 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            priced_unit: string;
+                            density_g_cm3: string | null;
+                            /** @enum {string} */
+                            price_source: "feed" | "manual";
+                            feed_metal: string | null;
+                            addon_percent: string;
+                            addon_amount: string;
+                            manual_price: string | null;
+                            fallback_price: string | null;
+                            currency: string;
+                            override: {
+                                price: string;
+                                reason: string | null;
+                                at: string;
+                                by_user_id: string | null;
+                                by: {
+                                    id: string;
+                                    name: string;
+                                } | null;
+                            } | null;
+                            current_price: {
+                                unit_price: string;
+                                currency: string;
+                                per_unit: string;
+                                /** @enum {string} */
+                                source: "override" | "manual" | "feed" | "fallback";
+                                as_of: string | null;
+                                stale: boolean;
+                            } | null;
+                            price_missing: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                option_values: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                step_types: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                            created_at: string;
+                            updated_at: string;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12220,6 +13062,10 @@ export interface operations {
                             reason: string | null;
                             at: string;
                             by_user_id: string | null;
+                            by: {
+                                id: string;
+                                name: string;
+                            } | null;
                         } | null;
                         current_price: {
                             unit_price: string;
@@ -12231,6 +13077,33 @@ export interface operations {
                             stale: boolean;
                         } | null;
                         price_missing: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            option_values: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            step_types: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                         created_at: string;
                         updated_at: string;
                     };
@@ -12341,7 +13214,9 @@ export interface operations {
     };
     OptionsController_listGroups: {
         parameters: {
-            query?: never;
+            query?: {
+                include_retired?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12360,6 +13235,15 @@ export interface operations {
                             id: string;
                             key: string;
                             name: string;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
                             values: {
                                 /** Format: uuid */
                                 id: string;
@@ -12369,9 +13253,40 @@ export interface operations {
                                 name: string;
                                 /** Format: uuid */
                                 material_id: string | null;
+                                active: boolean;
+                                used_by: {
+                                    products: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    rules: number;
+                                    partners: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    workflows: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                };
                             }[];
                         }[];
                     };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -12406,7 +13321,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                 };
             };
@@ -12423,6 +13338,15 @@ export interface operations {
                         id: string;
                         key: string;
                         name: string;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                         values: {
                             /** Format: uuid */
                             id: string;
@@ -12432,6 +13356,28 @@ export interface operations {
                             name: string;
                             /** Format: uuid */
                             material_id: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                rules: number;
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                workflows: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
                         }[];
                     };
                 };
@@ -12469,7 +13415,255 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        option_group: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                            values: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                group_id: string;
+                                key: string;
+                                name: string;
+                                /** Format: uuid */
+                                material_id: string | null;
+                                active: boolean;
+                                used_by: {
+                                    products: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    rules: number;
+                                    partners: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    workflows: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                };
+                            }[];
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    OptionsController_updateGroup: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                        values: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            group_id: string;
+                            key: string;
+                            name: string;
+                            /** Format: uuid */
+                            material_id: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                rules: number;
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                workflows: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        option_group: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                            values: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                group_id: string;
+                                key: string;
+                                name: string;
+                                /** Format: uuid */
+                                material_id: string | null;
+                                active: boolean;
+                                used_by: {
+                                    products: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    rules: number;
+                                    partners: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                    workflows: {
+                                        /** Format: uuid */
+                                        id: string;
+                                        name: string;
+                                        active: boolean;
+                                    }[];
+                                };
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12488,7 +13682,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                     /** Format: uuid */
                     material_id?: string;
@@ -12511,6 +13705,28 @@ export interface operations {
                         name: string;
                         /** Format: uuid */
                         material_id: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            rules: number;
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            workflows: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                     };
                 };
             };
@@ -12556,7 +13772,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        option_value: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            group_id: string;
+                            key: string;
+                            name: string;
+                            /** Format: uuid */
+                            material_id: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                rules: number;
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                workflows: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12578,6 +13843,7 @@ export interface operations {
                     name?: string;
                     /** Format: uuid */
                     material_id?: string | null;
+                    active?: boolean;
                 };
             };
         };
@@ -12597,6 +13863,28 @@ export interface operations {
                         name: string;
                         /** Format: uuid */
                         material_id: string | null;
+                        active: boolean;
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            rules: number;
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            workflows: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                     };
                 };
             };
@@ -12642,7 +13930,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        option_value: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            group_id: string;
+                            key: string;
+                            name: string;
+                            /** Format: uuid */
+                            material_id: string | null;
+                            active: boolean;
+                            used_by: {
+                                products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                rules: number;
+                                partners: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                                workflows: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            rules: number;
+                            partners: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                            workflows: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12838,7 +14204,9 @@ export interface operations {
     };
     ProductsController_listCategories: {
         parameters: {
-            query?: never;
+            query?: {
+                include_retired?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -12858,8 +14226,32 @@ export interface operations {
                             key: string;
                             name: string;
                             required_measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            active: boolean;
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            used_by: {
+                                products: number;
+                                own_workflow_products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
                         }[];
                     };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Missing or invalid token */
@@ -12894,7 +14286,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    key: string;
+                    key?: string;
                     name: string;
                     /** @default [] */
                     required_measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
@@ -12914,6 +14306,21 @@ export interface operations {
                         key: string;
                         name: string;
                         required_measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                        active: boolean;
+                        workflow: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            products: number;
+                            own_workflow_products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
                     };
                 };
             };
@@ -12950,7 +14357,189 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            required_measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            active: boolean;
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            used_by: {
+                                products: number;
+                                own_workflow_products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                        };
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ProductsController_updateCategory: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    required_measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        key: string;
+                        name: string;
+                        required_measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                        active: boolean;
+                        workflow: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        used_by: {
+                            products: number;
+                            own_workflow_products: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            key: string;
+                            name: string;
+                            required_measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            active: boolean;
+                            workflow: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            used_by: {
+                                products: number;
+                                own_workflow_products: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                    active: boolean;
+                                }[];
+                            };
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            products: number;
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "measure_missing";
+                        products: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        }[];
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -12961,6 +14550,13 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
                 customer_id?: string;
+                category_id?: string;
+                kind?: "custom" | "ready_made" | "assembly";
+                published?: "true" | "false";
+                scope?: "shared" | "private";
+                q?: string;
+                sort?: "name" | "-created";
+                include_retired?: "true" | "false";
             };
             header?: never;
             path?: never;
@@ -12980,13 +14576,23 @@ export interface operations {
                             id: string;
                             /** Format: uuid */
                             category_id: string;
+                            category: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
                             key: string;
                             name: string;
                             /** @enum {string} */
                             kind: "custom" | "ready_made" | "assembly";
-                            status: string;
+                            active: boolean;
                             /** Format: uuid */
                             material_id: string | null;
+                            material: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
                             sizing: {
                                 /** @enum {string} */
                                 mode: "none";
@@ -13020,6 +14626,12 @@ export interface operations {
                             published: boolean;
                             /** Format: uuid */
                             customer_id: string | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            own_workflow: boolean;
                             parts: {
                                 product: {
                                     /** Format: uuid */
@@ -13090,7 +14702,7 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     category_id: string;
-                    key: string;
+                    key?: string;
                     name: string;
                     /** @enum {string} */
                     kind: "custom" | "ready_made" | "assembly";
@@ -13136,13 +14748,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13176,6 +14798,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -13234,7 +14862,99 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        product: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            category_id: string;
+                            category: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            kind: "custom" | "ready_made" | "assembly";
+                            active: boolean;
+                            /** Format: uuid */
+                            material_id: string | null;
+                            material: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            sizing: {
+                                /** @enum {string} */
+                                mode: "none";
+                            } | {
+                                /** @enum {string} */
+                                mode: "range";
+                                min: string;
+                                max: string;
+                            } | {
+                                /** @enum {string} */
+                                mode: "named";
+                                sizes: {
+                                    key: string;
+                                    scale: string;
+                                }[];
+                            };
+                            design_file: {
+                                /** Format: uuid */
+                                file_id: string;
+                                /** Format: uuid */
+                                version_id: string;
+                            } | null;
+                            options: {
+                                /** Format: uuid */
+                                group_id: string;
+                                required: boolean;
+                                /** Format: uuid */
+                                default_value_id: string | null;
+                                value_ids: string[];
+                            }[];
+                            published: boolean;
+                            /** Format: uuid */
+                            customer_id: string | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            own_workflow: boolean;
+                            parts: {
+                                product: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                quantity: number;
+                                size: ({
+                                    scale: string;
+                                } | {
+                                    named: string;
+                                }) | null;
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -13261,13 +14981,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13301,6 +15031,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -13393,6 +15129,7 @@ export interface operations {
                     published?: boolean;
                     /** Format: uuid */
                     customer_id?: string | null;
+                    active?: boolean;
                 };
             };
         };
@@ -13408,13 +15145,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13448,6 +15195,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -13506,7 +15259,115 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "name_taken";
+                        product: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            category_id: string;
+                            category: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            };
+                            key: string;
+                            name: string;
+                            /** @enum {string} */
+                            kind: "custom" | "ready_made" | "assembly";
+                            active: boolean;
+                            /** Format: uuid */
+                            material_id: string | null;
+                            material: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            sizing: {
+                                /** @enum {string} */
+                                mode: "none";
+                            } | {
+                                /** @enum {string} */
+                                mode: "range";
+                                min: string;
+                                max: string;
+                            } | {
+                                /** @enum {string} */
+                                mode: "named";
+                                sizes: {
+                                    key: string;
+                                    scale: string;
+                                }[];
+                            };
+                            design_file: {
+                                /** Format: uuid */
+                                file_id: string;
+                                /** Format: uuid */
+                                version_id: string;
+                            } | null;
+                            options: {
+                                /** Format: uuid */
+                                group_id: string;
+                                required: boolean;
+                                /** Format: uuid */
+                                default_value_id: string | null;
+                                value_ids: string[];
+                            }[];
+                            published: boolean;
+                            /** Format: uuid */
+                            customer_id: string | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            own_workflow: boolean;
+                            parts: {
+                                product: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                quantity: number;
+                                size: ({
+                                    scale: string;
+                                } | {
+                                    named: string;
+                                }) | null;
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "in_use";
+                        used_by: {
+                            assemblies: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -13548,13 +15409,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13588,6 +15459,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -13646,7 +15523,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -13690,13 +15576,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13730,6 +15626,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -13788,7 +15690,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -13824,13 +15735,23 @@ export interface operations {
                         id: string;
                         /** Format: uuid */
                         category_id: string;
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                         key: string;
                         name: string;
                         /** @enum {string} */
                         kind: "custom" | "ready_made" | "assembly";
-                        status: string;
+                        active: boolean;
                         /** Format: uuid */
                         material_id: string | null;
+                        material: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
                         sizing: {
                             /** @enum {string} */
                             mode: "none";
@@ -13864,6 +15785,12 @@ export interface operations {
                         published: boolean;
                         /** Format: uuid */
                         customer_id: string | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        own_workflow: boolean;
                         parts: {
                             product: {
                                 /** Format: uuid */
@@ -14768,6 +16695,14 @@ export interface operations {
                             priced: boolean;
                             active: boolean;
                         };
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "step_type_has_prices";
                     } | components["schemas"]["Problem"];
                 };
             };
@@ -15210,7 +17145,7 @@ export interface operations {
                             path: string;
                             message: string;
                             /** @enum {string} */
-                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found";
+                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found" | "material_retired" | "unit_retired";
                         }[];
                     } | components["schemas"]["Problem"];
                 };
@@ -15248,7 +17183,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -16554,6 +18498,176 @@ export interface operations {
                             expires_at: string;
                             expired: boolean;
                         };
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    QuotesController_preview: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default {} */
+                    options?: {
+                        [key: string]: string;
+                    };
+                    size?: {
+                        scale: string;
+                    } | {
+                        named: string;
+                    };
+                    /** Format: uuid */
+                    file_version_id?: string;
+                    /** Format: uuid */
+                    product_id: string;
+                    quantity: number;
+                    delivery_speed?: string;
+                    customer_group?: string;
+                    /** Format: uuid */
+                    customer_id?: string;
+                    /** Format: uuid */
+                    partner_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        accepted: true;
+                        price: {
+                            currency: string;
+                            lines: {
+                                /** @enum {string} */
+                                label: "material" | "making" | "finishing" | "quantity_discount" | "your_discount" | "plan_discount" | "delivery_speed";
+                                amount: string;
+                            }[];
+                            unit_price: string;
+                            total: string;
+                        };
+                        breakdown: {
+                            scale: string;
+                            measures: {
+                                /** @enum {string} */
+                                type: "width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z";
+                                value: string;
+                                unit: string;
+                            }[];
+                            steps: {
+                                key: string;
+                                name: string;
+                                /** @enum {string} */
+                                summary_group: "material" | "making" | "finishing";
+                                blocks: {
+                                    kind: string;
+                                    quantity?: string;
+                                    unit?: string;
+                                    rate?: string;
+                                    amount: string;
+                                }[];
+                                subtotal: string;
+                                failure: string;
+                                cost: string;
+                            }[];
+                            cost_per_piece: string;
+                            overhead: string;
+                            min_size_surcharge: string;
+                            margin: {
+                                percent: string;
+                                amount: string;
+                            };
+                            price_before_adjustments: string;
+                            adjustments: {
+                                /** @enum {string} */
+                                kind: "quantity_discount" | "customer_group" | "plan" | "delivery_speed";
+                                percent: string;
+                                amount: string;
+                            }[];
+                            unit_price_exact: string;
+                            unit_price: string;
+                            total: string;
+                            parts: {
+                                position: number;
+                                product: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                };
+                                quantity: number;
+                                unit_price: string;
+                                total: string;
+                            }[];
+                        } | null;
+                    } | {
+                        /** @enum {boolean} */
+                        accepted: false;
+                        reasons: {
+                            /** @enum {string} */
+                            code: "unknown_group" | "unknown_value" | "value_not_offered" | "required_missing" | "rule_excludes" | "rule_requires" | "size_out_of_range" | "unknown_size" | "not_sizeable" | "file_required" | "file_not_measured" | "measure_missing" | "no_material" | "conflicting_materials" | "price_missing" | "no_steps" | "price_too_large" | "step_price_missing" | "density_missing" | "unit_mismatch" | "workflow_missing" | "partner_unavailable" | "quantity_too_large";
+                            message: string;
+                            /** Format: uuid */
+                            rule_id?: string;
+                            step?: string;
+                            part?: number;
+                        }[];
                     };
                 };
             };
@@ -21017,7 +23131,7 @@ export interface operations {
                             path: string;
                             message: string;
                             /** @enum {string} */
-                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found";
+                            code: "unit_unknown" | "unit_wrong_dimension" | "measure_not_priced" | "unit_mismatch" | "density_missing" | "material_not_found" | "material_retired" | "unit_retired";
                         }[];
                     } | components["schemas"]["Problem"];
                 };
@@ -21055,7 +23169,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | components["schemas"]["Problem"];
                 };
             };
         };

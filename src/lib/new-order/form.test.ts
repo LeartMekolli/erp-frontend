@@ -29,40 +29,51 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
     id: PRODUCT,
     category_id: "44444444-4444-4444-8444-444444444444",
+    category: { id: "44444444-4444-4444-8444-444444444444", name: "Printed parts" },
     key: "ring",
     name: "Ring",
     kind: "ready_made",
-    status: "active",
+    active: true,
     material_id: null,
+    material: null,
     sizing: { mode: "none" },
     design_file: null,
     options: [],
     published: true,
     customer_id: null,
+    customer: null,
+    own_workflow: false,
     parts: [],
     ...overrides,
   };
 }
+
+const value = (id: string, groupId: string, key: string, name: string): OptionGroup["values"][number] => ({
+  id,
+  group_id: groupId,
+  key,
+  name,
+  material_id: null,
+  active: true,
+  used_by: { products: [], rules: 0, partners: [], workflows: [] },
+});
 
 const groups: OptionGroup[] = [
   {
     id: "g-metal",
     key: "metal",
     name: "Metal",
-    values: [
-      { id: "v-silver", group_id: "g-metal", key: "silver", name: "Silver 925", material_id: null },
-      { id: "v-gold", group_id: "g-metal", key: "gold", name: "Gold 18k", material_id: null },
-      { id: "v-brass", group_id: "g-metal", key: "brass", name: "Brass", material_id: null },
-    ],
+    active: true,
+    used_by: { products: [] },
+    values: [value("v-silver", "g-metal", "silver", "Silver 925"), value("v-gold", "g-metal", "gold", "Gold 18k"), value("v-brass", "g-metal", "brass", "Brass")],
   },
   {
     id: "g-finish",
     key: "finish",
     name: "Finish",
-    values: [
-      { id: "v-polished", group_id: "g-finish", key: "polished", name: "Polished", material_id: null },
-      { id: "v-matte", group_id: "g-finish", key: "matte", name: "Matte", material_id: null },
-    ],
+    active: true,
+    used_by: { products: [] },
+    values: [value("v-polished", "g-finish", "polished", "Polished"), value("v-matte", "g-finish", "matte", "Matte")],
   },
 ];
 
