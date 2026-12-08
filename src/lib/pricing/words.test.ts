@@ -5,10 +5,10 @@ import type { PriceBlock, PricingStep, StepPrice } from "@/lib/api/schema-types"
 import { UNITS } from "../../../test/fake-erp-api/catalog";
 import { fakeState } from "../../../test/fake-erp-api/state";
 
-import { GROUP_HINT, GROUP_LABEL, hoursAndDays, measureName, missingDefault, priceLines, pricesSummary, versionNote, type PriceContext } from "./words";
+import { GROUP_HINT, GROUP_LABEL, hoursAndDays, measureName, missingDefault, priceLines, pricesSummary, unitSymbol, versionNote, type PriceContext } from "./words";
 
 function context(): PriceContext {
-  const page = fakeState().catalog.materials(new URLSearchParams());
+  const page = fakeState().catalogItems.materials(new URLSearchParams());
   if (!page.ok) throw new Error("no materials");
   return {
     currency: "EUR",
@@ -105,7 +105,15 @@ describe("priceLines", () => {
 
   it("shows a workspace's own unit by its name", () => {
     const c = context();
-    c.units.set("pennyweight", { key: "pennyweight", name: "Pennyweight", dimension: "mass", factor: "1.55517384", seeded: false });
+    c.units.set("pennyweight", {
+      key: "pennyweight",
+      name: "Pennyweight",
+      dimension: "mass",
+      factor: "1.55517384",
+      seeded: false,
+      active: true,
+      used_by: { materials: [], step_types: [], min_size_surcharges: 0 },
+    });
     const lines = priceLines(priceOf([{ kind: "batch", size: 2, cost_per_batch: "1", material: { source: { configuration: true }, amount: "3", unit: "pennyweight" } }]), c);
     expect(lines[0]).toContain("3 Pennyweight of the order's material");
   });
@@ -177,6 +185,13 @@ describe("names", () => {
   it("names the measures in words", () => {
     expect(measureName("surface_area")).toBe("surface area");
     expect(measureName("bounding_box_x")).toBe("bounding box width");
+  });
+
+  it("writes a unit by its symbol when it's built in, else by its name", () => {
+    expect(unitSymbol({ key: "cm3", name: "Cubic centimetre", seeded: true })).toBe("cm³");
+    expect(unitSymbol({ key: "toz", name: "Troy ounce", seeded: true })).toBe("troy oz");
+    expect(unitSymbol({ key: "pennyweight", name: "Pennyweight", seeded: false })).toBe("Pennyweight");
+    expect(unitSymbol({ key: "g", name: "My grams", seeded: false })).toBe("My grams");
   });
 
   it("labels each quote group and says where it shows", () => {
