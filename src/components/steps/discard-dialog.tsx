@@ -4,9 +4,9 @@ import { LeaveDialog } from "@/components/new-order/leave-dialog";
 
 export interface DiscardDialogProps {
   open: boolean;
-  /** The saved name of the step or defect being left; null for a new one that was never saved. */
+  /** The saved name of the step, defect or material being left; null for a new one that was never saved. */
   name: string | null;
-  kind: "step" | "defect";
+  kind: "step" | "defect" | "material";
   onKeep: () => void;
   onDiscard: () => void;
 }

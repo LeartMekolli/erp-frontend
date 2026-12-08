@@ -35,6 +35,13 @@ describe("Sidebar", () => {
     expect(screen.getByRole("link", { name: "Partners" })).not.toHaveAttribute("aria-current");
   });
 
+  it("keeps the Catalog link current on any Catalog page", async () => {
+    pathname = "/catalog/units";
+    renderAs(STAFF, <Sidebar />);
+    expect(await screen.findByRole("link", { name: "Catalog" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Pricing" })).not.toHaveAttribute("aria-current");
+  });
+
   it("leaves out links and sections the person can't use", async () => {
     renderAs(CLERK, <Sidebar />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
