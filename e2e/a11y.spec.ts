@@ -621,6 +621,66 @@ test("defects page, its panel and dialogs: accessible and fit the screen", async
   await expectAccessibleAndFits(page);
 });
 
+test("materials page, its panel and dialogs: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog/materials");
+  await expect(page.getByRole("heading", { level: 1, name: "Materials" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Silver 925", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // A material's panel with a price set by hand, from the right (full screen below 768px).
+  const width = page.viewportSize()!.width;
+  await page.getByRole("button", { name: "Silver 925", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Silver 925", exact: true });
+  await expect(panel.getByRole("heading", { name: "Silver 925", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Set by hand", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Changing the price by hand, then asking before it is removed.
+  await panel.getByRole("button", { name: "Change price", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Set a price for Silver 925 by hand", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.getByRole("dialog", { name: "Set a price for Silver 925 by hand", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Set a price for Silver 925 by hand", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Remove the hand-set price?", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.getByRole("dialog", { name: "Remove the hand-set price?", exact: true }).getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Remove the hand-set price?", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // New material.
+  await page.getByRole("main").getByRole("button", { name: "New material", exact: true }).click();
+  const fresh = page.getByRole("dialog", { name: "New material", exact: true });
+  await expect(fresh.getByRole("button", { name: "Create material", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  // An empty name is said on the field.
+  await fresh.getByRole("button", { name: "Create material", exact: true }).click();
+  await expect(fresh.getByText("Enter a name.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
+test("units page and its dialog: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog/units");
+  await expect(page.getByRole("heading", { level: 1, name: "Units" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Weight", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // New unit, with an empty name said on the field.
+  await page.getByRole("main").getByRole("button", { name: "New unit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New unit", exact: true });
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await dialog.getByLabel("Factor", { exact: true }).fill("0.06479891");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog.getByText("Enter a name.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
 test("partner job tabs: accessible and fits the screen", async ({ page }) => {
   await openPartnerJobs(page);
   await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);
