@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { FeedMetal, FeedMetalHistory, Material, Unit } from "../../src/lib/api/schema-types";
+import type { Category, FeedMetal, FeedMetalHistory, Material, OptionGroup, OptionRule, OptionValue, Unit } from "../../src/lib/api/schema-types";
 
 import {
   ASSEMBLY_CATEGORY_ID,
@@ -12,17 +12,20 @@ import {
   GOLD_ID,
   GOLD_NEEDS_POLISHED_RULE_ID,
   LUNA_LOGO_ID,
+  METAL_MATERIAL_GROUP_ID,
   NAMEPLATE_ID,
   OLD_BADGE_ID,
   POLISHED_ID,
   PRINTED_CATEGORY_ID,
+  PRINT_MATERIAL_GROUP_ID,
   RAW_ID,
   SATIN_ID,
   SILVER_ID,
   createCatalogItems,
 } from "./catalog-items";
 import type { Answer } from "./orders";
-import { FAKE_API_URL, FAKE_PASSWORD, LUNA_ID, PRICING_READER, STAFF, WORKSPACE } from "./seed";
+import { UNSAVED_WORKFLOW_ID, WORKFLOW } from "./production";
+import { FAKE_API_URL, FAKE_PASSWORD, LUNA_ID, PRICING_READER, STAFF, WORKFLOW_EDITOR, WORKSPACE } from "./seed";
 
 const RETIRED = new URLSearchParams({ include_retired: "true" });
 
@@ -33,13 +36,14 @@ function bodyOf<T>(answer: Answer<T>): T {
 }
 
 describe("fake erp-api catalog items", () => {
-  it("has the three categories, each with the workflow the fake workflows store gives it", () => {
+  it("has the three categories, each with the workflow the fake workflows store gives it, Assemblies with none", () => {
     const categories = bodyOf(createCatalogItems().categories()).data;
     expect(categories.map((one) => [one.id, one.name, one.required_measures, one.workflow?.name])).toEqual([
       [CAST_CATEGORY_ID, "Cast metal parts", ["volume", "surface_area"], "Cast metal parts"],
       [PRINTED_CATEGORY_ID, "Printed parts", ["volume", "surface_area"], "Standard production"],
-      [ASSEMBLY_CATEGORY_ID, "Assemblies", [], "Assemblies"],
+      [ASSEMBLY_CATEGORY_ID, "Assemblies", [], undefined],
     ]);
+    expect(categories.find((one) => one.id === ASSEMBLY_CATEGORY_ID)?.workflow).toBeNull();
   });
 
   it("counts the products in a category, and the ones with their own workflow", () => {
@@ -130,8 +134,17 @@ describe("fake erp-api catalog items", () => {
     expect(satin).toMatchObject({ name: "Satin", active: false });
   });
 
-  it("has one rule: Gold 18k requires Polished", () => {
-    expect(bodyOf(createCatalogItems().rules()).data).toEqual([{ id: GOLD_NEEDS_POLISHED_RULE_ID, kind: "requires", value_id: GOLD_ID, target_value_ids: [POLISHED_ID] }]);
+  it("has one rule: Gold 18k requires Polished, both named and live", () => {
+    expect(bodyOf(createCatalogItems().rules()).data).toEqual([
+      {
+        id: GOLD_NEEDS_POLISHED_RULE_ID,
+        kind: "requires",
+        value_id: GOLD_ID,
+        target_value_ids: [POLISHED_ID],
+        value: { id: GOLD_ID, name: "Gold 18k", active: true },
+        targets: [{ id: POLISHED_ID, name: "Polished", active: true }],
+      },
+    ]);
   });
 
   it("finds a material by id, retired or not", () => {
@@ -175,6 +188,17 @@ type Refused = {
   material?: Material;
   unit?: Unit;
   used_by?: Record<string, unknown>;
+  option_group?: OptionGroup;
+  option_value?: OptionValue;
+  category?: Category;
+  /** The rule of a `rule_exists` or `rule_conflict`. */
+  rule?: OptionRule;
+  /** The rules of an `in_use` or `rule_targets_retired`. */
+  rules?: OptionRule[];
+  /** The products of a `measure_missing`. */
+  products?: { id: string; name: string }[];
+  /** The steps of a `pricing_permission_required`. */
+  steps?: string[];
 };
 
 const materialsOf = async (call: Call, query = "") => (await (await call("GET", `/catalog/materials${query}`)).json()) as MaterialPage;
@@ -493,5 +517,374 @@ describe("fake erp-api units", () => {
     expect(((await (await call("GET", "/catalog/units")).json()) as { data: Unit[] }).data.map((one) => one.key)).not.toContain("grain");
     // A retired material still holds the factor, as erp-api counts retired users there.
     expect((await call("PATCH", "/catalog/units/grain", { factor: "0.07" })).status).toBe(409);
+  });
+});
+
+const groupsOf = async (call: Call, query = "") => ((await (await call("GET", `/catalog/option-groups${query}`)).json()) as { data: OptionGroup[] }).data;
+const valuesOf = async (call: Call) => (await groupsOf(call, "?include_retired=true")).flatMap((group) => group.values);
+const categoriesOf = async (call: Call) => ((await (await call("GET", "/catalog/categories")).json()) as { data: Category[] }).data;
+const rulesOf = async (call: Call) => ((await (await call("GET", "/catalog/option-rules")).json()) as { data: OptionRule[] }).data;
+const CAST_RING = { id: CAST_RING_ID, name: "Cast ring", active: true };
+
+describe("fake erp-api option groups and values", () => {
+  it("leaves out the retired Satin, and keeps it with include_retired=true", async () => {
+    const call = await signedIn(STAFF.email);
+    const finish = (groups: OptionGroup[]) => groups.find((group) => group.id === FINISH_GROUP_ID)!;
+    expect(finish(await groupsOf(call)).values.map((value) => value.name)).toEqual(["Polished", "Raw"]);
+    expect(finish(await groupsOf(call, "?include_retired=true")).values.map((value) => value.name)).toEqual(["Polished", "Raw", "Satin"]);
+  });
+
+  it("lists the products offering a group, by name, and counts a value's rules for both of its ends", async () => {
+    const call = await signedIn(STAFF.email);
+    const groups = await groupsOf(call);
+    expect(groups.find((group) => group.id === PRINT_MATERIAL_GROUP_ID)?.used_by.products.map((one) => one.name)).toEqual(["Desk tidy", "Luna logo stand", "Nameplate"]);
+    expect(groups.find((group) => group.id === METAL_MATERIAL_GROUP_ID)?.used_by.products).toEqual([CAST_RING]);
+    // Gold 18k requires Polished: the rule counts for both.
+    const values = groups.flatMap((group) => group.values);
+    expect(values.find((value) => value.id === GOLD_ID)?.used_by.rules).toBe(1);
+    expect(values.find((value) => value.id === POLISHED_ID)?.used_by.rules).toBe(1);
+    expect(values.find((value) => value.id === RAW_ID)?.used_by.rules).toBe(0);
+  });
+
+  it("refuses retiring Polished, a default of Cast ring, and Raw, which it offers, with 409 in_use naming Cast ring", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("PATCH", `/catalog/option-values/${POLISHED_ID}`, { active: false });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("in_use");
+    expect(body.used_by).toEqual({ products: [CAST_RING], rules: 1, partners: [], workflows: [] });
+    // Gold 18k's rule would be left with no live target, so it blocks too.
+    expect(body.rules?.map((one) => one.id)).toEqual([GOLD_NEEDS_POLISHED_RULE_ID]);
+    expect((await call("PATCH", `/catalog/option-values/${RAW_ID}`, { active: false })).status).toBe(409);
+    // A retired value can still be renamed.
+    expect(((await (await call("PATCH", `/catalog/option-values/${SATIN_ID}`, { name: "Satin sheen" })).json()) as OptionValue).name).toBe("Satin sheen");
+  });
+
+  it("retires a value nothing offers, and brings it back", async () => {
+    const call = await signedIn(STAFF.email);
+    const made = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "Matte" })).json()) as OptionValue;
+    expect(made).toMatchObject({ key: "matte", name: "Matte", group_id: FINISH_GROUP_ID, material_id: null, active: true });
+    expect(((await (await call("PATCH", `/catalog/option-values/${made.id}`, { active: false })).json()) as OptionValue).active).toBe(false);
+    expect(((await (await call("PATCH", `/catalog/option-values/${made.id}`, { active: true })).json()) as OptionValue).active).toBe(true);
+  });
+
+  it("refuses a name another group has, in any case, with that group", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("PATCH", `/catalog/option-groups/${PRINT_MATERIAL_GROUP_ID}`, { name: "finish" });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("name_taken");
+    expect(body.option_group).toMatchObject({ id: FINISH_GROUP_ID, key: "finish", name: "Finish" });
+    // A group may change its own name to another case.
+    expect(((await (await call("PATCH", `/catalog/option-groups/${FINISH_GROUP_ID}`, { name: "FINISH" })).json()) as OptionGroup).name).toBe("FINISH");
+  });
+
+  it("makes a group with its key from the name, refuses its name again and replays an Idempotency-Key", async () => {
+    const call = await signedIn(STAFF.email);
+    const created = await call("POST", "/catalog/option-groups", { name: "Stone setting" }, { "idempotency-key": "group-1" });
+    expect(created.status).toBe(201);
+    const group = (await created.json()) as OptionGroup;
+    expect(group).toMatchObject({ key: "stone_setting", name: "Stone setting", active: true, values: [], used_by: { products: [] } });
+    const again = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" }, { "idempotency-key": "group-1" })).json()) as OptionGroup;
+    expect(again.id).toBe(group.id);
+    const reused = await call("POST", "/catalog/option-groups", { name: "Another" }, { "idempotency-key": "group-1" });
+    expect(((await reused.json()) as Refused).code).toBe("idempotency_key_reused");
+    const taken = (await (await call("POST", "/catalog/option-groups", { name: "STONE SETTING" })).json()) as Refused;
+    expect(taken).toMatchObject({ code: "name_taken", option_group: { id: group.id } });
+    expect((await call("POST", "/catalog/option-groups", { name: "Other", key: "finish" })).status).toBe(409);
+    expect((await call("POST", "/catalog/option-groups", { name: " " })).status).toBe(400);
+  });
+
+  it("refuses retiring a group an active product offers, with those products", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("PATCH", `/catalog/option-groups/${FINISH_GROUP_ID}`, { active: false });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.used_by).toEqual({ products: [CAST_RING] });
+    // Polished is the last live target of Gold 18k's rule, and Gold 18k is in another group, so the rule blocks too.
+    expect(body.rules?.map((one) => one.id)).toEqual([GOLD_NEEDS_POLISHED_RULE_ID]);
+    const stone = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" })).json()) as OptionGroup;
+    expect(((await (await call("PATCH", `/catalog/option-groups/${stone.id}`, { active: false })).json()) as OptionGroup).active).toBe(false);
+    expect((await groupsOf(call)).map((group) => group.id)).not.toContain(stone.id);
+    expect((await call("PATCH", `/catalog/option-groups/${stone.id}`, { colour: "red" })).status).toBe(400);
+  });
+
+  it("refuses a value's name that the group has, a retired material, and an unknown group or material", async () => {
+    const call = await signedIn(STAFF.email);
+    const taken = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "satin" })).json()) as Refused;
+    expect(taken).toMatchObject({ code: "name_taken", option_value: { id: SATIN_ID, active: false } });
+    // The same name in another group is free.
+    expect((await call("POST", `/catalog/option-groups/${PRINT_MATERIAL_GROUP_ID}/values`, { name: "Polished" })).status).toBe(201);
+
+    const retired = await call("POST", `/catalog/option-groups/${PRINT_MATERIAL_GROUP_ID}/values`, { name: "Old brass", material_id: OLD_BRASS_ID });
+    expect(retired.status).toBe(409);
+    expect(await retired.json()).toMatchObject({ code: "material_retired", path: "material_id" });
+    expect((await call("POST", `/catalog/option-groups/${PRINT_MATERIAL_GROUP_ID}/values`, { name: "Ghost", material_id: MISSING_ID })).status).toBe(404);
+    expect((await call("POST", `/catalog/option-groups/${MISSING_ID}/values`, { name: "Ghost" })).status).toBe(404);
+    const picked = (await (await call("POST", `/catalog/option-groups/${PRINT_MATERIAL_GROUP_ID}/values`, { name: "Pewter", material_id: SILVER_MATERIAL_ID })).json()) as OptionValue;
+    expect(picked.material_id).toBe(SILVER_MATERIAL_ID);
+  });
+
+  it("refuses a value change that picks a retired material, or restores onto a retired group", async () => {
+    const call = await signedIn(STAFF.email);
+    const picked = await call("PATCH", `/catalog/option-values/${RAW_ID}`, { material_id: OLD_BRASS_ID });
+    expect(picked.status).toBe(409);
+    expect(await picked.json()).toMatchObject({ code: "material_retired", path: "material_id" });
+    expect(((await (await call("PATCH", `/catalog/option-values/${RAW_ID}`, { material_id: GOLD_MATERIAL_ID })).json()) as OptionValue).material_id).toBe(GOLD_MATERIAL_ID);
+    expect(((await (await call("PATCH", `/catalog/option-values/${RAW_ID}`, { material_id: null })).json()) as OptionValue).material_id).toBeNull();
+
+    const group = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" })).json()) as OptionGroup;
+    const value = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Prong" })).json()) as OptionValue;
+    await call("PATCH", `/catalog/option-values/${value.id}`, { active: false });
+    await call("PATCH", `/catalog/option-groups/${group.id}`, { active: false });
+    const restored = await call("PATCH", `/catalog/option-values/${value.id}`, { active: true });
+    expect(restored.status).toBe(409);
+    expect(await restored.json()).toMatchObject({ code: "option_group_retired", path: "group_id" });
+    expect((await call("PATCH", `/catalog/option-values/${MISSING_ID}`, { name: "Ghost" })).status).toBe(404);
+  });
+
+  it("is writable only with catalog.write", async () => {
+    const call = await signedIn(PRICING_READER.email);
+    expect((await call("POST", "/catalog/option-groups", { name: "Stone setting" })).status).toBe(403);
+    expect((await call("DELETE", `/catalog/option-rules/${GOLD_NEEDS_POLISHED_RULE_ID}`)).status).toBe(403);
+  });
+});
+
+describe("fake erp-api option rules", () => {
+  it("refuses a rule that targets its own value with a 400 at target_value_ids", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: RAW_ID, target_value_ids: [RAW_ID] });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as Refused).errors?.map((one) => one.path)).toEqual(["target_value_ids"]);
+    const repeated = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: RAW_ID, target_value_ids: [GOLD_ID, GOLD_ID] });
+    expect(((await repeated.json()) as Refused).errors?.map((one) => one.path)).toEqual(["target_value_ids"]);
+    const empty = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: RAW_ID, target_value_ids: [] });
+    expect(((await empty.json()) as Refused).errors?.map((one) => one.path)).toEqual(["target_value_ids"]);
+    expect(await rulesOf(call)).toHaveLength(1);
+  });
+
+  it("adds a rule, which counts for its values, and refuses an unknown value with a 404", async () => {
+    const call = await signedIn(STAFF.email);
+    const created = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: RAW_ID, target_value_ids: [GOLD_ID, SILVER_ID] });
+    expect(created.status).toBe(201);
+    const rule = (await created.json()) as OptionRule;
+    expect(rule).toMatchObject({
+      kind: "excludes",
+      value_id: RAW_ID,
+      target_value_ids: [GOLD_ID, SILVER_ID],
+      value: { id: RAW_ID, name: "Raw", active: true },
+      targets: [
+        { id: GOLD_ID, name: "Gold 18k", active: true },
+        { id: SILVER_ID, name: "Silver 925", active: true },
+      ],
+    });
+    expect((await rulesOf(call)).map((one) => one.id)).toEqual([GOLD_NEEDS_POLISHED_RULE_ID, rule.id]);
+    const values = await valuesOf(call);
+    expect(values.find((value) => value.id === GOLD_ID)?.used_by.rules).toBe(2);
+    expect(values.find((value) => value.id === RAW_ID)?.used_by.rules).toBe(1);
+    expect((await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: MISSING_ID, target_value_ids: [GOLD_ID] })).status).toBe(404);
+  });
+
+  it("shows a retired target group as active: false on the rule's target", async () => {
+    const call = await signedIn(STAFF.email);
+    const group = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" })).json()) as OptionGroup;
+    const prong = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Prong" })).json()) as OptionValue;
+    const created = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: GOLD_ID, target_value_ids: [POLISHED_ID, prong.id] });
+    expect(created.status).toBe(201);
+    // Polished stays live, so retiring the group leaves Gold 18k's rule a live target.
+    expect((await call("PATCH", `/catalog/option-groups/${group.id}`, { active: false })).status).toBe(200);
+    const rule = (await rulesOf(call)).find((one) => one.target_value_ids.includes(prong.id))!;
+    expect(rule.targets).toEqual([
+      { id: POLISHED_ID, name: "Polished", active: true },
+      { id: prong.id, name: "Prong", active: false },
+    ]);
+    expect(rule.value.active).toBe(true);
+    // A rename shows in the rule too.
+    await call("PATCH", `/catalog/option-values/${GOLD_ID}`, { name: "Gold 22k" });
+    expect((await rulesOf(call))[0]?.value.name).toBe("Gold 22k");
+  });
+
+  it("refuses a rule onto a retired value with 409 option_value_retired at that field", async () => {
+    const call = await signedIn(STAFF.email);
+    const onTarget = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: RAW_ID, target_value_ids: [GOLD_ID, SATIN_ID] });
+    expect(onTarget.status).toBe(409);
+    expect(await onTarget.json()).toMatchObject({ code: "option_value_retired", path: "target_value_ids.1" });
+    const alone = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: RAW_ID, target_value_ids: [SATIN_ID] });
+    expect(await alone.json()).toMatchObject({ code: "option_value_retired", path: "target_value_ids.0" });
+    // The value is named first, before any target.
+    const onValue = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: SATIN_ID, target_value_ids: [RAW_ID] });
+    expect(await onValue.json()).toMatchObject({ code: "option_value_retired", path: "value_id" });
+    expect(await rulesOf(call)).toHaveLength(1);
+  });
+
+  it("refuses a rule the value already has with 409 rule_exists, and its opposite with 409 rule_conflict, each with that rule", async () => {
+    const call = await signedIn(STAFF.email);
+    const again = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: GOLD_ID, target_value_ids: [POLISHED_ID] });
+    expect(again.status).toBe(409);
+    const exists = (await again.json()) as Refused;
+    expect(exists.code).toBe("rule_exists");
+    expect(exists.rule?.id).toBe(GOLD_NEEDS_POLISHED_RULE_ID);
+    const opposite = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: GOLD_ID, target_value_ids: [POLISHED_ID, RAW_ID] });
+    expect(opposite.status).toBe(409);
+    const clash = (await opposite.json()) as Refused;
+    expect(clash.code).toBe("rule_conflict");
+    expect(clash.rule?.id).toBe(GOLD_NEEDS_POLISHED_RULE_ID);
+    expect(await rulesOf(call)).toHaveLength(1);
+    // The other kind on targets the rule doesn't share is fine.
+    expect((await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: GOLD_ID, target_value_ids: [RAW_ID] })).status).toBe(201);
+  });
+
+  it("refuses retiring a value that is the last live target of a live value's requires rule, even when no product offers it", async () => {
+    const call = await signedIn(STAFF.email);
+    const matte = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "Matte" })).json()) as OptionValue;
+    const glossy = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "Glossy" })).json()) as OptionValue;
+    const made = (await (await call("POST", "/catalog/option-rules", { kind: "requires", value_id: glossy.id, target_value_ids: [matte.id] })).json()) as OptionRule;
+    const refused = await call("PATCH", `/catalog/option-values/${matte.id}`, { active: false });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("in_use");
+    expect(body.used_by).toMatchObject({ products: [] });
+    expect(body.rules?.map((one) => one.id)).toEqual([made.id]);
+
+    // Retiring Glossy first lets Matte go, and Glossy then can't come back: its only target is retired.
+    expect((await call("PATCH", `/catalog/option-values/${glossy.id}`, { active: false })).status).toBe(200);
+    expect((await call("PATCH", `/catalog/option-values/${matte.id}`, { active: false })).status).toBe(200);
+    const back = await call("PATCH", `/catalog/option-values/${glossy.id}`, { active: true });
+    expect(back.status).toBe(409);
+    const stuck = (await back.json()) as Refused;
+    expect(stuck.code).toBe("rule_targets_retired");
+    expect(stuck.rules?.map((one) => one.id)).toEqual([made.id]);
+    // Bringing Matte back first lets Glossy follow.
+    expect((await call("PATCH", `/catalog/option-values/${matte.id}`, { active: true })).status).toBe(200);
+    expect((await call("PATCH", `/catalog/option-values/${glossy.id}`, { active: true })).status).toBe(200);
+  });
+
+  it("lets a group's values leave together when the rule between them is inside the group, and refuses restoring one that needs a retired value", async () => {
+    const call = await signedIn(STAFF.email);
+    const group = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" })).json()) as OptionGroup;
+    const prong = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Prong" })).json()) as OptionValue;
+    const bezel = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Bezel" })).json()) as OptionValue;
+    await call("POST", "/catalog/option-rules", { kind: "requires", value_id: prong.id, target_value_ids: [bezel.id] });
+    // Prong's rule needs Bezel, and both leave with the group.
+    expect((await call("PATCH", `/catalog/option-groups/${group.id}`, { active: false })).status).toBe(200);
+    expect((await call("PATCH", `/catalog/option-groups/${group.id}`, { active: true })).status).toBe(200);
+
+    // A rule from outside the group does block it.
+    await call("POST", "/catalog/option-rules", { kind: "requires", value_id: RAW_ID, target_value_ids: [prong.id] });
+    const refused = await call("PATCH", `/catalog/option-groups/${group.id}`, { active: false });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("in_use");
+    expect(body.used_by).toEqual({ products: [] });
+    expect(body.rules).toHaveLength(1);
+    expect(body.rules?.[0]).toMatchObject({ value_id: RAW_ID, target_value_ids: [prong.id] });
+  });
+
+  it("deletes a rule with a 204, then a 404", async () => {
+    const call = await signedIn(STAFF.email);
+    expect((await call("DELETE", `/catalog/option-rules/${GOLD_NEEDS_POLISHED_RULE_ID}`)).status).toBe(204);
+    expect(await rulesOf(call)).toEqual([]);
+    expect((await call("DELETE", `/catalog/option-rules/${GOLD_NEEDS_POLISHED_RULE_ID}`)).status).toBe(404);
+    // Gold 18k no longer counts it, and nothing keeps Polished from being retired for it.
+    expect((await valuesOf(call)).find((value) => value.id === GOLD_ID)?.used_by.rules).toBe(0);
+  });
+});
+
+describe("fake erp-api categories", () => {
+  it("shows Printed parts with Luna logo stand as the product with its own workflow", async () => {
+    const call = await signedIn(STAFF.email);
+    const printed = (await categoriesOf(call)).find((one) => one.id === PRINTED_CATEGORY_ID);
+    expect(printed?.used_by.own_workflow_products).toEqual([{ id: LUNA_LOGO_ID, name: "Luna logo stand", active: true }]);
+  });
+
+  it("refuses an added measure a pinned design file lacks, naming the products, and lets measures go", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("PATCH", `/catalog/categories/${PRINTED_CATEGORY_ID}`, { required_measures: ["volume", "page_count"] });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("measure_missing");
+    // Active ready-made products with a file, by id; Cast ring (custom) and Gift set (assembly) have none.
+    expect(body.products).toEqual([
+      { id: NAMEPLATE_ID, name: "Nameplate" },
+      { id: LUNA_LOGO_ID, name: "Luna logo stand" },
+      { id: DRAFT_PRODUCT_ID, name: "Desk tidy" },
+    ]);
+    // Nothing changed, and the measures it already has can be written again, or dropped.
+    expect((await categoriesOf(call)).find((one) => one.id === PRINTED_CATEGORY_ID)?.required_measures).toEqual(["volume", "surface_area"]);
+    const kept = (await (await call("PATCH", `/catalog/categories/${PRINTED_CATEGORY_ID}`, { required_measures: ["volume"] })).json()) as Category;
+    expect(kept.required_measures).toEqual(["volume"]);
+    // Cast metal parts has only Cast ring (custom, no file) and the retired Old badge, so a new measure is fine there.
+    expect((await call("PATCH", `/catalog/categories/${CAST_CATEGORY_ID}`, { required_measures: ["volume", "surface_area", "page_count"] })).status).toBe(200);
+    expect((await call("PATCH", `/catalog/categories/${CAST_CATEGORY_ID}`, { required_measures: ["colour"] })).status).toBe(400);
+  });
+
+  it("refuses retiring a category with active products, with their count, and retires an empty one", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("PATCH", `/catalog/categories/${PRINTED_CATEGORY_ID}`, { active: false });
+    expect(refused.status).toBe(409);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("in_use");
+    expect(body.used_by).toEqual({ products: 3 });
+
+    const made = (await (await call("POST", "/catalog/categories", { name: "Pendants", required_measures: ["volume"] })).json()) as Category;
+    expect(made).toMatchObject({ key: "pendants", name: "Pendants", required_measures: ["volume"], active: true, workflow: null, used_by: { products: 0, own_workflow_products: [] } });
+    expect(((await (await call("PATCH", `/catalog/categories/${made.id}`, { active: false })).json()) as Category).active).toBe(false);
+    expect((await categoriesOf(call)).map((one) => one.id)).not.toContain(made.id);
+  });
+
+  it("refuses a name another category has with that category, and a key in use", async () => {
+    const call = await signedIn(STAFF.email);
+    const taken = (await (await call("POST", "/catalog/categories", { name: "assemblies" })).json()) as Refused;
+    expect(taken).toMatchObject({ code: "name_taken", category: { id: ASSEMBLY_CATEGORY_ID, name: "Assemblies" } });
+    const renamed = (await (await call("PATCH", `/catalog/categories/${CAST_CATEGORY_ID}`, { name: "PRINTED PARTS" })).json()) as Refused;
+    expect(renamed).toMatchObject({ code: "name_taken", category: { id: PRINTED_CATEGORY_ID } });
+    expect((await call("POST", "/catalog/categories", { name: "Pendants", key: "assemblies" })).status).toBe(409);
+    expect((await call("PATCH", `/catalog/categories/${MISSING_ID}`, { name: "Ghost" })).status).toBe(404);
+    expect((await call("PATCH", `/catalog/categories/${CAST_CATEGORY_ID}`, { key: "other" })).status).toBe(400);
+  });
+});
+
+describe("fake erp-api a category's workflow", () => {
+  const workflowOf = async (call: Call, categoryId: string) => (await categoriesOf(call)).find((one) => one.id === categoryId)?.workflow;
+  const usedBy = async (call: Call, workflowId: string) => {
+    const { data } = (await (await call("GET", "/workflow/workflows")).json()) as { data: { id: string; categories: { id: string; name: string }[] }[] };
+    return data.find((one) => one.id === workflowId)?.categories.map((one) => one.name);
+  };
+  const put = (call: Call, categoryId: string, workflowId: string) => call("PUT", `/workflow/categories/${categoryId}/workflow`, { workflow_id: workflowId });
+
+  it("refuses a workflow with other priced steps without pricing.write, naming the steps", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const refused = await put(call, CAST_CATEGORY_ID, WORKFLOW.id);
+    expect(refused.status).toBe(403);
+    const body = (await refused.json()) as Refused;
+    expect(body.code).toBe("pricing_permission_required");
+    expect(body.steps).toEqual(["finish", "print"]);
+    expect((await workflowOf(call, CAST_CATEGORY_ID))?.name).toBe("Cast metal parts");
+  });
+
+  it("moves a category to a workflow with pricing.write, and both stores show it", async () => {
+    const call = await signedIn(STAFF.email);
+    const moved = await put(call, CAST_CATEGORY_ID, WORKFLOW.id);
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toEqual({ category_id: CAST_CATEGORY_ID, workflow_id: WORKFLOW.id });
+    expect(await workflowOf(call, CAST_CATEGORY_ID)).toEqual({ id: WORKFLOW.id, name: "Standard production" });
+    expect(await usedBy(call, WORKFLOW.id)).toEqual(["Cast metal parts", "Printed parts"]);
+    expect(await usedBy(call, UNSAVED_WORKFLOW_ID)).toEqual([]);
+  });
+
+  it("moves a category without pricing.write when no priced step differs, and Assemblies has none to start", async () => {
+    const call = await signedIn(WORKFLOW_EDITOR.email);
+    const moved = await put(call, ASSEMBLY_CATEGORY_ID, UNSAVED_WORKFLOW_ID);
+    expect(moved.status).toBe(200);
+    expect(await workflowOf(call, ASSEMBLY_CATEGORY_ID)).toEqual({ id: UNSAVED_WORKFLOW_ID, name: "Cast metal parts" });
+    expect(await usedBy(call, UNSAVED_WORKFLOW_ID)).toEqual(["Assemblies", "Cast metal parts"]);
+  });
+
+  it("answers 404 for an unknown category or workflow, 400 for a bad id, and 403 without workflow.write", async () => {
+    const call = await signedIn(STAFF.email);
+    expect((await put(call, MISSING_ID, WORKFLOW.id)).status).toBe(404);
+    expect((await put(call, CAST_CATEGORY_ID, MISSING_ID)).status).toBe(404);
+    expect((await call("PUT", `/workflow/categories/${CAST_CATEGORY_ID}/workflow`, { workflow_id: "nope" })).status).toBe(400);
+    expect((await put(await signedIn(PRICING_READER.email), CAST_CATEGORY_ID, WORKFLOW.id)).status).toBe(403);
   });
 });

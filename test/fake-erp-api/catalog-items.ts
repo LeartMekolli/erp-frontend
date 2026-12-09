@@ -77,11 +77,23 @@ export type MaterialItem = Material;
 export type UnitItem = Unit;
 
 type Ref = { id: string; name: string; active: boolean };
+
+/** What the catalog asks the workflows store, which is made after it (`connectWorkflows`). */
+export interface WorkflowLink {
+  /** A workflow's name, or null when there is no such workflow. */
+  workflowName(id: string): string | null;
+  /** The keys of the priced steps that differ between the current versions of two workflows (`null`: none). */
+  pricedStepChanges(fromId: string | null, toId: string): string[];
+}
+
+type MeasureType = Category["required_measures"][number];
 /** A material as kept: its price is worked out at read time, from its source, any override and the feed. */
 type MaterialRecord = Omit<Material, "used_by" | "current_price" | "price_missing">;
 type UnitRecord = Omit<Unit, "used_by">;
 type CategoryRecord = Omit<Category, "used_by">;
 type ValueRecord = Omit<OptionValue, "used_by">;
+/** A rule as stored: the ids only. Its `value` and `targets` are worked out on read, as erp-api's `ruleResponses` does. */
+type RuleRecord = Omit<OptionRule, "value" | "targets">;
 type GroupRecord = Omit<OptionGroup, "used_by" | "values"> & { values: ValueRecord[] };
 /** A product as kept: what erp-api's response works out from other records (category, material, customer, parts' names) is left out. */
 type ProductRecord = Omit<Product, "category" | "material" | "customer" | "parts"> & {
@@ -235,18 +247,22 @@ function feedPrice(perGram: string, unitFactor: string, percent: string, amount:
 /** Whether two decimals have the same value, whatever zeros they are written with. */
 const sameDecimal = (a: string, b: string): boolean => scaled(a, 9) === scaled(b, 9);
 
-/** The seed's workflows, as the fake's workflows store has them; Assemblies has none there yet. */
+/** The seed's workflows, as the fake's workflows store has them. Assemblies goes through none (erp-api allows a category without one). */
 const CAST_WORKFLOW = { id: UNSAVED_WORKFLOW_ID, name: "Cast metal parts" };
 const PRINTED_WORKFLOW = { id: WORKFLOW.id, name: WORKFLOW.name };
-const ASSEMBLY_WORKFLOW = { id: uuid("b2b2b2b2", 3), name: "Assemblies" };
 
 function seedCategories(): CategoryRecord[] {
   return [
     { id: CAST_CATEGORY_ID, key: "cast_metal_parts", name: "Cast metal parts", required_measures: ["volume", "surface_area"], active: true, workflow: { ...CAST_WORKFLOW } },
     { id: PRINTED_CATEGORY_ID, key: "printed_parts", name: "Printed parts", required_measures: ["volume", "surface_area"], active: true, workflow: { ...PRINTED_WORKFLOW } },
-    { id: ASSEMBLY_CATEGORY_ID, key: "assemblies", name: "Assemblies", required_measures: [], active: true, workflow: { ...ASSEMBLY_WORKFLOW } },
+    { id: ASSEMBLY_CATEGORY_ID, key: "assemblies", name: "Assemblies", required_measures: [], active: true, workflow: null },
   ];
 }
+
+/** The measures every seeded design file has: volume and surface area, and the three sides of its bounding box. A category can ask for no other without refusing those. */
+const FILE_MEASURES: readonly string[] = ["volume", "surface_area", "bounding_box_x", "bounding_box_y", "bounding_box_z"];
+/** The measure types a category can ask of its design files (`MEASURE_TYPES`). */
+const MEASURE_TYPES: readonly string[] = ["width", "height", "resolution", "page_count", "volume", "surface_area", "bounding_box_x", "bounding_box_y", "bounding_box_z"];
 
 function seedGroups(): GroupRecord[] {
   return [
@@ -286,7 +302,7 @@ function seedGroups(): GroupRecord[] {
   ];
 }
 
-function seedRules(): OptionRule[] {
+function seedRules(): RuleRecord[] {
   return [{ id: GOLD_NEEDS_POLISHED_RULE_ID, kind: "requires", value_id: GOLD_ID, target_value_ids: [POLISHED_ID] }];
 }
 
@@ -603,6 +619,34 @@ function feedMetalUnknown(metal: string): Answer<never> {
 /** An explicit `key` another item already has: a 409 with only its code (`names.ts:144-149`). */
 const keyTaken = (kind: string, key: string): Answer<never> => conflict(`A ${kind} with key ${key} already exists`, "key_taken");
 
+/** The 409 `<kind>_retired` at `path`: a retired item can't be picked, nor another restored onto it (`retire.ts`, `assertNotRetired`). */
+const retiredItem = (kind: "option_group" | "material", path: string): Answer<never> =>
+  conflict(`The ${kind.replace("_", " ")} is retired, so it can't be used`, `${kind}_retired`, { path });
+
+/** The 409 `option_value_retired` at `path` for a rule's value or target that isn't live (`option-rules.ts:40-60`). */
+const retiredValue = (path: string): Answer<never> => conflict("The option value is retired, so it can't be used", "option_value_retired", { path });
+
+/** The keys of a strict body that aren't `allowed`, each a Zod `Unrecognized key` (as `updateUnit` reads them). */
+const unrecognized = (body: Record<string, unknown>, allowed: readonly string[]): FieldError[] =>
+  Object.keys(body)
+    .filter((one) => !allowed.includes(one))
+    .map((one) => ({ path: "", message: `Unrecognized key: "${one}"` }));
+
+const nameRule = textBetween(1, 200, "must be 1 to 200 characters");
+const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
+
+/** The field errors of a body's `key` (when given) and `name`. */
+function keyAndNameErrors(body: Record<string, unknown>): FieldError[] {
+  const errors: FieldError[] = [];
+  if (body.key !== undefined) {
+    const message = MATERIAL_KEY_RULE(body.key);
+    if (message !== null) errors.push({ path: "key", message });
+  }
+  const nameProblem = nameRule(body.name);
+  if (nameProblem !== null) errors.push({ path: "name", message: nameProblem });
+  return errors;
+}
+
 /**
  * The catalog's records, read through views. Later screens change the records; the readers here answer what
  * `GET /catalog/products`, `/option-groups`, `/materials`, `/units` and the lists beside them answer. Materials,
@@ -612,12 +656,17 @@ export function createCatalogItems(now: () => number = Date.now) {
   const categories = seedCategories();
   const products = seedProducts();
   const groups = seedGroups();
-  const rules = seedRules();
+  const rules: RuleRecord[] = seedRules();
   const materials = seedMaterials();
   const units = [...SEEDED_UNITS.map((unit) => ({ ...unit })), ...seedOwnUnits()];
   const feedRecords = seedFeedMetals();
   const materialKeys = new Map<string, { input: string; body: Material }>();
   const unitKeys = new Map<string, { input: string; body: Unit }>();
+  const createKeys = new Map<string, { input: string; body: unknown }>();
+  /** The workflows store, once it exists (it is made after this one, and reads categories from it). */
+  let workflowLink: WorkflowLink | null = null;
+  /** Rules are deleted, so their ids come from a count that only goes up (the seed's is the second). */
+  let ruleCount = 2;
   const iso = (at: number) => new Date(at).toISOString();
   /** When the feed's latest snapshot was taken. */
   const snapshotAt = () => iso(now() - FEED_AGE_MS);
@@ -644,8 +693,43 @@ export function createCatalogItems(now: () => number = Date.now) {
     const inside = products.filter((one) => one.category_id === record.id);
     return {
       ...structuredClone(record),
+      // The workflow's name as the workflows store has it now, so a rename there shows here.
+      workflow: record.workflow && { id: record.workflow.id, name: workflowLink?.workflowName(record.workflow.id) ?? record.workflow.name },
       used_by: { products: inside.length, own_workflow_products: sortedRefs(inside.filter((one) => one.own_workflow).map(productRef)) },
     };
+  }
+
+  /** A value named by a rule: `active` means live, the value and its group both active (`option-rules.ts:15-27`). */
+  function liveRef(id: string): Ref {
+    const found = required(groups.flatMap((group) => group.values.map((value) => ({ group, value }))).find((one) => one.value.id === id), `option value ${id}`);
+    return { id, name: found.value.name, active: found.value.active && found.group.active };
+  }
+
+  /** `GET /catalog/option-rules`'s shape: the value and targets (in `target_value_ids` order) named from the groups now. */
+  function ruleView(record: RuleRecord): OptionRule {
+    return { id: record.id, kind: record.kind, value_id: record.value_id, target_value_ids: [...record.target_value_ids], value: liveRef(record.value_id), targets: record.target_value_ids.map(liveRef) };
+  }
+
+  /**
+   * The `requires` rules that would have no live target once the `leaving` values stop being live: those naming one
+   * as a target, whose own value stays live and that have no other live target (`rulesLosingLastTarget`).
+   */
+  function rulesLosingLastTarget(leaving: string[]): OptionRule[] {
+    const gone = new Set(leaving);
+    return rules
+      .filter((rule) => rule.kind === "requires" && rule.target_value_ids.some((one) => gone.has(one)))
+      .map(ruleView)
+      .filter((rule) => rule.value.active && !gone.has(rule.value.id) && !rule.targets.some((target) => target.active && !gone.has(target.id)));
+  }
+
+  /** The 409 `rule_targets_retired` when bringing back `returning` leaves a `requires` rule with no live or returning target (`assertRulesKeepTargets`). */
+  function ruleTargetsRetired(returning: string[]): Answer<never> | null {
+    const back = new Set(returning);
+    const stuck = rules
+      .filter((rule) => rule.kind === "requires" && back.has(rule.value_id))
+      .map(ruleView)
+      .filter((rule) => !rule.targets.some((target) => target.active || back.has(target.id)));
+    return stuck.length > 0 ? conflict("A rule this brings back needs a value that is retired", "rule_targets_retired", { rules: stuck }) : null;
   }
 
   function valueView(record: ValueRecord): OptionValue {
@@ -669,6 +753,24 @@ export function createCatalogItems(now: () => number = Date.now) {
       used_by: { products: productsWhere((one) => one.options.some((option) => option.group_id === record.id)) },
       values: record.values.filter((value) => includeRetired || value.active).map(valueView),
     };
+  }
+
+  /** A create that replays its first answer for the same `Idempotency-Key` and input, and is a 409 `idempotency_key_reused` for another input. */
+  function once<T>(kind: string, key: string | null, input: unknown, run: () => Answer<T>): Answer<T> {
+    const scoped = key ? `${kind}:${key}` : null;
+    const text = JSON.stringify(input);
+    const seen = scoped ? createKeys.get(scoped) : undefined;
+    if (seen) return seen.input === text ? { ok: true, body: structuredClone(seen.body as T) } : keyReused();
+    const answer = run();
+    if (answer.ok && scoped) createKeys.set(scoped, { input: text, body: structuredClone(answer.body) });
+    return answer;
+  }
+
+  /** Why `value` is not a list of measure types with none repeated (`requiredMeasuresSchema`), or null. */
+  function measuresProblem(value: unknown): string | null {
+    if (!Array.isArray(value)) return "Invalid input: expected array";
+    if (!value.every((one) => typeof one === "string" && MEASURE_TYPES.includes(one))) return `Invalid option: expected one of ${MEASURE_TYPES.map((one) => `"${one}"`).join("|")}`;
+    return new Set(value).size === value.length ? null : "measures must not repeat";
   }
 
   const unitOf = (key: string) => units.find((one) => one.key === key);
@@ -754,7 +856,343 @@ export function createCatalogItems(now: () => number = Date.now) {
 
     /** `GET /catalog/option-rules`. */
     rules(): Answer<{ data: OptionRule[] }> {
-      return { ok: true, body: { data: structuredClone(rules) } };
+      return { ok: true, body: { data: rules.map(ruleView) } };
+    },
+
+    /** Gives the store the workflows store, which is made after it: a category's workflow name and the pricing check of moving it. */
+    connectWorkflows(link: WorkflowLink): void {
+      workflowLink = link;
+    },
+
+    /** The active categories that go through a workflow, for the workflows store's `categories`. */
+    categoriesOf(workflowId: string): { id: string; name: string }[] {
+      return categories.filter((one) => one.active && one.workflow?.id === workflowId).map(({ id, name }) => ({ id, name }));
+    },
+
+    /**
+     * `POST /catalog/option-groups` (`options.service.ts:62-90`): a name another group has, in any case and retired or
+     * not, is a 409 `name_taken` with that `option_group`; a `key` already in use is a 409 `key_taken`. The key is made
+     * from the name. The same `Idempotency-Key` and body replays the first answer.
+     */
+    createGroup(body: unknown, key: string | null): Answer<OptionGroup> {
+      return once<OptionGroup>("group", key, body, () => {
+        if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+        const errors = keyAndNameErrors(body);
+        if (errors.length > 0) return invalid(errors);
+        const name = (body.name as string).trim();
+        const taken = groups.find((one) => one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("An option group with this name already exists", "name_taken", { option_group: groupView(taken, true) });
+        const explicit = body.key as string | undefined;
+        if (explicit !== undefined && groups.some((one) => one.key === explicit)) return keyTaken("option group", explicit);
+        const created: GroupRecord = {
+          id: `a2a2a2a2-0000-4000-8000-${String(groups.length + 1).padStart(12, "0")}`,
+          key: explicit ?? firstFreeKey(keyFromName(name, "option"), new Set(groups.map((one) => one.key))),
+          name,
+          active: true,
+          values: [],
+        };
+        groups.push(created);
+        return { ok: true, body: groupView(created, true) };
+      });
+    },
+
+    /**
+     * `PATCH /catalog/option-groups/{id}` (`options.service.ts:99-124`): a strict `{ name?, active? }`. A name another
+     * group has is a 409 `name_taken` with that `option_group`; `active: false` is a 409 `in_use` with `used_by.products`
+     * while an active product offers the group, or its values hold the last live target of a `requires` rule (`rules`).
+     * Restoring is a 409 `rule_targets_retired` while a rule it brings back has no live target.
+     */
+    updateGroup(id: string, body: unknown): Answer<OptionGroup> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      const errors = unrecognized(body, ["name", "active"]);
+      if (body.name !== undefined) {
+        const message = nameRule(body.name);
+        if (message !== null) errors.push({ path: "name", message });
+      }
+      if (body.active !== undefined && typeof body.active !== "boolean") errors.push({ path: "active", message: "Invalid input: expected boolean" });
+      if (errors.length > 0) return invalid(errors);
+      const current = groups.find((one) => one.id === id);
+      if (!current) return notFound("Option group not found");
+
+      if (typeof body.name === "string") {
+        const name = body.name.trim();
+        const taken = groups.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("An option group with this name already exists", "name_taken", { option_group: groupView(taken, true) });
+      }
+      const activeValueIds = current.values.filter((one) => one.active).map((one) => one.id);
+      if (body.active === false && current.active) {
+        // The group's active values leave together, so a rule inside the group whose value also leaves doesn't block.
+        const offering = groupView(current, true).used_by.products.filter((one) => one.active);
+        const blocking = rulesLosingLastTarget(activeValueIds);
+        if (offering.length > 0 || blocking.length > 0) {
+          return conflict("This option group is still used by active items, so it can't be retired", "in_use", { used_by: { products: offering }, rules: blocking });
+        }
+      }
+      if (body.active === true && !current.active) {
+        const stuck = ruleTargetsRetired(activeValueIds);
+        if (stuck) return stuck;
+      }
+      if (typeof body.name === "string") current.name = body.name.trim();
+      if (typeof body.active === "boolean") current.active = body.active;
+      return { ok: true, body: groupView(current, true) };
+    },
+
+    /**
+     * `POST /catalog/option-groups/{id}/values` (`options.service.ts:131-155`): an unknown group or material is a 404, a
+     * retired material a 409 `material_retired` at `material_id`, a name another value of the group has (retired too) a
+     * 409 `name_taken` with that `option_value`. The key is made from the name, numbered within the group.
+     */
+    createValue(groupId: string, body: unknown, key: string | null): Answer<OptionValue> {
+      const wrong = badId(groupId);
+      if (wrong) return wrong;
+      return once<OptionValue>("value", key, { groupId, body }, () => {
+        if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+        const errors = keyAndNameErrors(body);
+        if (body.material_id !== undefined && !isUuid(body.material_id)) errors.push({ path: "material_id", message: "Invalid UUID" });
+        if (errors.length > 0) return invalid(errors);
+        const group = groups.find((one) => one.id === groupId);
+        if (!group) return notFound("Option group not found");
+        const picked = typeof body.material_id === "string" ? materials.find((one) => one.id === body.material_id) : undefined;
+        if (typeof body.material_id === "string") {
+          if (!picked) return notFound("Material not found");
+          if (!picked.active) return retiredItem("material", "material_id");
+        }
+        const name = (body.name as string).trim();
+        const taken = group.values.find((one) => one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("An option value with this name already exists", "name_taken", { option_value: valueView(taken) });
+        const explicit = body.key as string | undefined;
+        if (explicit !== undefined && group.values.some((one) => one.key === explicit)) return keyTaken("option value", explicit);
+        const count = groups.reduce((total, one) => total + one.values.length, 0);
+        const created: ValueRecord = {
+          id: `a3a3a3a3-0000-4000-8000-${String(count + 1).padStart(12, "0")}`,
+          group_id: groupId,
+          key: explicit ?? firstFreeKey(keyFromName(name, "value"), new Set(group.values.map((one) => one.key))),
+          name,
+          material_id: picked?.id ?? null,
+          active: true,
+        };
+        group.values.push(created);
+        return { ok: true, body: valueView(created) };
+      });
+    },
+
+    /**
+     * `PATCH /catalog/option-values/{id}` (`options.service.ts:157-208`): a strict `{ name?, material_id?, active? }`. A
+     * name another value of the group has is a 409 `name_taken`; restoring onto a retired group is a 409
+     * `option_group_retired` at `group_id`; newly picking a retired material, or restoring a value that has one, a 409
+     * `material_retired` at `material_id`. `active: false` is a 409 `in_use` while an active product offers the value or
+     * defaults to it; `used_by` then also counts its rules and lists the partners and workflows that use it.
+     */
+    updateValue(id: string, body: unknown): Answer<OptionValue> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      const errors = unrecognized(body, ["name", "material_id", "active"]);
+      if (body.name !== undefined) {
+        const message = nameRule(body.name);
+        if (message !== null) errors.push({ path: "name", message });
+      }
+      if (body.material_id !== undefined && body.material_id !== null && !isUuid(body.material_id)) errors.push({ path: "material_id", message: "Invalid UUID" });
+      if (body.active !== undefined && typeof body.active !== "boolean") errors.push({ path: "active", message: "Invalid input: expected boolean" });
+      if (errors.length > 0) return invalid(errors);
+      const found = groups.flatMap((group) => group.values.map((value) => ({ group, value }))).find((one) => one.value.id === id);
+      if (!found) return notFound("Option value not found");
+      const { group, value: current } = found;
+
+      if (typeof body.name === "string") {
+        const name = body.name.trim();
+        const taken = group.values.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("An option value with this name already exists", "name_taken", { option_value: valueView(taken) });
+      }
+      if (typeof body.material_id === "string" && !materials.some((one) => one.id === body.material_id)) return notFound("Material not found");
+      const restoring = body.active === true && !current.active;
+      const materialId = body.material_id !== undefined ? body.material_id : current.material_id;
+      if (restoring && !group.active) return retiredItem("option_group", "group_id");
+      if (typeof materialId === "string" && (restoring || materialId !== current.material_id) && materials.find((one) => one.id === materialId)?.active === false) {
+        return retiredItem("material", "material_id");
+      }
+      if (restoring) {
+        const stuck = ruleTargetsRetired([id]);
+        if (stuck) return stuck;
+      }
+      if (body.active === false && current.active) {
+        // Products block, and a default blocks as much as an offer; so does being the last live target of a live value's `requires` rule. `used_by.rules` is a count.
+        const offering = products.filter((one) => one.active && one.options.some((option) => option.value_ids.includes(id) || option.default_value_id === id));
+        const blocking = rulesLosingLastTarget([id]);
+        if (offering.length > 0 || blocking.length > 0) {
+          const used = valueView(current).used_by;
+          return conflict("This option value is still used by active items, so it can't be retired", "in_use", {
+            used_by: { products: sortedRefs(offering.map(productRef)), rules: used.rules, partners: used.partners.filter((one) => one.active), workflows: used.workflows.filter((one) => one.active) },
+            rules: blocking,
+          });
+        }
+      }
+      if (typeof body.name === "string") current.name = body.name.trim();
+      if (body.material_id !== undefined) current.material_id = body.material_id as string | null;
+      if (typeof body.active === "boolean") current.active = body.active;
+      return { ok: true, body: valueView(current) };
+    },
+
+    /**
+     * `POST /catalog/option-rules` (`options.service.ts:210-226`, `createRuleSchema`): one to 20 target values, none
+     * repeated and none the rule's own value (a 400 at `target_value_ids`); an unknown value is a 404.
+     */
+    createRule(body: unknown, key: string | null): Answer<OptionRule> {
+      return once<OptionRule>("rule", key, body, () => {
+        if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+        const errors: FieldError[] = [];
+        if (body.kind !== "excludes" && body.kind !== "requires") errors.push({ path: "kind", message: 'Invalid option: expected one of "excludes"|"requires"' });
+        if (!isUuid(body.value_id)) errors.push({ path: "value_id", message: "Invalid UUID" });
+        const targets = body.target_value_ids;
+        if (!Array.isArray(targets) || targets.length < 1 || targets.length > 20) errors.push({ path: "target_value_ids", message: "must be 1 to 20 values" });
+        else if (!targets.every(isUuid)) errors.push({ path: "target_value_ids", message: "Invalid UUID" });
+        else if (new Set(targets).size !== targets.length) errors.push({ path: "target_value_ids", message: "target_value_ids must not repeat" });
+        else if (targets.includes(body.value_id as string)) errors.push({ path: "target_value_ids", message: "A rule cannot target its own value" });
+        if (errors.length > 0) return invalid(errors);
+
+        const known = new Set(groups.flatMap((group) => group.values.map((value) => value.id)));
+        const ids = [body.value_id as string, ...(targets as string[])];
+        if (!ids.every((one) => known.has(one))) return notFound("Option value not found");
+        // Every value must be live: the first that isn't (the value, then the targets in order) is named by its path.
+        const notLive = ids.findIndex((one) => !liveRef(one).active);
+        if (notLive >= 0) return retiredValue(notLive === 0 ? "value_id" : `target_value_ids.${notLive - 1}`);
+        const kind = body.kind as OptionRule["kind"];
+        const wanted = new Set(targets as string[]);
+        const onValue = rules.filter((one) => one.value_id === body.value_id);
+        const same = onValue.find((one) => one.kind === kind && one.target_value_ids.length === wanted.size && one.target_value_ids.every((target) => wanted.has(target)));
+        if (same) return conflict("The same rule already exists", "rule_exists", { rule: ruleView(same) });
+        const clash = onValue.find((one) => one.kind !== kind && one.target_value_ids.some((target) => wanted.has(target)));
+        if (clash) return conflict("A value cannot both require and exclude the same value", "rule_conflict", { rule: ruleView(clash) });
+        ruleCount += 1;
+        const created: RuleRecord = {
+          id: `a7a7a7a7-0000-4000-8000-${String(ruleCount).padStart(12, "0")}`,
+          kind,
+          value_id: body.value_id as string,
+          target_value_ids: [...(targets as string[])],
+        };
+        rules.push(created);
+        return { ok: true, body: ruleView(created) };
+      });
+    },
+
+    /** `DELETE /catalog/option-rules/{id}` (`options.service.ts:233-240`): the rule goes; an unknown one is a 404. */
+    deleteRule(id: string): Answer<null> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      const at = rules.findIndex((one) => one.id === id);
+      if (at < 0) return notFound("Option rule not found");
+      rules.splice(at, 1);
+      return { ok: true, body: null };
+    },
+
+    /**
+     * `POST /catalog/categories` (`products.service.ts:265-276`): a name another category has (retired too) is a 409
+     * `name_taken` with that `category`; a `key` already in use a 409 `key_taken`. The category starts with no workflow.
+     */
+    createCategory(body: unknown, key: string | null): Answer<Category> {
+      return once<Category>("category", key, body, () => {
+        if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+        const errors = keyAndNameErrors(body);
+        if (body.required_measures !== undefined) {
+          const message = measuresProblem(body.required_measures);
+          if (message !== null) errors.push({ path: "required_measures", message });
+        }
+        if (errors.length > 0) return invalid(errors);
+        const name = (body.name as string).trim();
+        const taken = categories.find((one) => one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("A category with this name already exists", "name_taken", { category: categoryView(taken) });
+        const explicit = body.key as string | undefined;
+        if (explicit !== undefined && categories.some((one) => one.key === explicit)) return keyTaken("category", explicit);
+        const created: CategoryRecord = {
+          id: uuid("3c111111", categories.length + 1),
+          key: explicit ?? firstFreeKey(keyFromName(name, "category"), new Set(categories.map((one) => one.key))),
+          name,
+          required_measures: [...((body.required_measures ?? []) as MeasureType[])],
+          active: true,
+          workflow: null,
+        };
+        categories.push(created);
+        return { ok: true, body: categoryView(created) };
+      });
+    },
+
+    /**
+     * `PATCH /catalog/categories/{id}` (`products.service.ts:284-322`): a strict `{ name?, required_measures?, active? }`.
+     * A measure the category didn't ask for before is a 409 `measure_missing` listing the active ready-made products with
+     * a pinned design file that lacks it (removing measures always works); `active: false` is a 409 `in_use` with
+     * `used_by.products` counting the active products in it.
+     */
+    updateCategory(id: string, body: unknown): Answer<Category> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      const errors = unrecognized(body, ["name", "required_measures", "active"]);
+      if (body.name !== undefined) {
+        const message = nameRule(body.name);
+        if (message !== null) errors.push({ path: "name", message });
+      }
+      if (body.required_measures !== undefined) {
+        const message = measuresProblem(body.required_measures);
+        if (message !== null) errors.push({ path: "required_measures", message });
+      }
+      if (body.active !== undefined && typeof body.active !== "boolean") errors.push({ path: "active", message: "Invalid input: expected boolean" });
+      if (errors.length > 0) return invalid(errors);
+      const current = categories.find((one) => one.id === id);
+      if (!current) return notFound("Category not found");
+
+      if (typeof body.name === "string") {
+        const name = body.name.trim();
+        const taken = categories.find((one) => one.id !== id && one.name.toLowerCase() === name.toLowerCase());
+        if (taken) return conflict("A category with this name already exists", "name_taken", { category: categoryView(taken) });
+      }
+      if (body.required_measures !== undefined) {
+        const added = (body.required_measures as MeasureType[]).filter((type) => !current.required_measures.includes(type));
+        const lacking = added.length === 0 ? [] : products.filter((one) => one.category_id === id && one.kind === "ready_made" && one.active && one.design_file !== null && added.some((type) => !FILE_MEASURES.includes(type)));
+        if (lacking.length > 0) {
+          return conflict(`Some ready-made products' design files lack a measure: ${added.join(", ")}`, "measure_missing", { products: lacking.map(({ id: productId, name }) => ({ id: productId, name })) });
+        }
+      }
+      if (body.active === false && current.active) {
+        const active = products.filter((one) => one.category_id === id && one.active).length;
+        if (active > 0) return conflict("This category is still used by active items, so it can't be retired", "in_use", { used_by: { products: active } });
+      }
+      if (typeof body.name === "string") current.name = body.name.trim();
+      if (body.required_measures !== undefined) current.required_measures = [...(body.required_measures as MeasureType[])];
+      if (typeof body.active === "boolean") current.active = body.active;
+      return { ok: true, body: categoryView(current) };
+    },
+
+    /**
+     * `PUT /workflow/categories/{id}/workflow` (`workflows.service.ts:316-333`): the workflow a category's products go
+     * through. An unknown category or workflow is a 404. When the new workflow's priced steps differ from the current one's
+     * and the caller lacks `pricing.write`, a 403 `pricing_permission_required` names those steps. The workflows store
+     * reads its categories from here, so it shows the change.
+     */
+    setCategoryWorkflow(id: string, workflowId: unknown, permissions: readonly string[]): Answer<{ category_id: string; workflow_id: string }> {
+      const errors: FieldError[] = [];
+      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
+      if (!isUuid(workflowId)) errors.push({ path: "workflow_id", message: "Invalid UUID" });
+      if (errors.length > 0 || !isUuid(workflowId)) return invalid(errors);
+      const current = categories.find((one) => one.id === id);
+      if (!current) return notFound("Category not found");
+      const link = required(workflowLink ?? undefined, "workflows store");
+      const name = link.workflowName(workflowId);
+      if (name === null) return notFound("Workflow not found");
+
+      const changed = link.pricedStepChanges(current.workflow?.id ?? null, workflowId);
+      if (changed.length > 0 && !permissions.includes("pricing.write")) {
+        return {
+          ok: false,
+          status: 403,
+          detail: "Changing what customers are charged needs pricing.write",
+          code: "pricing_permission_required",
+          extensions: { steps: changed },
+        };
+      }
+      current.workflow = { id: workflowId, name };
+      return { ok: true, body: { category_id: id, workflow_id: workflowId } };
     },
 
     /**

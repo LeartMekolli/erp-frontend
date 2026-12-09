@@ -30,7 +30,7 @@ import { createPricingStore } from "./pricing";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
-import { createWorkflowsStore, optionValueLookup, type SopFiles } from "./workflows";
+import { categoryReader, createWorkflowsStore, optionValueLookup, type SopFiles } from "./workflows";
 
 /** What erp-api's login and refresh answer (`session.service.ts:22-26`). */
 export interface SessionTokens {
@@ -222,7 +222,13 @@ export function createFakeState(now: () => number = Date.now) {
     },
     sopFiles,
     optionValueLookup(catalogItems),
+    categoryReader(catalogItems),
   );
+  /** The catalog's categories name their workflow, and moving one is checked against the workflows' priced steps. */
+  catalogItems.connectWorkflows({
+    workflowName: (id) => workflows.workflowName(id),
+    pricedStepChanges: (fromId, toId) => workflows.pricedStepChanges(fromId, toId),
+  });
 
   /** Prices the workflows store's own step type records, so a step priced here is priced there too. */
   const pricing = createPricingStore(workflows.stepTypeRecords, catalogItems);
