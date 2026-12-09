@@ -48,9 +48,10 @@ describe("WorkflowsPage", () => {
 
     const cast = within(row("Cast metal parts"));
     expect(cast.getByText("None yet")).toBeInTheDocument();
-    expect(cast.getByText("Nothing yet")).toBeInTheDocument();
     expect(cast.getByText("Not saved yet")).toBeInTheDocument();
-    expect(cast.getByText("Not used")).toBeInTheDocument();
+    // The Cast metal parts category goes through it, so it is in use: the name is in the link and in the "Used in" column.
+    expect(cast.getAllByText("Cast metal parts")).toHaveLength(2);
+    expect(cast.getByText("In use")).toBeInTheDocument();
 
     expect(screen.getByText("2 workflows")).toBeInTheDocument();
   });

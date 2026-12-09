@@ -71,9 +71,10 @@ export function useWorkflows() {
   });
 }
 
-/** One workflow with the steps of its current version (`null` before the first save). 404 for an unknown id. */
-export function useWorkflow(id: string) {
+/** One workflow with the steps of its current version (`null` before the first save). 404 for an unknown id. `enabled` is false to hold the read back until it is needed. */
+export function useWorkflow(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: workflowKeys.one(id),
     queryFn: async (): Promise<WorkflowDetail> => {
       const { data, error, response } = await api.GET("/workflow/workflows/{id}", { params: { path: { id } } });

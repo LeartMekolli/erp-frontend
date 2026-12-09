@@ -5,7 +5,24 @@ import type { FeedMetal, Material, OptionRule, Product, Unit } from "@/lib/api/s
 import { UNITS } from "../../../test/fake-erp-api/catalog-items";
 import { fakeState } from "../../../test/fake-erp-api/state";
 
-import { DIMENSION_LABEL, factorLine, inUseGroups, MODEL_TYPE, measureWords, priceFrom, priceText, ruleText, sizingText, statusWords, usageText } from "./words";
+import {
+  bringBackBlockedText,
+  DIMENSION_LABEL,
+  factorLine,
+  inUseGroups,
+  MODEL_TYPE,
+  measureWords,
+  openTakenLabel,
+  priceFrom,
+  priceText,
+  ruleLine,
+  ruleSentence,
+  ruleText,
+  sizingText,
+  statusWords,
+  takenText,
+  usageText,
+} from "./words";
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
 const TWO_HOURS_AGO = new Date(NOW.getTime() - 2 * 3_600_000).toISOString();
@@ -186,22 +203,29 @@ describe("sizingText", () => {
 });
 
 describe("ruleText", () => {
-  const names: Record<string, string> = { a: "Polished", b: "Raw" };
-  const nameOf = (id: string) => names[id] ?? "a removed value";
-  const rule = (kind: OptionRule["kind"], targets: string[]): OptionRule => ({
+  const polished = { id: "a", name: "Polished", active: true };
+  const raw = { id: "b", name: "Raw", active: true };
+  const rule = (kind: OptionRule["kind"], targets: OptionRule["targets"]): OptionRule => ({
     id: "10000000-0000-4000-8000-000000000009",
     kind,
     value_id: "10000000-0000-4000-8000-000000000008",
-    target_value_ids: targets,
+    target_value_ids: targets.map((target) => target.id),
+    value: { id: "10000000-0000-4000-8000-000000000008", name: "Gold 18k", active: true },
+    targets,
   });
 
   it("says a requires rule as only with any one of its targets", () => {
-    expect(ruleText(rule("requires", ["a", "b"]), nameOf)).toBe("Only with Polished or Raw");
-    expect(ruleText(rule("requires", ["a"]), nameOf)).toBe("Only with Polished");
+    expect(ruleText(rule("requires", [polished, raw]))).toBe("Only with Polished or Raw");
+    expect(ruleText(rule("requires", [polished]))).toBe("Only with Polished");
   });
 
   it("says an excludes rule as not with its targets", () => {
-    expect(ruleText(rule("excludes", ["a", "b"]), nameOf)).toBe("Not with Polished or Raw");
+    expect(ruleText(rule("excludes", [polished, raw]))).toBe("Not with Polished or Raw");
+  });
+
+  it("marks a target that is retired", () => {
+    expect(ruleText(rule("requires", [{ ...polished, active: false }]))).toBe("Only with Polished (retired)");
+    expect(ruleText(rule("requires", [{ ...polished, active: false }, raw]))).toBe("Only with Polished (retired) or Raw");
   });
 });
 
@@ -218,9 +242,50 @@ describe("measureWords", () => {
   });
 });
 
+describe("ruleLine, ruleSentence and bringBackBlockedText", () => {
+  const rule: OptionRule = {
+    id: "r1",
+    kind: "requires",
+    value_id: "v1",
+    target_value_ids: ["v2"],
+    value: { id: "v1", name: "Gold 18k", active: true },
+    targets: [{ id: "v2", name: "Polished", active: false }],
+  };
+
+  it("names the value a rule belongs to before its words", () => {
+    expect(ruleLine(rule)).toBe("Gold 18k: Only with Polished (retired)");
+  });
+
+  it("says what a rule will do before it is made", () => {
+    expect(ruleSentence("requires", "Gold 18k", ["Polished"])).toBe("Choosing Gold 18k will need Polished.");
+    expect(ruleSentence("requires", "Gold 18k", ["Polished", "Raw"])).toBe("Choosing Gold 18k will need Polished or Raw.");
+    expect(ruleSentence("excludes", "Polished", ["Raw"])).toBe("Choosing Polished rules out Raw.");
+    expect(ruleSentence("excludes", "Polished", ["Raw", "Satin", "Matte"])).toBe("Choosing Polished rules out Raw, Satin and Matte.");
+    expect(ruleSentence("excludes", "Polished", [])).toBe("");
+  });
+
+  it("says which rules stop something coming back", () => {
+    expect(bringBackBlockedText("Finish", [rule])).toBe("Finish can't come back yet: Gold 18k: Only with Polished (retired). Bring back what these rules need first.");
+  });
+});
+
 describe("factorLine", () => {
   it("says what one of the unit equals in its base unit", () => {
     expect(factorLine("Pennyweight", "1.55517384", gram)).toBe("1 pennyweight = 1.55517384 g");
+  });
+});
+
+describe("takenText and openTakenLabel", () => {
+  it("say an active item exists and name it on the button", () => {
+    const taken = { name: "Finish", active: true };
+    expect(takenText(taken)).toBe("Finish already exists.");
+    expect(openTakenLabel(taken)).toBe("Open Finish");
+  });
+
+  it("say a retired item exists, retired, and offer Open it", () => {
+    const taken = { name: "Engraving", active: false };
+    expect(takenText(taken)).toBe("Engraving already exists, retired.");
+    expect(openTakenLabel(taken)).toBe("Open it");
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 
-import { useOptionGroups } from "@/lib/new-order/queries";
+import { useOptionGroups } from "@/lib/catalog/queries";
 import type { RunRule } from "@/lib/workflows/draft";
 import { runsText } from "@/lib/workflows/words";
 
@@ -110,7 +110,7 @@ function RunsValues({
   disabled: boolean;
   onToggle: (value: { id: string; name: string }) => void;
 }) {
-  const groups = useOptionGroups();
+  const groups = useOptionGroups(false);
   return (
     <>
       <p className="text-ink-2">{mode === "chosen" ? "Pick the values that make this step run." : "Pick the values that make this step be skipped."}</p>

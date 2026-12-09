@@ -4,14 +4,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isApiProblem } from "@/lib/api/problem";
 import { pricingKeys } from "@/lib/pricing/queries";
+import { workflowKeys } from "@/lib/workflows/queries";
 
-import { FAKE_API_URL, STAFF } from "../../../test/fake-erp-api/seed";
+import { CAST_CATEGORY_ID, FINISH_GROUP_ID, GOLD_ID, GOLD_NEEDS_POLISHED_RULE_ID, RAW_ID, SATIN_ID } from "../../../test/fake-erp-api/catalog-items";
+import { WORKFLOW } from "../../../test/fake-erp-api/production";
+import { FAKE_API_URL, STAFF, WORKFLOW_EDITOR } from "../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../test/fake-erp-api/state";
 import { server } from "../../../test/msw";
 import { renderHookAs, testQueryClient } from "../../../test/render";
 
 import { inUseOf } from "./conflicts";
-import { catalogKeys, useFeedMetals, useMaterialsList, useMetalHistory, useUnitsList, useUpdateMaterial, type MaterialsView } from "./queries";
+import {
+  catalogKeys,
+  useCreateRule,
+  useDeleteRule,
+  useFeedMetals,
+  useMaterialsList,
+  useMetalHistory,
+  useOptionGroups,
+  useSetCategoryWorkflow,
+  useUnitsList,
+  useUpdateCategory,
+  useUpdateGroup,
+  useUpdateMaterial,
+  useUpdateValue,
+  type MaterialsView,
+} from "./queries";
 
 afterEach(() => {
   server.events.removeAllListeners();
@@ -158,5 +176,118 @@ describe("the units list", () => {
     const asked = requests.find((request) => new URL(request.url).pathname === "/catalog/units")!;
     expect(new URL(asked.url).searchParams.get("include_retired")).toBeNull();
     expect(result.current.data!.find((unit) => unit.name === "Pennyweight")).toBeDefined();
+  });
+});
+
+describe("the option groups", () => {
+  const valueIds = (groups: { values: { id: string }[] }[] | undefined) => (groups ?? []).flatMap((group) => group.values.map((value) => value.id));
+
+  it("leaves out retired values unless asked, and sends no include_retired", async () => {
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useOptionGroups(false));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(valueIds(result.current.data)).not.toContain(SATIN_ID);
+    const asked = requests.find((request) => new URL(request.url).pathname === "/catalog/option-groups")!;
+    expect(new URL(asked.url).searchParams.get("include_retired")).toBeNull();
+  });
+
+  it("keeps them when asked for retired ones", async () => {
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useOptionGroups(true));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(valueIds(result.current.data)).toContain(SATIN_ID);
+    const asked = requests.find((request) => new URL(request.url).pathname === "/catalog/option-groups")!;
+    expect(new URL(asked.url).searchParams.get("include_retired")).toBe("true");
+  });
+});
+
+describe("the option rules", () => {
+  it("sends a new rule with an Idempotency-Key", async () => {
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useCreateRule());
+    await act(async () => {
+      await result.current.mutateAsync({ kind: "excludes", value_id: GOLD_ID, target_value_ids: [RAW_ID] });
+    });
+    const posts = requests.filter((request) => request.method === "POST" && new URL(request.url).pathname === "/catalog/option-rules");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.headers.get("idempotency-key")).toBeTruthy();
+    expect(await posts[0]!.json()).toEqual({ kind: "excludes", value_id: GOLD_ID, target_value_ids: [RAW_ID] });
+  });
+
+  it("marks the rules stale when one is deleted", async () => {
+    const client = testQueryClient();
+    client.setQueryData(catalogKeys.rules(), []);
+    expect(client.getQueryState(catalogKeys.rules())?.isInvalidated).toBe(false);
+    const { result } = renderHookAs(STAFF, () => useDeleteRule(), client);
+    await act(async () => {
+      await result.current.mutateAsync(GOLD_NEEDS_POLISHED_RULE_ID);
+    });
+    expect(client.getQueryState(catalogKeys.rules())?.isInvalidated).toBe(true);
+  });
+});
+
+describe("renaming what workflows name", () => {
+  /** The queries marked stale while `change` runs. */
+  async function invalidatedBy<T>(hook: () => T, change: (hook: T) => Promise<unknown>) {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHookAs(STAFF, hook, client);
+    await act(async () => {
+      await change(result.current);
+    });
+    return invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+  }
+
+  it("marks the workflows stale when a value is renamed", async () => {
+    const keys = await invalidatedBy(
+      () => useUpdateValue(),
+      (update) => update.mutateAsync({ id: GOLD_ID, body: { name: "Gold 22k" } }),
+    );
+    expect(keys).toContainEqual(workflowKeys.all);
+    expect(keys).toContainEqual(catalogKeys.all);
+  });
+
+  it("marks the workflows stale when a group is renamed", async () => {
+    const keys = await invalidatedBy(
+      () => useUpdateGroup(),
+      (update) => update.mutateAsync({ id: FINISH_GROUP_ID, body: { name: "Surface" } }),
+    );
+    expect(keys).toContainEqual(workflowKeys.all);
+    expect(keys).toContainEqual(catalogKeys.all);
+  });
+
+  it("marks the workflows stale when a category is renamed", async () => {
+    const keys = await invalidatedBy(
+      () => useUpdateCategory(),
+      (update) => update.mutateAsync({ id: CAST_CATEGORY_ID, body: { name: "Cast parts" } }),
+    );
+    expect(keys).toContainEqual(workflowKeys.all);
+    expect(keys).toContainEqual(catalogKeys.all);
+  });
+});
+
+describe("a category's workflow", () => {
+  it("rejects with the 403 problem as it is, naming the steps, when the person may not change prices", async () => {
+    const { result } = renderHookAs(WORKFLOW_EDITOR, () => useSetCategoryWorkflow());
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_CATEGORY_ID, workflowId: WORKFLOW.id }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const error = result.current.error;
+    expect(isApiProblem(error) && [error.status, error.code]).toEqual([403, "pricing_permission_required"]);
+    expect(error).toMatchObject({ steps: ["finish", "print"] });
+  });
+
+  it("marks the Catalog, Pricing and the workflows stale when it succeeds", async () => {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHookAs(STAFF, () => useSetCategoryWorkflow(), client);
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_CATEGORY_ID, workflowId: WORKFLOW.id });
+    });
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+    expect(keys).toContainEqual(workflowKeys.all);
+    expect(keys).toContainEqual(catalogKeys.all);
+    expect(keys).toContainEqual(pricingKeys.all);
   });
 });

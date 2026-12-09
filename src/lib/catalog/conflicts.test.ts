@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ApiProblem } from "@/lib/api/problem";
 
-import { inUseOf, measureMissingOf, nameTakenOf, retiredOf } from "./conflicts";
+import { blockingRulesOf, brokenRulesOf, inUseOf, measureMissingOf, nameTakenOf, retiredOf, ruleConflictOf } from "./conflicts";
 
 const ID = "a3a3a3a3-0000-4000-8000-000000000003";
 
@@ -63,6 +63,55 @@ describe("retiredOf", () => {
     expect(retiredOf(conflict("material_retired"))).toBeNull();
     expect(retiredOf(conflict("in_use", { path: "x" }))).toBeNull();
     expect(retiredOf({ ...conflict("material_retired", { path: "material_id" }), status: 400 })).toBeNull();
+  });
+});
+
+const RULE = {
+  id: "a7a7a7a7-0000-4000-8000-000000000002",
+  kind: "requires",
+  value_id: "a3a3a3a3-0000-4000-8000-000000000002",
+  target_value_ids: ["a3a3a3a3-0000-4000-8000-000000000004"],
+  value: { id: "a3a3a3a3-0000-4000-8000-000000000002", name: "Gold 18k", active: true },
+  targets: [{ id: "a3a3a3a3-0000-4000-8000-000000000004", name: "Polished", active: true }],
+};
+
+describe("ruleConflictOf", () => {
+  it("reads which refusal it is and the existing rule", () => {
+    expect(ruleConflictOf(conflict("rule_exists", { rule: RULE }))).toEqual({ code: "rule_exists", rule: RULE });
+    expect(ruleConflictOf(conflict("rule_conflict", { rule: RULE }))).toEqual({ code: "rule_conflict", rule: RULE });
+  });
+
+  it("is null without a rule that has its value and targets, for another refusal or another status", () => {
+    expect(ruleConflictOf(conflict("rule_exists"))).toBeNull();
+    expect(ruleConflictOf(conflict("rule_exists", { rule: { id: RULE.id, kind: "requires" } }))).toBeNull();
+    expect(ruleConflictOf(conflict("rule_exists", { rule: { ...RULE, kind: "sometimes" } }))).toBeNull();
+    expect(ruleConflictOf(conflict("in_use", { rule: RULE }))).toBeNull();
+    expect(ruleConflictOf({ ...conflict("rule_exists", { rule: RULE }), status: 400 })).toBeNull();
+    expect(ruleConflictOf(new TypeError("Failed to fetch"))).toBeNull();
+  });
+});
+
+describe("blockingRulesOf", () => {
+  it("reads the rules that stop a retirement, an empty list when only products do", () => {
+    expect(blockingRulesOf(conflict("in_use", { used_by: { products: [] }, rules: [RULE] }))).toEqual([RULE]);
+    expect(blockingRulesOf(conflict("in_use", { used_by: { products: [] }, rules: [] }))).toEqual([]);
+  });
+
+  it("is null without rules, for another refusal or when it isn't a problem", () => {
+    expect(blockingRulesOf(conflict("in_use", { used_by: { products: [] } }))).toBeNull();
+    expect(blockingRulesOf(conflict("rule_targets_retired", { rules: [RULE] }))).toBeNull();
+    expect(blockingRulesOf("in_use")).toBeNull();
+  });
+});
+
+describe("brokenRulesOf", () => {
+  it("reads the rules that can't work once something comes back", () => {
+    expect(brokenRulesOf(conflict("rule_targets_retired", { rules: [RULE] }))).toEqual([RULE]);
+  });
+
+  it("is null for another refusal", () => {
+    expect(brokenRulesOf(conflict("in_use", { rules: [RULE] }))).toBeNull();
+    expect(brokenRulesOf(conflict("rule_targets_retired"))).toBeNull();
   });
 });
 

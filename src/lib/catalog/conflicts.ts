@@ -1,4 +1,5 @@
 import { isApiProblem, type ApiProblem } from "@/lib/api/problem";
+import type { OptionRule } from "@/lib/api/schema-types";
 
 /**
  * Readers for erp-api's Catalog refusals. A refusal with a `code` carries what AMI needs as extension members
@@ -54,6 +55,62 @@ export function retiredOf(error: unknown): { code: string; path: string } | null
   const problem = conflictWith(error, 409, (code) => code.endsWith("_retired"));
   if (!problem || typeof problem.path !== "string" || typeof problem.code !== "string") return null;
   return { code: problem.code, path: problem.path };
+}
+
+const isRef = (value: unknown): value is { id: string; name: string; active: boolean } =>
+  isRecord(value) && typeof value.id === "string" && typeof value.name === "string" && typeof value.active === "boolean";
+
+/** One option rule as erp-api shows it (`value` and `targets` name their values), or null when what came isn't one. */
+function ruleOf(item: unknown): OptionRule | null {
+  if (!isRecord(item)) return null;
+  const { id, kind, value_id: valueId, value, targets, target_value_ids: targetIds } = item;
+  if (typeof id !== "string" || typeof valueId !== "string" || (kind !== "requires" && kind !== "excludes")) return null;
+  if (!isRef(value) || !Array.isArray(targets) || !targets.every(isRef)) return null;
+  if (!Array.isArray(targetIds) || !targetIds.every((one): one is string => typeof one === "string")) return null;
+  return {
+    id,
+    kind,
+    value_id: valueId,
+    target_value_ids: targetIds,
+    value: { id: value.id, name: value.name, active: value.active },
+    targets: targets.map((target) => ({ id: target.id, name: target.name, active: target.active })),
+  };
+}
+
+/**
+ * A rule that can't be made: a 409 `rule_exists` (the same rule is there) or `rule_conflict` (the value would both require and
+ * exclude a target), each with the existing `rule` that stands in the way (`catalog/options.service.ts`, `createRule`).
+ */
+export function ruleConflictOf(error: unknown): { code: "rule_exists" | "rule_conflict"; rule: OptionRule } | null {
+  const problem = conflictWith(error, 409, (code) => code === "rule_exists" || code === "rule_conflict");
+  const rule = ruleOf(problem?.rule);
+  if (!problem || !rule) return null;
+  return { code: problem.code === "rule_exists" ? "rule_exists" : "rule_conflict", rule };
+}
+
+function rulesOfConflict(error: unknown, code: string): OptionRule[] | null {
+  const rules = conflictWith(error, 409, (found) => found === code)?.rules;
+  if (!Array.isArray(rules)) return null;
+  return rules.flatMap((item: unknown) => {
+    const rule = ruleOf(item);
+    return rule ? [rule] : [];
+  });
+}
+
+/**
+ * The rules that stop a value or group being retired: the top-level `rules` of a 409 `in_use` (an empty list when only products
+ * block). Null when the refusal is something else, or has no `rules` at all.
+ */
+export function blockingRulesOf(error: unknown): OptionRule[] | null {
+  return rulesOfConflict(error, "in_use");
+}
+
+/**
+ * The rules that can't work if a value or group comes back: the `rules` of a 409 `rule_targets_retired`, each needing a value
+ * that is retired. Null when the refusal is something else.
+ */
+export function brokenRulesOf(error: unknown): OptionRule[] | null {
+  return rulesOfConflict(error, "rule_targets_retired");
 }
 
 /**
