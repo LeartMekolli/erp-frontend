@@ -17,7 +17,7 @@ import type { Dimension, Unit } from "@/lib/api/schema-types";
 import { nameTakenOf, unitInUseOf } from "@/lib/catalog/conflicts";
 import { decimalProblem } from "@/lib/catalog/decimal";
 import { useCreateUnit, useUpdateUnit } from "@/lib/catalog/queries";
-import { DIMENSION_LABEL, factorLine, usageText } from "@/lib/catalog/words";
+import { DIMENSION_LABEL, factorLine, takenText, usageText } from "@/lib/catalog/words";
 import { useOnline } from "@/lib/query/use-online";
 import { unitSymbol } from "@/lib/pricing/words";
 
@@ -115,7 +115,7 @@ export function UnitDialog({ unit, dimensionBase, onClose }: UnitDialogProps) {
     const taken = nameTakenOf(error, "unit");
     const usedBy = unitInUseOf(error);
     if (isApiProblem(error) && error.status === 409 && error.code === "name_taken") {
-      setProblems({ name: taken ? `${taken.name} already exists${taken.active ? "" : ", retired"}.` : "A unit with this name already exists." });
+      setProblems({ name: taken ? takenText(taken) : "A unit with this name already exists." });
     } else if (usedBy !== null) {
       setProblems({ factor: factorLocked(usedBy) });
     } else if (isApiProblem(error) && error.status === 400 && error.errors?.length) {

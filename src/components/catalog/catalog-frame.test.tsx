@@ -27,10 +27,12 @@ describe("CatalogFrame", () => {
 
     const nav = screen.getByRole("navigation", { name: "Catalog" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Materials", "Units"]);
-    expect(links[0]).toHaveAttribute("href", "/catalog/materials");
-    expect(links[0]).toHaveAttribute("aria-current", "page");
+    expect(links.map((link) => link.textContent)).toEqual(["Categories", "Options", "Materials", "Units"]);
+    expect(links[2]).toHaveAttribute("href", "/catalog/materials");
+    expect(links[2]).toHaveAttribute("aria-current", "page");
+    expect(links[0]).not.toHaveAttribute("aria-current");
     expect(links[1]).not.toHaveAttribute("aria-current");
+    expect(links[3]).not.toHaveAttribute("aria-current");
   });
 
   it("marks Units on /catalog/units", async () => {
