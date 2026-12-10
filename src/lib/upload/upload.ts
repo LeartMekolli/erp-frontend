@@ -10,6 +10,10 @@ type FileResponse = paths["/files/{id}"]["get"]["responses"][200]["content"]["ap
 /** One thing the server measured on a file version (`type`, a decimal string `value`, its `unit`). */
 export type FileMeasure = FileResponse["versions"][number]["measures"][number];
 
+/** The units a design can be drawn in (erp-api `files.service.ts:22`): what a mesh's numbers stand for. */
+export const DECLARED_UNITS = ["mm", "cm", "m", "in"] as const;
+export type DeclaredUnit = (typeof DECLARED_UNITS)[number];
+
 /** Where a file goes: a staff file of some kind, or a photo a workshop owns. */
 export type UploadTarget =
   | {

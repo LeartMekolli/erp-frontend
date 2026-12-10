@@ -13,7 +13,7 @@ import { fakeState } from "../../../test/fake-erp-api/state";
 import { setWide } from "../../../test/media";
 import { server } from "../../../test/msw";
 import { renderAs } from "../../../test/render";
-import { settle } from "../../../test/wait";
+import { REAL_UPLOAD, settle } from "../../../test/wait";
 
 import { LeaveDialog } from "./leave-dialog";
 import { NewOrderPage } from "./new-order-page";
@@ -326,7 +326,7 @@ describe("NewOrderPage", () => {
       await userEvent.type(await screen.findByRole("textbox", { name: "Size" }), "1");
 
       await userEvent.upload(screen.getByLabelText("Upload a model"), stl());
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
       const getPrice = screen.getByRole("button", { name: "Get price" });
       await waitFor(() => expect(getPrice).toHaveAttribute("aria-disabled", "false"));
       await userEvent.click(getPrice);
@@ -337,7 +337,7 @@ describe("NewOrderPage", () => {
       expect(getPrice).toHaveAttribute("aria-disabled", "true");
 
       // Measured, the new model is another body: the old price stays gone until staff ask again.
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
       expect(screen.queryByText("Unit price")).not.toBeInTheDocument();
       await waitFor(() => expect(getPrice).toHaveAttribute("aria-disabled", "false"));
     },
@@ -475,7 +475,7 @@ describe("NewOrderPage", () => {
       await chooseProduct("Cast ring");
       await userEvent.type(await screen.findByRole("textbox", { name: "Size" }), "1");
       await userEvent.upload(screen.getByLabelText("Upload a model"), new File(["solid ring"], "ring.stl", { type: "model/stl" }));
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
       await getPrice();
 
       await userEvent.click(await screen.findByRole("button", { name: "Change address" }));
@@ -507,7 +507,7 @@ describe("NewOrderPage", () => {
       await chooseProduct("Cast ring");
       expect(await screen.findByRole("textbox", { name: "Size" })).toHaveValue("");
       // Measuring takes a few polls, a second apart at first.
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Get price" })).toHaveAttribute("aria-disabled", "true");
 
       // Priced for Mira with the model: the quote carries a version, and it's hers, not Luna's.
@@ -546,7 +546,7 @@ describe("NewOrderPage", () => {
       await chooseProduct("Cast ring");
       await userEvent.upload(screen.getByLabelText("Upload a model"), new File(["solid ring"], "ring.stl", { type: "model/stl" }));
       // Measuring takes a few polls, a second apart at first.
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
 
       await chooseProduct("Gift set");
       await chooseProduct("Cast ring");
@@ -578,7 +578,7 @@ describe("NewOrderPage", () => {
       await chooseProduct("Cast ring");
       expect(await screen.findByRole("textbox", { name: "Size" })).toHaveValue("");
       // Measuring takes a few polls, a second apart at first.
-      expect(await screen.findByText("Ready", {}, { timeout: 4_000 })).toBeInTheDocument();
+      expect(await screen.findByText("Ready", {}, REAL_UPLOAD)).toBeInTheDocument();
 
       // Two uploads started, the second one for Mira.
       const started = (await postedTo(requests, "/files")) as { customer_id?: string }[];

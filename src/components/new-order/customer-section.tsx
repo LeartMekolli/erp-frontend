@@ -9,7 +9,8 @@ import { useFormContext, useFormState, useWatch } from "react-hook-form";
 import { CreatedNotice } from "@/components/customers/created-notice";
 import { LoadFailure } from "@/components/data/load-failure";
 import { CustomerInitials } from "@/components/orders/customer-initials";
-import { MAX_SEARCH_LENGTH, useSearch } from "@/components/shell/command/use-search";
+import { useCustomerSearch } from "@/components/shell/command/use-customer-search";
+import { MAX_SEARCH_LENGTH } from "@/components/shell/command/use-search";
 import { Button } from "@/components/ui/button";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import type { CreatedCustomer, Customer, SentInvitation } from "@/lib/api/schema-types";
@@ -81,7 +82,7 @@ export function CustomerSection({
   const [madeHere, setMadeHere] = useState<string | null>(null);
   const mayCreate = useCan("customer.write");
   const client = useQueryClient();
-  const search = useSearch(text);
+  const found = useCustomerSearch(text, open);
   const customer = useCustomer(pickedId);
   const loaded = customer.data;
   const candidate = useCustomer(asking);
@@ -201,12 +202,7 @@ export function CustomerSection({
   }
 
   const chosen = loaded?.status === "active" && loaded.id === customerId ? loaded : null;
-  const trimmed = text.trim();
-  const listing = open && trimmed !== "";
-  const customers = search.data?.customers ?? [];
-  const searchFailed = listing && search.isError && search.settled;
-  const searching = listing && !searchFailed && (!search.settled || !search.data);
-  const noMatch = listing && !searchFailed && !searching && customers.length === 0;
+  const { search, trimmed, customers, failed: searchFailed, searching, noMatch, active: listing } = found;
 
   return (
     <div className="flex flex-col">

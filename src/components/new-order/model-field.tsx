@@ -8,13 +8,13 @@ import { UploadStatus } from "@/components/data/upload-status";
 import { Button } from "@/components/ui/button";
 import type { CatalogProduct } from "@/lib/api/schema-types";
 import type { NewOrderValues } from "@/lib/new-order/form";
-import { fileSize, modelMeasures } from "@/lib/new-order/model";
+import { fileSize } from "@/lib/new-order/model";
+import { modelMeasures } from "@/lib/upload/measures";
+import { DECLARED_UNITS } from "@/lib/upload/upload";
 
 import { COPY } from "./copy";
 import { Panel } from "./panel";
 import type { useModel } from "./use-model";
-
-const UNITS = ["mm", "cm", "m", "in"] as const;
 
 type Model = Pick<ReturnType<typeof useModel>, "held" | "upload" | "readyVersionId" | "measures" | "waitingForCustomer" | "canUpload" | "choose" | "remove">;
 
@@ -128,7 +128,7 @@ export function ModelCard({ model, product, reasons = [] }: { model: Model; prod
             {/* Native radios, so the arrow keys move between units. The unit is baked into the uploaded
                 version; `useModel` uploads the held file again when it changes. */}
             <div role="radiogroup" aria-labelledby={unitLabelId} className="inline-flex rounded-full border border-line p-0.5">
-              {UNITS.map((value) => (
+              {DECLARED_UNITS.map((value) => (
                 <label key={value} className="relative">
                   <input type="radio" value={value} {...unit} className="peer sr-only" />
                   <span className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-medium text-ink-2 peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-violet peer-disabled:cursor-not-allowed peer-disabled:opacity-50">

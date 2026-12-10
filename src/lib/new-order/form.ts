@@ -11,6 +11,7 @@ import type {
   QuoteRefusal,
 } from "@/lib/api/schema-types";
 import { canonical } from "@/lib/query/use-api-mutation";
+import type { DeclaredUnit } from "@/lib/upload/upload";
 
 /** Up to this many values an option shows as radios; above it, a select. */
 export const RADIO_LIMIT = 6;
@@ -29,7 +30,7 @@ export interface NewOrderValues {
   options: Record<string, string>;
   size: string;
   quantity: string;
-  declaredUnit: "mm" | "cm" | "m" | "in";
+  declaredUnit: DeclaredUnit;
   speed: string;
   /** `null` is the customer's saved address. */
   address: Address | null;
