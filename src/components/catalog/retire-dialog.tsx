@@ -26,6 +26,8 @@ export interface RetireDialogProps {
   blocking?: readonly string[];
   /** The retirement is on its way. */
   busy?: boolean;
+  /** Where focus goes when the dialog closes, for a dialog opened from a menu item (nothing for Radix to hand focus back to). */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -33,14 +35,14 @@ export interface RetireDialogProps {
  * names what, grouped, and has only a way out: nothing has changed. Keep is the main button and comes first; closing the
  * dialog any other way keeps it too.
  */
-export function RetireDialog({ open, name, kind, onConfirm, onClose, refusal, rules = null, blocking, busy = false }: RetireDialogProps) {
+export function RetireDialog({ open, name, kind, onConfirm, onClose, refusal, rules = null, blocking, busy = false, onCloseAutoFocus }: RetireDialogProps) {
   // `used_by` has its own count of rules when the rules come named, so that key goes; so does any list that doesn't block.
   const shown = refusal === null ? {} : Object.fromEntries(Object.entries(refusal).filter(([key]) => (rules === null || key !== "rules") && (blocking === undefined || blocking.includes(key))));
   // Each rule is a line of its own: a rule holds "or" lists, so rules joined into one line would run together.
   const lines = [...inUseGroups(shown).map((group) => `${group.title}: ${group.names.join(", ")}`), ...(rules ?? []).map((rule) => `Rule: ${ruleLine(rule)}`)];
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus}>
         {refusal === null ? (
           <>
             <DialogHeader>

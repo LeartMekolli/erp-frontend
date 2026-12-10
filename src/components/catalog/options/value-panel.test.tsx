@@ -8,6 +8,7 @@ import { useOptionGroups, useOptionRules } from "@/lib/catalog/queries";
 
 import {
   BRASS_ID,
+  CAST_RING_ID,
   FINISH_GROUP_ID,
   GOLD_ID,
   GOLD_NEEDS_POLISHED_RULE_ID,
@@ -24,6 +25,12 @@ import { renderAs } from "../../../../test/render";
 
 import { ValuePanel } from "./value-panel";
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
+  usePathname: () => "/catalog/options",
+}));
+
 interface Sent {
   method: string;
   path: string;
@@ -36,6 +43,7 @@ const sent: Sent[] = [];
 
 beforeEach(() => {
   setScreenWidth(1280);
+  navigation.push.mockClear();
   sent.length = 0;
   server.events.on("request:start", ({ request }) => {
     const path = new URL(request.url).pathname;
@@ -74,13 +82,11 @@ describe("ValuePanel", () => {
     expect(screen.queryByText("polished")).not.toBeInTheDocument();
   });
 
-  // Products have no page until Part 3, so a product is named, not linked.
-  it("names the products that offer it, without a link to a page that doesn't exist yet", async () => {
+  it("links the products that offer it to their pages", async () => {
     renderAs(STAFF, <Host initial={POLISHED_ID} />);
     await heading("Polished");
     const offered = within(screen.getByRole("heading", { name: "Offered by" }).closest("section")!);
-    expect(offered.getByText("Cast ring")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Cast ring" })).not.toBeInTheDocument();
+    expect(offered.getByRole("link", { name: "Cast ring" })).toHaveAttribute("href", `/catalog/${CAST_RING_ID}`);
   });
 
   it("says when no product offers it and no rule belongs to it", async () => {
@@ -277,6 +283,27 @@ describe("ValuePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: "Discard changes to Polished?" })).getByRole("button", { name: "Keep editing" }));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Polished!");
+  });
+
+  describe("a click on a product's link while the panel holds changes", () => {
+    it("asks first, and Keep editing keeps the change and goes nowhere", async () => {
+      renderAs(STAFF, <Host initial={POLISHED_ID} />);
+      await heading("Polished");
+      await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "!");
+      await userEvent.click(screen.getByRole("link", { name: "Cast ring" }));
+      await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Keep editing" }));
+      expect(navigation.push).not.toHaveBeenCalled();
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Polished!");
+    });
+
+    it("goes to the product on Leave", async () => {
+      renderAs(STAFF, <Host initial={POLISHED_ID} />);
+      await heading("Polished");
+      await userEvent.type(screen.getByRole("textbox", { name: "Name" }), "!");
+      await userEvent.click(screen.getByRole("link", { name: "Cast ring" }));
+      await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+      expect(navigation.push).toHaveBeenCalledWith(`/catalog/${CAST_RING_ID}`);
+    });
   });
 
   it("is read only without catalog.write: the facts, and no Save, Retire, Add rule or Remove", async () => {

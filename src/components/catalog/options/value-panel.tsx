@@ -1,11 +1,13 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { OFFLINE } from "@/components/auth/copy";
 import { Field } from "@/components/auth/field";
 import { LeaveDialog } from "@/components/new-order/leave-dialog";
+import { useLeaveGuard } from "@/components/new-order/use-leave-guard";
 import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/side-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +20,7 @@ import { bringBackBlockedText, openTakenLabel, ruleText, takenText } from "@/lib
 import { useOnline } from "@/lib/query/use-online";
 
 import { DiscardDialog } from "../../steps/discard-dialog";
+import { GuardDialog } from "../guard-dialog";
 import { RetireDialog } from "../retire-dialog";
 
 import { AddRule } from "./add-rule";
@@ -159,6 +162,8 @@ function Editor({
   };
   const changed = Object.keys(body).length > 0;
   const busy = update.isPending;
+  // "Offered by" links to the products, and the tabs and sidebar stay clickable behind a wide panel: a click on one asks first.
+  const guard = useLeaveGuard(changed);
 
   function requestClose() {
     if (changed) setPending({ kind: "close" });
@@ -376,6 +381,7 @@ function Editor({
           else onClose();
         }}
       />
+      <GuardDialog guard={guard.dialog} />
       <RetireDialog
         open={retiring}
         name={value.name}
@@ -469,7 +475,7 @@ function Rules({
   );
 }
 
-/** The products that offer the value, by name. Products have no page yet, so they aren't links until the products page ships. */
+/** The products that offer the value, by name, each a link to its page (`/catalog/{id}`). */
 function OfferedBy({ value }: { value: OptionValue }) {
   const products = value.used_by.products;
   return (
@@ -481,7 +487,9 @@ function OfferedBy({ value }: { value: OptionValue }) {
         <ul className="flex flex-col">
           {products.map((product) => (
             <li key={product.id} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-line py-2 text-sm last:border-b-0">
-              <span className="font-medium text-ink [overflow-wrap:anywhere]">{product.name}</span>
+              <Link href={`/catalog/${product.id}`} className="font-medium text-ink underline-offset-4 hover:underline [overflow-wrap:anywhere]">
+                {product.name}
+              </Link>
               {!product.active && <span className="text-caption text-ink-2">Retired</span>}
             </li>
           ))}

@@ -41,13 +41,15 @@ export interface NameDialogProps {
   /** What the last send was refused for. It shows only while the name is the one that was sent, so changing the name clears it. */
   refusal: NameRefusal | null;
   onClose: () => void;
+  /** Where focus goes when the dialog closes, for a dialog opened from a menu item (nothing for Radix to hand focus back to). */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
  * The small dialog for a name: New option group, Rename, Add value. A full-screen sheet on a phone. Nothing is sent before
  * the button; a taken name is told under the field, with a way to open the one that has it.
  */
-export function NameDialog({ title, label, initial, submit, hint, extra, onSubmit, refusal, onClose }: NameDialogProps) {
+export function NameDialog({ title, label, initial, submit, hint, extra, onSubmit, refusal, onClose, onCloseAutoFocus }: NameDialogProps) {
   const id = useId();
   const online = useOnline();
   const sending = useRef(false);
@@ -86,6 +88,7 @@ export function NameDialog({ title, label, initial, submit, hint, extra, onSubmi
         // "Open it" moves focus to the group or value it opens: the dialog mustn't hand it back to the button that opened the dialog.
         onCloseAutoFocus={(event) => {
           if (leaving.current) event.preventDefault();
+          else onCloseAutoFocus?.(event);
         }}
       >
         <DialogTitle className="text-[17px] font-semibold [overflow-wrap:anywhere]">{title}</DialogTitle>

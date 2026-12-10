@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OFFLINE } from "@/components/auth/copy";
 import { LoadFailure } from "@/components/data/load-failure";
 import { LeaveDialog } from "@/components/new-order/leave-dialog";
+import { useLeaveGuard } from "@/components/new-order/use-leave-guard";
 import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/side-panel";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/error-message";
@@ -22,6 +23,7 @@ import { useOnline } from "@/lib/query/use-online";
 import { useNow } from "@/lib/use-now";
 
 import { DiscardDialog } from "../../steps/discard-dialog";
+import { GuardDialog } from "../guard-dialog";
 import { RetireDialog } from "../retire-dialog";
 
 import { MaterialFields } from "./material-fields";
@@ -181,6 +183,8 @@ function Editor({
   const [justSaved, setJustSaved] = useState(false);
 
   const changed = material === null ? JSON.stringify(draft) !== JSON.stringify(materialDraftOf(null)) : Object.keys(updateBody(draft, material)).length > 0;
+  // Used by sits under the fields with links to the products: a click on one, or on the tabs and sidebar behind a wide panel, asks first.
+  const guard = useLeaveGuard(changed);
   const busy = create.isPending || update.isPending;
   const title = material === null ? "New material" : material.name;
   const unitMap = new Map((units.data ?? []).map((unit) => [unit.key, unit]));
@@ -397,6 +401,7 @@ function Editor({
           else onClose();
         }}
       />
+      <GuardDialog guard={guard.dialog} />
       <RetireDialog
         open={retiring}
         name={title}
@@ -520,11 +525,11 @@ function SetByHand({ material, units, canOverride }: { material: Material; units
   );
 }
 
-/** What uses the material, by name. Products have no page yet, so they aren't links until the products page ships. */
+/** What uses the material, by name. A product opens its page, `/catalog/{id}`; the others have no page to open. */
 function UsedBy({ material }: { material: Material }) {
   const used = material.used_by;
   const rows: { key: string; name: string; kind: string; active: boolean; href?: string }[] = [
-    ...used.products.map((one) => ({ ...one, key: `p-${one.id}`, kind: "Product" })),
+    ...used.products.map((one) => ({ ...one, key: `p-${one.id}`, kind: "Product", href: `/catalog/${one.id}` })),
     ...used.option_values.map((one) => ({ ...one, key: `o-${one.id}`, kind: "Option value" })),
     ...used.step_types.map((one) => ({ ...one, key: `s-${one.id}`, kind: "Step price" })),
     ...used.partners.map((one) => ({ ...one, key: `w-${one.id}`, kind: "Partner" })),

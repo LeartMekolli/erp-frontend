@@ -6,7 +6,7 @@ export interface DiscardDialogProps {
   open: boolean;
   /** The saved name of the step, defect or material being left; null for a new one that was never saved. */
   name: string | null;
-  kind: "step" | "defect" | "material" | "value" | "category";
+  kind: "step" | "defect" | "material" | "value" | "category" | "section";
   onKeep: () => void;
   onDiscard: () => void;
 }
