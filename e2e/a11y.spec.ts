@@ -761,6 +761,38 @@ test("categories page, its panel and the workflow dialog: accessible and fit the
   await expectAccessibleAndFits(page);
 });
 
+test("products page and the New product dialog: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog");
+  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nameplate", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // New product, with nothing set: Create stays off.
+  await page.getByRole("main").getByRole("button", { name: "New product", exact: true }).click();
+  const fresh = page.getByRole("dialog", { name: "New product", exact: true });
+  await expect(fresh.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+  await expectAccessibleAndFits(page);
+});
+
+test("a product page: accessible and fits the screen, at rest and while a section is edited", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog");
+  await page.getByRole("link", { name: "Nameplate", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Workflow", exact: true }).getByText("Standard production (from the category)")).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Options in its form: the groups, values and defaults as fields.
+  await page.getByRole("button", { name: "Edit options", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Options", exact: true }).getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  // Edit scrolled the form into view and the Products link part-way under the sticky top bar, which axe counts as a target too small.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectAccessibleAndFits(page);
+});
+
 test("partner job tabs: accessible and fits the screen", async ({ page }) => {
   await openPartnerJobs(page);
   await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);

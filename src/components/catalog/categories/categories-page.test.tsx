@@ -99,7 +99,15 @@ describe("CategoriesPage", () => {
   });
 
   it("shows a way to try again when the list can't be loaded", async () => {
-    server.use(http.get(`${FAKE_API_URL}/catalog/categories`, () => HttpResponse.json({ type: "about:blank", title: "Error", status: 500 }, { status: 500 }), { once: true }));
+    // The page also asks for every category (include_retired) at the same moment, so fail only the list on screen, once.
+    let failed = false;
+    server.use(
+      http.get(`${FAKE_API_URL}/catalog/categories`, ({ request }) => {
+        if (failed || new URL(request.url).searchParams.has("include_retired")) return;
+        failed = true;
+        return HttpResponse.json({ type: "about:blank", title: "Error", status: 500 }, { status: 500 });
+      }),
+    );
     renderAs(STAFF, <CategoriesPage />);
     expect(await screen.findByText("Categories couldn’t be loaded.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));

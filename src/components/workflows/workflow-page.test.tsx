@@ -40,7 +40,7 @@ describe("WorkflowPage", () => {
     renderAs(STAFF, <WorkflowPage />);
     expect(await screen.findByRole("heading", { level: 1, name: "Standard production" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByText(/^Version 1 · saved \d{1,2} \w{3} · Used by Printed parts$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Version 1 · saved \d{1,2} \w{3} · Used by Printed parts and 1 product$/)).toBeInTheDocument();
 
     const steps = within(screen.getByRole("region", { name: "Steps" }));
     expect(steps.getAllByRole("listitem")).toHaveLength(4);

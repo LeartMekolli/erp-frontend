@@ -14,6 +14,8 @@ import type {
 } from "@/lib/api/schema-types";
 import { timeAgo } from "@/lib/format/relative";
 import { measureName, unitSymbol } from "@/lib/pricing/words";
+import { modelMeasures } from "@/lib/upload/measures";
+import type { FileMeasure } from "@/lib/upload/upload";
 import { orList } from "@/lib/workflows/words";
 
 /** A product's model type in the Catalog's words, with the line that says what it means. Never `custom` or `ready_made`. */
@@ -80,6 +82,7 @@ export function priceFrom(material: Material, metals: Map<string, FeedMetal> | n
 /** What each `used_by` list is called, for one and for many, and its title when a dialog groups them. */
 const USERS: Record<string, { one: string; many: string; title: string }> = {
   products: { one: "product", many: "products", title: "Products" },
+  assemblies: { one: "assembly", many: "assemblies", title: "Made of parts" },
   option_values: { one: "option value", many: "option values", title: "Option values" },
   step_types: { one: "step price", many: "step prices", title: "Step prices" },
   partners: { one: "partner", many: "partners", title: "Partners" },
@@ -134,6 +137,11 @@ export function inUseGroups(usedBy: Record<string, unknown>): { title: string; n
   return groups;
 }
 
+/** A named size's label. Today erp-api names a size by its `key`; when it sends a `name`, this is the one place to change. */
+export function sizeLabel(size: { key: string }): string {
+  return size.key;
+}
+
 /** How a product is sized: "Not sized", "From 0.5× to 2×", "S 0.8× · M 1× · L 1.25×". Scales are shown as erp-api sent them. */
 export function sizingText(sizing: Product["sizing"]): string {
   switch (sizing.mode) {
@@ -142,8 +150,22 @@ export function sizingText(sizing: Product["sizing"]): string {
     case "range":
       return `From ${sizing.min}× to ${sizing.max}×`;
     case "named":
-      return sizing.sizes.map((size) => `${size.key} ${size.scale}×`).join(" · ");
+      return sizing.sizes.map((size) => `${sizeLabel(size)} ${size.scale}×`).join(" · ");
   }
+}
+
+/**
+ * What a product offers, for the Products list: the names of its option groups in order, then its named sizes' labels:
+ * "Material · S M L". `groupNames` maps a group's id to its name; a group not in it (the groups haven't come) is left out
+ * rather than shown by id. Empty when it offers nothing.
+ */
+export function productOptionsText(product: Pick<Product, "options" | "sizing">, groupNames: ReadonlyMap<string, string>): string {
+  const parts = product.options.flatMap((option) => {
+    const name = groupNames.get(option.group_id);
+    return name === undefined ? [] : [name];
+  });
+  if (product.sizing.mode === "named") parts.push(product.sizing.sizes.map(sizeLabel).join(" "));
+  return parts.join(" · ");
 }
 
 /** An option rule in words: "Only with Polished or Raw" (any one of the targets) or "Not with Polished or Raw". A target that is no longer live says "(retired)". */
@@ -201,9 +223,45 @@ export function measureWords(type: MeasureType): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+/** The measures of a flat file (an image or a document), which the 3D reader has no wording for. */
+const FLAT_MEASURES: ReadonlySet<string> = new Set<MeasureType>(["width", "height", "resolution", "page_count"]);
+
+/**
+ * What the server measured on a file, as lines: "Volume 1,240 mm³", "Size 22 × 18 × 4 mm", "Surface area 1,860 mm²", written as
+ * `modelMeasures` writes them (the new order page's wording), then the flat measures ("Page count 12") as sent. A measure AMI has
+ * no words for is left out rather than shown by its key.
+ */
+export function measureLines(measures: readonly FileMeasure[]): string[] {
+  const { volume, size, surface } = modelMeasures(measures);
+  const lines = [volume && `Volume ${volume}`, size && `Size ${size}`, surface && `Surface area ${surface}`].filter((line): line is string => line !== null);
+  for (const measure of measures) {
+    if (!FLAT_MEASURES.has(measure.type)) continue;
+    const unit = unitSymbol({ key: measure.unit, name: measure.unit, seeded: true });
+    lines.push(`${measureWords(measure.type as MeasureType)} ${measure.value} ${unit}`);
+  }
+  return lines;
+}
+
+/** The measures a category needs that a file lacks, in words ("page count", "size across (x)"), in the order the category lists them. */
+export function missingMeasureWords(required: readonly MeasureType[], measured: readonly { type: string }[]): string[] {
+  return required.filter((type) => !measured.some((one) => one.type === type)).map((type) => measureWords(type).toLowerCase());
+}
+
 /** What a workspace's own unit stands for: "1 pennyweight = 1.55517384 g". The factor is shown as sent. */
 export function factorLine(name: string, factor: string, base: Unit): string {
   return `1 ${name.toLowerCase()} = ${factor} ${unitSymbol(base)}`;
+}
+
+/** Why a product can't come back, by erp-api's `<kind>_retired` code: what it points at that is retired. Null for any other code. */
+export function productBringBackText(name: string, code: string): string | null {
+  const why: Record<string, string> = {
+    category_retired: "its category is retired",
+    material_retired: "its material is retired",
+    option_group_retired: "an option group it offers is retired",
+    option_value_retired: "an option value it offers is retired",
+    product_retired: "a product it is made of is retired",
+  };
+  return why[code] ? `${name} can't come back yet: ${why[code]}. Bring that back or change it first.` : null;
 }
 
 /** A product's status words: Published or Not published, who it is for when private; only Retired once retired. */

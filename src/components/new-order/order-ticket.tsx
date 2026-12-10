@@ -11,7 +11,7 @@ import { useOptionGroups } from "@/lib/catalog/queries";
 import { LOCALE } from "@/lib/format/money";
 import { useFormat } from "@/lib/format/use-format";
 import { optionFields, quantityError, type NewOrderValues } from "@/lib/new-order/form";
-import { modelMeasures } from "@/lib/new-order/model";
+import { modelMeasures } from "@/lib/upload/measures";
 import { useCustomer, useCustomerProducts, useDeliverySpeeds } from "@/lib/new-order/queries";
 import { useOnline } from "@/lib/query/use-online";
 import type { FileMeasure } from "@/lib/upload/upload";

@@ -148,7 +148,7 @@ describe("the Workflows page", () => {
     expect(cells).toHaveLength(2);
     const stacked = within(cells[0]! as HTMLElement);
     expect(stacked.getByRole("link", { name: "Standard production" })).toBeInTheDocument();
-    expect(stacked.getByText("Printed parts")).toBeInTheDocument();
+    expect(stacked.getByText("Printed parts and 1 product")).toBeInTheDocument();
     expect(stacked.getByText("4 steps")).toBeInTheDocument();
     expect(stacked.getByText("In use")).toBeInTheDocument();
   });

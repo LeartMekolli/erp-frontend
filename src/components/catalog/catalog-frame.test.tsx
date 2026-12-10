@@ -27,12 +27,29 @@ describe("CatalogFrame", () => {
 
     const nav = screen.getByRole("navigation", { name: "Catalog" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual(["Categories", "Options", "Materials", "Units"]);
-    expect(links[2]).toHaveAttribute("href", "/catalog/materials");
-    expect(links[2]).toHaveAttribute("aria-current", "page");
-    expect(links[0]).not.toHaveAttribute("aria-current");
-    expect(links[1]).not.toHaveAttribute("aria-current");
-    expect(links[3]).not.toHaveAttribute("aria-current");
+    expect(links.map((link) => link.textContent)).toEqual(["Products", "Categories", "Options", "Materials", "Units"]);
+    expect(links[3]).toHaveAttribute("href", "/catalog/materials");
+    expect(links[3]).toHaveAttribute("aria-current", "page");
+    for (const other of [0, 1, 2, 4]) expect(links[other]).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks Products on /catalog and on a product's page, and not on /catalog/materials", async () => {
+    navigation.pathname = "/catalog";
+    const first = renderAs(STAFF, <CatalogFrame title="Products">body</CatalogFrame>);
+    const nav = await screen.findByRole("navigation", { name: "Catalog" });
+    expect(within(nav).getByRole("link", { name: "Products" })).toHaveAttribute("href", "/catalog");
+    expect(within(nav).getByRole("link", { name: "Products" })).toHaveAttribute("aria-current", "page");
+    first.unmount();
+
+    navigation.pathname = "/catalog/a1a1a1a1-0000-4000-8000-000000000001";
+    const second = renderAs(STAFF, <CatalogFrame title="Cast ring">body</CatalogFrame>);
+    expect(await within(await screen.findByRole("navigation", { name: "Catalog" })).findByRole("link", { name: "Products" })).toHaveAttribute("aria-current", "page");
+    second.unmount();
+
+    navigation.pathname = "/catalog/materials";
+    renderAs(STAFF, <CatalogFrame title="Materials">body</CatalogFrame>);
+    const materials = await screen.findByRole("navigation", { name: "Catalog" });
+    expect(within(materials).getByRole("link", { name: "Products" })).not.toHaveAttribute("aria-current");
   });
 
   it("marks Units on /catalog/units", async () => {

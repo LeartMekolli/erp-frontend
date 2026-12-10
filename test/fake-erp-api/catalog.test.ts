@@ -30,13 +30,14 @@ async function productIds(customerId: string): Promise<string[]> {
 describe("fake erp-api catalog, customers and speeds", () => {
   it("lists only what Luna can see", async () => {
     const ids = await productIds(LUNA_ID);
-    expect(ids).toEqual([CAST_RING_ID, NAMEPLATE_ID, GIFT_SET_ID, LUNA_LOGO_ID]);
+    // Newest first, as erp-api answers.
+    expect(ids).toEqual([LUNA_LOGO_ID, GIFT_SET_ID, NAMEPLATE_ID, CAST_RING_ID]);
     expect(ids).not.toContain(DRAFT_PRODUCT_ID);
   });
 
   it("hides Luna's own product from Mira", async () => {
     const ids = await productIds(MIRA_ID);
-    expect(ids).toEqual([CAST_RING_ID, NAMEPLATE_ID, GIFT_SET_ID]);
+    expect(ids).toEqual([GIFT_SET_ID, NAMEPLATE_ID, CAST_RING_ID]);
   });
 
   it("answers 404 for an unknown customer", async () => {

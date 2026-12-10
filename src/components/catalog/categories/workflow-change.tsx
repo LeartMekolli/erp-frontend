@@ -38,6 +38,8 @@ export interface WorkflowChangeProps {
   extra?: ReactNode;
   /** Without it the workflow is only shown (no `workflow.write`). */
   canChange?: boolean;
+  /** What reads when there is no workflow: "None" by default. */
+  emptyLabel?: string;
 }
 
 /**
@@ -45,12 +47,12 @@ export interface WorkflowChangeProps {
  * what the workflow belongs to: a category or a product hands it the current one and what to do with the pick. Nothing is sent
  * before Save.
  */
-export function WorkflowChange({ current, onSave, notAffected = [], extra, canChange = true }: WorkflowChangeProps) {
+export function WorkflowChange({ current, onSave, notAffected = [], extra, canChange = true, emptyLabel = "None" }: WorkflowChangeProps) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="min-w-0 text-sm font-medium text-ink [overflow-wrap:anywhere]">{current?.name ?? "None"}</p>
+        <p className="min-w-0 text-sm font-medium text-ink [overflow-wrap:anywhere]">{current?.name ?? emptyLabel}</p>
         <div className="flex flex-wrap items-center gap-2">
           {extra}
           {canChange && (

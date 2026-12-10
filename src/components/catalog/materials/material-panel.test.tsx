@@ -15,6 +15,12 @@ import { renderAs, WithMe } from "../../../../test/render";
 
 import { MaterialPanel } from "./material-panel";
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
+  usePathname: () => "/catalog/materials",
+}));
+
 const SILVER = materialId(1);
 const OLD_BRASS = materialId(7);
 
@@ -31,6 +37,7 @@ const sentWith = (method: string) => sent.filter((one) => one.method === method)
 
 beforeEach(() => {
   setScreenWidth(1280);
+  navigation.push.mockClear();
   sent.length = 0;
   server.events.on("request:start", ({ request }) => {
     const path = new URL(request.url).pathname;
@@ -104,15 +111,13 @@ describe("MaterialPanel", () => {
       expect(used.getByText("Option value")).toBeInTheDocument();
     });
 
-    // Products have no page until Part 3, so a product is named, not linked; Task 18 makes it a link to `/catalog/{id}`.
-    it("names a product that fixes the material, without a link to a page that doesn't exist yet", async () => {
+    it("links a product that fixes the material to its page", async () => {
       const silver = fakeState().catalogItems.material(SILVER);
       if (!silver.ok) throw new Error("no Silver 925");
       const withProduct = { ...silver.body, used_by: { ...silver.body.used_by, products: [{ id: CAST_RING_ID, name: "Cast ring", active: true }] } };
       server.use(http.get(`${FAKE_API_URL}/catalog/materials/:id`, () => HttpResponse.json(withProduct)));
       renderAs(STAFF, <Host initial={SILVER} />);
-      expect(await screen.findByText("Cast ring")).toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Cast ring" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: "Cast ring" })).toHaveAttribute("href", `/catalog/${CAST_RING_ID}`);
     });
 
     it("says what the price would be without the hand-set one once it is removed", async () => {
@@ -407,6 +412,37 @@ describe("MaterialPanel", () => {
       await heading("Silver 925");
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Silver 925" })).not.toBeInTheDocument());
+    });
+
+    describe("a click on a link inside AMI while the panel holds changes", () => {
+      /** Silver 925 with a product that fixes it, so Used by has a link, and an edit made to the name. */
+      async function editedWithProductLink() {
+        const silver = fakeState().catalogItems.material(SILVER);
+        if (!silver.ok) throw new Error("no Silver 925");
+        const withProduct = { ...silver.body, used_by: { ...silver.body.used_by, products: [{ id: CAST_RING_ID, name: "Cast ring", active: true }] } };
+        server.use(http.get(`${FAKE_API_URL}/catalog/materials/:id`, () => HttpResponse.json(withProduct)));
+        renderAs(STAFF, <Host initial={SILVER} />);
+        const name = await nameField();
+        await waitFor(() => expect(name).toHaveValue("Silver 925"));
+        await type(name, "Silver 925 plus");
+        return screen.getByRole("link", { name: "Cast ring" });
+      }
+
+      it("asks first, and Keep editing keeps the change and goes nowhere", async () => {
+        const link = await editedWithProductLink();
+        await userEvent.click(link);
+        const ask = await screen.findByRole("dialog", { name: "Leave without saving?" });
+        await userEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+        expect(navigation.push).not.toHaveBeenCalled();
+        expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Silver 925 plus");
+      });
+
+      it("goes to the product on Leave", async () => {
+        const link = await editedWithProductLink();
+        await userEvent.click(link);
+        await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+        expect(navigation.push).toHaveBeenCalledWith(`/catalog/${CAST_RING_ID}`);
+      });
     });
   });
 

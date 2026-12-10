@@ -27,8 +27,10 @@ const sizeProjects: Project[] = SIZES.map(([width, height]) => ({
 
 export default defineConfig({
   testDir: "e2e",
-  // One fake erp-api serves every test and each test starts its data over, so tests run one at a time.
-  fullyParallel: false,
+  // One fake erp-api serves every test and each test starts its data over, so tests run one at a time
+  // (one worker). Each test stands alone, so CI's shards split by test rather than by file and come out
+  // even: by file, the shard that drew a11y.spec.ts ran for 10 minutes while another ran for 2.
+  fullyParallel: true,
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

@@ -144,7 +144,7 @@ for (const size of [375, 768, 1280] as const) {
       await page.getByRole("link", { name: "Standard production", exact: true }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Standard production" })).toBeVisible();
       await expect(page).toHaveURL(WORKFLOW_ADDRESS);
-      await expect(page.getByText(/^Version 1 · saved .* · Used by Printed parts$/)).toBeVisible();
+      await expect(page.getByText(/^Version 1 · saved .* · Used by Printed parts and 1 product$/)).toBeVisible();
       await expect(rows(page)).toHaveCount(4);
       await expect(rowButton(page, "Finish")).toContainText("Partner paid here");
 

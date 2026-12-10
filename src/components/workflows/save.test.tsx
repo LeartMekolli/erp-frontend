@@ -106,7 +106,7 @@ describe("saving a workflow", () => {
 
     expect(await screen.findByText("Saved as version 2. Pieces already in production stay on version 1.")).toBeInTheDocument();
     await waitFor(() => expect(bar()).not.toBeInTheDocument());
-    expect(screen.getByText(/^Version 2 · saved \d{1,2} \w{3} · Used by Printed parts$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Version 2 · saved \d{1,2} \w{3} · Used by Printed parts and 1 product$/)).toBeInTheDocument();
     expect(row("Boxing")).toHaveAttribute("aria-current", "true");
     expect(stepRegion().getByRole("heading", { name: "Boxing" })).toBeInTheDocument();
     await waitFor(() => expect(sent).toHaveLength(1));

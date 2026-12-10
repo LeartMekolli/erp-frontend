@@ -8,7 +8,8 @@ export interface LeaveGuard {
   requestLeave: (href: string) => void;
   /** Turns the guard off for good, then goes to `href`: for when what was entered is saved, such as a placed order. */
   leaveNow: (href: string) => void;
-  dialog: { open: boolean; leave: () => void; stay: () => void };
+  /** `href` is where Leave would go, so a caller can hand that page a note only once Leave is chosen. */
+  dialog: { open: boolean; href: string | null; leave: () => void; stay: () => void };
 }
 
 /** The link a click would follow inside this app, or null for anything the browser should handle itself. */
@@ -80,6 +81,7 @@ export function useLeaveGuard(dirty: boolean): LeaveGuard {
     leaveNow,
     dialog: {
       open: pending !== null,
+      href: pending,
       leave() {
         if (pending === null) return;
         const href = pending;

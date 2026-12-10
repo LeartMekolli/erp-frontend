@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 import { useMe } from "@/components/session/session-gate";
 import { can } from "@/lib/auth/permissions";
-import { CATALOG_PAGES } from "@/lib/catalog/pages";
+import { CATALOG_PAGES, isCurrentCatalogPage } from "@/lib/catalog/pages";
 
 /**
  * The frame every Catalog page sits in: the title with its action, then a row of the Catalog's pages with the current
@@ -27,7 +27,7 @@ export function CatalogFrame({ title, action, children }: { title: string; actio
       </div>
       <nav aria-label="Catalog" className="-mt-1 flex gap-1 overflow-x-auto [scrollbar-width:none]">
         {CATALOG_PAGES.map((page) => {
-          const current = pathname === page.href;
+          const current = isCurrentCatalogPage(page, pathname);
           return (
             <Link
               key={page.href}

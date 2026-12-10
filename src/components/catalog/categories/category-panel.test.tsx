@@ -1,9 +1,12 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetArrivalNotes } from "@/lib/navigation/arrival-note";
+
+import { takeArrivalNote } from "../../../../test/arrival-note";
 import { ASSEMBLY_CATEGORY_ID, CAST_CATEGORY_ID, NAMEPLATE_ID, PRINTED_CATEGORY_ID } from "../../../../test/fake-erp-api/catalog-items";
 import { FAKE_API_URL, PRICING_READER, STAFF, WORKFLOW_EDITOR } from "../../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../../test/fake-erp-api/state";
@@ -12,6 +15,12 @@ import { server } from "../../../../test/msw";
 import { renderAs, WithMe } from "../../../../test/render";
 
 import { CategoryPanel } from "./category-panel";
+
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
+  usePathname: () => "/catalog/categories",
+}));
 
 interface Sent {
   method: string;
@@ -25,6 +34,7 @@ const sentTo = (prefix: string) => sent.filter((one) => one.path.startsWith(pref
 
 beforeEach(() => {
   setScreenWidth(1280);
+  navigation.push.mockClear();
   sent.length = 0;
   server.events.on("request:start", ({ request }) => {
     const path = new URL(request.url).pathname;
@@ -37,6 +47,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  resetArrivalNotes();
   server.events.removeAllListeners();
   vi.unstubAllGlobals();
 });
@@ -77,8 +88,7 @@ describe("CategoryPanel", () => {
       for (const name of ["Size across (x)", "Size across (y)", "Size across (z)"]) expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
 
       const products = within(screen.getByRole("heading", { name: "Products in it" }).closest("section")!);
-      expect(products.getByText("3 products")).toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: /products/ })).not.toBeInTheDocument();
+      expect(products.getByRole("link", { name: "3 products" })).toHaveAttribute("href", "/catalog");
 
       const workflow = within(screen.getByRole("heading", { name: "Workflow" }).closest("section")!);
       expect(workflow.getByText("Standard production")).toBeInTheDocument();
@@ -104,10 +114,31 @@ describe("CategoryPanel", () => {
       expect(within(screen.getByRole("heading", { name: "Workflow" }).closest("section")!).getByText("None")).toBeInTheDocument();
     });
 
-    it("says No products for a category nothing is in", async () => {
+    it("says No products for a category nothing is in, as text and not a link", async () => {
       const id = makeEmpty();
       renderAs(STAFF, <Host initial={id} />);
       expect(await screen.findByText("No products")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "No products" })).not.toBeInTheDocument();
+    });
+
+    it("leaves the category for /catalog on a plain click on its products", async () => {
+      renderAs(STAFF, <Host initial={PRINTED_CATEGORY_ID} />);
+      await heading("Printed parts");
+      const link = screen.getByRole("link", { name: "3 products" });
+      // jsdom can't navigate: the click only leaves the note.
+      link.addEventListener("click", (event) => event.preventDefault());
+      await userEvent.click(link);
+      expect(takeArrivalNote("/catalog")).toEqual({ catalogCategory: PRINTED_CATEGORY_ID });
+    });
+
+    it("leaves no note for a click that opens another tab", async () => {
+      renderAs(STAFF, <Host initial={PRINTED_CATEGORY_ID} />);
+      await heading("Printed parts");
+      const link = screen.getByRole("link", { name: "3 products" });
+      link.addEventListener("click", (event) => event.preventDefault());
+      fireEvent.click(link, { ctrlKey: true });
+      fireEvent.click(link, { metaKey: true });
+      expect(takeArrivalNote("/catalog")).toBeNull();
     });
 
     it("renames, sending only the name", async () => {
@@ -157,6 +188,29 @@ describe("CategoryPanel", () => {
       await click("Cancel");
       await userEvent.click(within(await screen.findByRole("dialog", { name: "Discard changes to Printed parts?" })).getByRole("button", { name: "Discard" }));
       await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Printed parts" })).not.toBeInTheDocument());
+    });
+
+    describe("a click on its products while the panel holds changes", () => {
+      it("asks first, and Keep editing keeps the change, goes nowhere and leaves no note", async () => {
+        renderAs(STAFF, <Host initial={PRINTED_CATEGORY_ID} />);
+        await heading("Printed parts");
+        await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " x");
+        await userEvent.click(screen.getByRole("link", { name: "3 products" }));
+        await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Keep editing" }));
+        expect(navigation.push).not.toHaveBeenCalled();
+        expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Printed parts x");
+        expect(takeArrivalNote("/catalog")).toBeNull();
+      });
+
+      it("goes to /catalog on Leave, with the category's note so the list opens filtered", async () => {
+        renderAs(STAFF, <Host initial={PRINTED_CATEGORY_ID} />);
+        await heading("Printed parts");
+        await userEvent.type(screen.getByRole("textbox", { name: "Name" }), " x");
+        await userEvent.click(screen.getByRole("link", { name: "3 products" }));
+        await userEvent.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave" }));
+        expect(navigation.push).toHaveBeenCalledWith("/catalog");
+        expect(takeArrivalNote("/catalog")).toEqual({ catalogCategory: PRINTED_CATEGORY_ID });
+      });
     });
 
     it("closes with no question when nothing changed", async () => {

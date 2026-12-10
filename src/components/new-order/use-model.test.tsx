@@ -8,6 +8,7 @@ import { FAKE_API_URL, LUNA_ID, MIRA_ID, ORDER_TAKER, STAFF, type FakeUser } fro
 import { fakeState } from "../../../test/fake-erp-api/state";
 import { server } from "../../../test/msw";
 import { renderHookAs } from "../../../test/render";
+import { REAL_UPLOAD, REAL_UPLOAD_TEST_MS } from "../../../test/wait";
 
 import { useModel } from "./use-model";
 
@@ -41,8 +42,8 @@ async function renderModel(user: FakeUser, initial: Args) {
 }
 
 // Measuring takes a few polls a second apart (the fake's), so a run to "done" is slow by nature.
-const done = { timeout: 4_000 };
-const SLOW = 15_000;
+const done = REAL_UPLOAD;
+const SLOW = REAL_UPLOAD_TEST_MS;
 
 describe("useModel", () => {
   it(

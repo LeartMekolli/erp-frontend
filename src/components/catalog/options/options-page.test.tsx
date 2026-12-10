@@ -74,7 +74,7 @@ describe("OptionsPage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Options" })).toBeInTheDocument();
     await screen.findAllByRole("region", { name: "Finish" });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Material", "Finish", "Material"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Metal", "Finish", "Material"]);
   });
 
   it("titles a panel with its group's name and how many products offer it, with Value, Picks material, Rules and Offered by", async () => {
@@ -89,21 +89,21 @@ describe("OptionsPage", () => {
 
   it("shows a rule as a chip on the value it belongs to", async () => {
     renderAs(STAFF, <OptionsPage />);
-    const metal = await panel("Material");
+    const metal = await panel("Metal");
     const gold = rowOf(metal, "Gold 18k");
     expect(await gold.findByText("Only with Polished")).toBeInTheDocument();
     expect(rowOf(metal, "Silver 925").getByText("None", { selector: "span" })).toBeInTheDocument();
   });
 
-  it("tells two groups called Material apart by what their values pick", async () => {
+  it("keeps the metals and the printed materials in their own groups, each with the material its values pick", async () => {
     renderAs(STAFF, <OptionsPage />);
-    const both = await panels("Material");
-    expect(both).toHaveLength(2);
-    expect(within(both[0]!).getByRole("button", { name: "Silver 925" })).toBeInTheDocument();
-    expect(within(both[0]!).queryByRole("button", { name: "Standard resin" })).not.toBeInTheDocument();
-    expect(within(both[1]!).getByRole("button", { name: "Standard resin" })).toBeInTheDocument();
+    const metal = await panel("Metal");
+    const printed = await panel("Material");
+    expect(metal.getByRole("button", { name: "Silver 925" })).toBeInTheDocument();
+    expect(metal.queryByRole("button", { name: "Standard resin" })).not.toBeInTheDocument();
+    expect(printed.getByRole("button", { name: "Standard resin" })).toBeInTheDocument();
     // The value and the material it picks, once the materials have come.
-    await waitFor(() => expect(within(both[1]!).getAllByText("Nylon PA12")).toHaveLength(2));
+    await waitFor(() => expect(printed.getAllByText("Nylon PA12")).toHaveLength(2));
   });
 
   it("never shows a key", async () => {
@@ -266,7 +266,7 @@ describe("OptionsPage", () => {
 
   it("opens a value's panel from its row and shows its rules", async () => {
     renderAs(STAFF, <OptionsPage />);
-    await userEvent.click(await (await panel("Material")).findByRole("button", { name: "Gold 18k" }));
+    await userEvent.click(await (await panel("Metal")).findByRole("button", { name: "Gold 18k" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Gold 18k" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Remove the rule Only with Polished" })).toBeInTheDocument();
     expect(navigation.push).not.toHaveBeenCalled();
@@ -303,7 +303,7 @@ describe("OptionsPage", () => {
   it("stacks the rows on a phone, with each value's material, rules and offers in its cell", async () => {
     setScreenWidth(375);
     renderAs(STAFF, <OptionsPage />);
-    const metal = await panel("Material");
+    const metal = await panel("Metal");
     expect(metal.queryByRole("columnheader", { name: "Picks material" })).not.toBeInTheDocument();
     const gold = rowOf(metal, "Gold 18k");
     expect(await gold.findByText("Only with Polished")).toBeInTheDocument();
@@ -323,7 +323,7 @@ describe("OptionsPage", () => {
 
   it("gives a read-only value panel no Save, Retire, Add rule or Remove", async () => {
     renderAs(PRICING_READER, <OptionsPage />);
-    await userEvent.click(await (await panel("Material")).findByRole("button", { name: "Gold 18k" }));
+    await userEvent.click(await (await panel("Metal")).findByRole("button", { name: "Gold 18k" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Gold 18k" })).toBeInTheDocument();
     expect(await screen.findByText("Only with Polished", { selector: "li span" })).toBeInTheDocument();
     for (const name of ["Save", "Retire", "Add rule"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();

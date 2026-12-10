@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
+import { ProductsPage } from "@/components/catalog/products/products-page";
 
-/** Until Products ships, Catalog opens its first built page. */
 export default function CatalogRoute() {
-  redirect("/catalog/materials");
+  return <ProductsPage />;
 }

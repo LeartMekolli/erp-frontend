@@ -13,6 +13,9 @@ const UNITS_ADDRESS = /\/catalog\/units$/;
 
 const OPTIONS_ADDRESS = /\/catalog\/options$/;
 const CATEGORIES_ADDRESS = /\/catalog\/categories$/;
+const PRODUCTS_ADDRESS = /\/catalog$/;
+/** A product's own page: `/catalog/` and its id (a uuid), never one of the other pages. */
+const PRODUCT_ADDRESS = /\/catalog\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const width = (page: Page) => page.viewportSize()!.width;
 
@@ -55,6 +58,16 @@ async function openCategories(page: Page) {
   await expect(categoryRow(page, "Printed parts")).toBeVisible();
 }
 
+async function openProducts(page: Page) {
+  await page.goto("/catalog");
+  await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
+  await expect(page).toHaveURL(PRODUCTS_ADDRESS);
+  await expect(page.getByRole("link", { name: "Cast ring", exact: true })).toBeVisible();
+}
+
+/** A product's row in the list, found by the name link in it. */
+const productRow = (page: Page, name: string) => page.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+
 /** A value's row in its group's table, found by the name button in it. */
 const valueRow = (page: Page, name: string) => page.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
 
@@ -69,9 +82,9 @@ for (const size of [375, 768, 1280] as const) {
   test.describe(`at ${size} px`, () => {
     test.use({ viewport: { width: size, height: 900 } });
 
-    test("Catalog opens on Materials, and Silver 925 says its price was set by hand", async ({ page }) => {
+    test("Materials shows Silver 925 as set by hand, and its panel opens", async ({ page }) => {
       await signedIn(page);
-      await page.goto("/catalog");
+      await page.goto("/catalog/materials");
       await expect(page.getByRole("heading", { level: 1, name: "Materials" })).toBeVisible();
       await expect(page).toHaveURL(MATERIALS_ADDRESS);
       await expect(materialRow(page, "Silver 925")).toContainText("Set by hand");
@@ -335,6 +348,144 @@ for (const size of [375, 768, 1280] as const) {
       await closePanel(page, "Printed parts");
       await expect(categoryRow(page, "Printed parts")).toContainText("Cast metal parts");
       await expect(page).toHaveURL(CATEGORIES_ADDRESS);
+    });
+
+    test("makes a product of our own model, sizes it, offers a finish and publishes it, staying on its page", async ({ page }) => {
+      const name = `Pendant ${size}-${Date.now().toString(36)}`;
+      await signedIn(page);
+      await openProducts(page);
+
+      await page.getByRole("main").getByRole("button", { name: "New product", exact: true }).click();
+      const fresh = page.getByRole("dialog", { name: "New product", exact: true });
+      await fresh.getByLabel("Name", { exact: true }).fill(name);
+      await fresh.getByLabel("Category", { exact: true }).selectOption({ label: "Printed parts" });
+      await fresh.getByRole("radio", { name: "Our model", exact: true }).check();
+      await settled(page);
+      await expectNoSideScroll(page);
+      await fresh.getByRole("button", { name: "Create", exact: true }).click();
+
+      // Its own page, at its own address, unpublished.
+      await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCT_ADDRESS);
+      const address = page.url();
+      await expect(page.getByRole("switch", { name: "Published", exact: true })).not.toBeChecked();
+
+      // Sizing: named sizes S 0.8 and M 1.
+      const sizing = page.getByRole("region", { name: "Sizing and material", exact: true });
+      await sizing.getByRole("button", { name: "Edit sizing and material", exact: true }).click();
+      await sizing.getByRole("radio", { name: "Named sizes", exact: true }).check();
+      await sizing.getByLabel("Size", { exact: true }).first().fill("S");
+      await sizing.getByLabel("Scale", { exact: true }).first().fill("0.8");
+      await sizing.getByRole("button", { name: "Add size", exact: true }).click();
+      await sizing.getByLabel("Size", { exact: true }).nth(1).fill("M");
+      await sizing.getByLabel("Scale", { exact: true }).nth(1).fill("1");
+      await settled(page);
+      await expectNoSideScroll(page);
+      await sizing.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(sizing.getByText("S 0.8× · M 1×", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(address);
+
+      // Options: Finish, with Polished and Raw ticked and Raw the default.
+      const options = page.getByRole("region", { name: "Options", exact: true });
+      await expect(options.getByText("No options.", { exact: true })).toBeVisible();
+      await options.getByRole("button", { name: "Edit options", exact: true }).click();
+      await options.getByLabel("Offer another group", { exact: true }).selectOption({ label: "Finish" });
+      await options.getByRole("button", { name: "Add group", exact: true }).click();
+      const finish = options.getByRole("group", { name: "Finish", exact: true });
+      await finish.getByRole("checkbox", { name: "Polished", exact: true }).check();
+      await finish.getByRole("checkbox", { name: "Raw", exact: true }).check();
+      await finish.getByLabel("Default", { exact: true }).selectOption({ label: "Raw" });
+      await settled(page);
+      await expectNoSideScroll(page);
+      await options.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(options.getByText("Optional · Polished, Raw · Default Raw", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(address);
+
+      // Publish.
+      await page.getByRole("switch", { name: "Published", exact: true }).click();
+      await expect(page.getByRole("switch", { name: "Published", exact: true })).toBeChecked();
+      await expect(page).toHaveURL(address);
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      // On the list it reads as published, and the list's address is the page's only.
+      await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Products", exact: true }).click();
+      await expect(page).toHaveURL(PRODUCTS_ADDRESS);
+      await expect(productRow(page, name)).toContainText("Published");
+      await expect(productRow(page, name)).toContainText("Finish");
+    });
+
+    test("changes the quantity of a part in an assembly", async ({ page }) => {
+      await signedIn(page);
+      await openProducts(page);
+      await page.getByRole("link", { name: "Gift set", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Gift set", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCT_ADDRESS);
+      const address = page.url();
+
+      const parts = page.getByRole("region", { name: "Parts", exact: true });
+      await expect(parts.getByText("2 × Nameplate, as it is", { exact: true })).toBeVisible();
+      await parts.getByRole("button", { name: "Edit parts", exact: true }).click();
+      await parts.getByLabel("Quantity", { exact: true }).fill("3");
+      await settled(page);
+      await expectNoSideScroll(page);
+      await parts.getByRole("button", { name: "Save", exact: true }).click();
+
+      await expect(parts.getByText("3 × Nameplate, as it is", { exact: true })).toBeVisible();
+      await expect(parts.getByText("2 × Nameplate, as it is", { exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(address);
+    });
+
+    test("the owner gives a product a workflow of its own, then goes back to the category's", async ({ page }) => {
+      await signedIn(page);
+      await openProducts(page);
+      await page.getByRole("link", { name: "Nameplate", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCT_ADDRESS);
+      const address = page.url();
+
+      const workflow = page.getByRole("region", { name: "Workflow", exact: true });
+      await expect(workflow.getByText("Standard production (from the category)", { exact: true })).toBeVisible();
+      await workflow.getByRole("button", { name: "Change workflow", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Change workflow", exact: true });
+      await expect(dialog.getByText("Now: Standard production (from the category).", { exact: true })).toBeVisible();
+      await dialog.getByLabel("New workflow", { exact: true }).selectOption({ label: "Cast metal parts" });
+      await settled(page);
+      await expectNoSideScroll(page);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "Change workflow", exact: true })).toHaveCount(0);
+
+      await expect(workflow.getByText("Cast metal parts (its own)", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(address);
+
+      await workflow.getByRole("button", { name: "Use the category's", exact: true }).click();
+      await expect(workflow.getByText("Standard production (from the category)", { exact: true })).toBeVisible();
+      await expect(workflow.getByRole("button", { name: "Use the category's", exact: true })).toHaveCount(0);
+      await expect(page).toHaveURL(address);
+    });
+
+    test("a category's products open the list filtered to it", async ({ page }) => {
+      await signedIn(page);
+      await openCategories(page);
+      await page.getByRole("button", { name: "Printed parts", exact: true }).click();
+      const panel = panelOf(page, "Printed parts");
+      await panel.getByRole("link", { name: "3 products", exact: true }).click();
+
+      await expect(page.getByRole("heading", { level: 1, name: "Products", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCTS_ADDRESS);
+      for (const name of ["Nameplate", "Luna logo stand", "Desk tidy"]) await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Cast ring", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Gift set", exact: true })).toHaveCount(0);
+      // From 768px the filter is on the page; on a phone it is folded into Filters.
+      if (size >= 768) await expect(page.getByLabel("Category", { exact: true })).toHaveValue(/.+/);
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      // A reload is the page's own default view: every product.
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Cast ring", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Nameplate", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCTS_ADDRESS);
     });
   });
 }

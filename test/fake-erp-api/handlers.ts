@@ -797,6 +797,29 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
+    http.get("/workflow/products/{id}/workflow", ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.productWorkflow(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/workflow/products/{id}/workflow", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const body: unknown = await request.json();
+      const workflowId = typeof body === "object" && body !== null && "workflow_id" in body ? body.workflow_id : undefined;
+      const answer = fakeState().catalogItems.setProductWorkflow(params.id, workflowId, caller.permissions);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/workflow/products/{id}/workflow", ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.clearProductWorkflow(params.id, caller.permissions);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
     http.post("/workflow/workflows/{id}/sop-uploads", async ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.write");
       if (caller instanceof Response) return response.untyped(caller);
@@ -996,6 +1019,48 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       if (caller instanceof Response) return response.untyped(caller);
       const query = new URL(request.url).searchParams;
       const answer = fakeState().catalog.products(query.get("customer_id"), query);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/catalog/products", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createProduct(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/products/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.product(params.id);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/products/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateProduct(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/catalog/products/{id}/options", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.setOptions(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/catalog/products/{id}/parts", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.setParts(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.put("/catalog/products/{id}/design-file", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.setDesignFile(params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

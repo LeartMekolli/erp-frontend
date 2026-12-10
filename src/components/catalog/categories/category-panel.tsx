@@ -1,11 +1,13 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { OFFLINE } from "@/components/auth/copy";
 import { Field } from "@/components/auth/field";
 import { LoadFailure } from "@/components/data/load-failure";
+import { useLeaveGuard } from "@/components/new-order/use-leave-guard";
 import { SidePanel, SidePanelBody, SidePanelHead } from "@/components/settings/side-panel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,9 +19,11 @@ import { measureChoices, measureMissingText, orderedMeasures } from "@/lib/catal
 import { inUseOf, measureMissingOf, nameTakenOf } from "@/lib/catalog/conflicts";
 import { useCategories, useCreateCategory, useSetCategoryWorkflow, useUpdateCategory } from "@/lib/catalog/queries";
 import { measureWords, openTakenLabel, takenText } from "@/lib/catalog/words";
+import { leaveArrivalNote, opensHere } from "@/lib/navigation/arrival-note";
 import { useOnline } from "@/lib/query/use-online";
 
 import { DiscardDialog } from "../../steps/discard-dialog";
+import { GuardDialog } from "../guard-dialog";
 import { RetireDialog } from "../retire-dialog";
 
 import { WorkflowChange } from "./workflow-change";
@@ -168,6 +172,9 @@ function Editor({ category, canWrite, canWorkflow, onClose, onOpen, onRegisterOp
   const [justSaved, setJustSaved] = useState(false);
 
   const changed = category === null ? draft.name.trim() !== "" || draft.measures.length > 0 : Object.keys(updateBody(draft, category)).length > 0;
+  // While the panel holds changes, "N products" and the links behind it ask first. The guard stops the link's own click, so its
+  // note for `/catalog` is left when Leave is chosen (below), and never when the person stays.
+  const guard = useLeaveGuard(changed);
   const busy = create.isPending || update.isPending;
   const title = category === null ? "New category" : category.name;
   // What the checklist offers: the 3D measures and any other measure the category needs now or is being asked for.
@@ -402,8 +409,20 @@ function Editor({ category, canWrite, canWorkflow, onClose, onOpen, onRegisterOp
           {category !== null && (
             <section className="flex flex-col gap-1.5 border-t border-line pt-4">
               <h3 className="text-sm font-semibold">Products in it</h3>
-              {/* Plain text until the products page ships; Part 3 makes it a link. */}
-              <p className="text-sm text-ink">{products === 0 ? "No products" : `${products} ${products === 1 ? "product" : "products"}`}</p>
+              {products === 0 ? (
+                <p className="text-sm text-ink">No products</p>
+              ) : (
+                // A plain click hands `/catalog` the category, so the list opens filtered to it; a reload shows every product.
+                <Link
+                  href="/catalog"
+                  onClick={(event) => {
+                    if (opensHere(event)) leaveArrivalNote("/catalog", { catalogCategory: category.id });
+                  }}
+                  className="self-start text-sm text-ink underline-offset-2 hover:underline pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                >
+                  {products} {products === 1 ? "product" : "products"}
+                </Link>
+              )}
             </section>
           )}
 
@@ -433,6 +452,12 @@ function Editor({ category, canWrite, canWorkflow, onClose, onOpen, onRegisterOp
           setPending(null);
           if (asked?.kind === "open") onOpen(asked.id);
           else onClose();
+        }}
+      />
+      <GuardDialog
+        guard={guard.dialog}
+        onLeave={(href) => {
+          if (category !== null && href === "/catalog") leaveArrivalNote("/catalog", { catalogCategory: category.id });
         }}
       />
       <RetireDialog open={retiring} name={title} kind="category" refusal={retireRefusal} busy={update.isPending} onConfirm={() => void retire()} onClose={() => setRetiring(false)} />
