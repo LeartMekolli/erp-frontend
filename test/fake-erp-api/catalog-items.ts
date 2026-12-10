@@ -21,6 +21,8 @@ import type {
   OptionValue,
   Product,
   ProductPart,
+  ProductSizing,
+  ProductWorkflow,
   Unit,
 } from "../../src/lib/api/schema-types";
 
@@ -82,9 +84,23 @@ type Ref = { id: string; name: string; active: boolean };
 export interface WorkflowLink {
   /** A workflow's name, or null when there is no such workflow. */
   workflowName(id: string): string | null;
+  /** A workflow as a product's workflow answer names it (`id`, `key`, `name`), or null when there is no such workflow. */
+  workflowRef(id: string): { id: string; key: string; name: string } | null;
   /** The keys of the priced steps that differ between the current versions of two workflows (`null`: none). */
-  pricedStepChanges(fromId: string | null, toId: string): string[];
+  pricedStepChanges(fromId: string | null, toId: string | null): string[];
 }
+
+/** A design file version as pinning it needs: its file, kind and owner, how far measuring has gone, and the measures found. */
+export interface DesignVersion {
+  fileId: string;
+  kind: string;
+  owner: { type: string; id: string } | null;
+  status: string;
+  measures: string[];
+}
+
+/** What the catalog asks the files store, which is made before it can be read (`connectFiles`): a version by id, or null. */
+export type DesignVersionLookup = (versionId: string) => DesignVersion | null;
 
 type MeasureType = Category["required_measures"][number];
 /** A material as kept: its price is worked out at read time, from its source, any override and the feed. */
@@ -269,7 +285,8 @@ function seedGroups(): GroupRecord[] {
     {
       id: METAL_MATERIAL_GROUP_ID,
       key: "metal",
-      name: "Material",
+      // erp-api keeps group names unique in a workspace, so the metals' group isn't also called "Material".
+      name: "Metal",
       active: true,
       values: [
         { id: SILVER_ID, group_id: METAL_MATERIAL_GROUP_ID, key: "silver_925", name: "Silver 925", material_id: material(1), active: true },
@@ -307,10 +324,13 @@ function seedRules(): RuleRecord[] {
 }
 
 /** The pinned design file of a ready-made product. */
-const designFile = (n: number) => ({
+export const designFile = (n: number) => ({
   file_id: `a6a6a6a6-0000-4000-8000-00000000000${n}`,
   version_id: `a6a6a6a6-0000-4000-8000-00000000001${n}`,
 });
+
+/** The names of the seeded products' design files, in order: `designFile(1)` is Nameplate's, 2 Luna logo stand's, 3 Desk tidy's, 4 Old badge's. */
+export const SEEDED_DESIGN_NAMES: readonly string[] = ["nameplate.stl", "luna-logo-stand.stl", "desk-tidy.stl", "old-badge.stl"];
 
 const printMaterialOption = (): ProductRecord["options"][number] => ({
   group_id: PRINT_MATERIAL_GROUP_ID,
@@ -620,7 +640,7 @@ function feedMetalUnknown(metal: string): Answer<never> {
 const keyTaken = (kind: string, key: string): Answer<never> => conflict(`A ${kind} with key ${key} already exists`, "key_taken");
 
 /** The 409 `<kind>_retired` at `path`: a retired item can't be picked, nor another restored onto it (`retire.ts`, `assertNotRetired`). */
-const retiredItem = (kind: "option_group" | "material", path: string): Answer<never> =>
+const retiredItem = (kind: "category" | "product" | "option_group" | "option_value" | "material", path: string): Answer<never> =>
   conflict(`The ${kind.replace("_", " ")} is retired, so it can't be used`, `${kind}_retired`, { path });
 
 /** The 409 `option_value_retired` at `path` for a rule's value or target that isn't live (`option-rules.ts:40-60`). */
@@ -648,6 +668,119 @@ function keyAndNameErrors(body: Record<string, unknown>): FieldError[] {
 }
 
 /**
+ * A cursor page of a catalog list in `sort` order (`list-query.ts`): newest first is the records in reverse, by name is name
+ * then id. By name the cursor reads `name:<offset>`, newest first it is the bare offset, so a cursor made for the other sort
+ * is a 400 `Invalid cursor`.
+ */
+function sortedPage<R extends { id: string; name: string }, V>(visible: R[], view: (record: R) => V, sort: "name" | "-created", params: URLSearchParams): Answer<Page<V>> {
+  const cursor = params.get("cursor");
+  const pattern = sort === "name" ? /^name:(\d+)$/ : /^(\d+)$/;
+  const offset = cursor === null ? "0" : pattern.exec(cursor)?.[1];
+  if (offset === undefined) return badRequest("Invalid cursor");
+  const ordered = sort === "name" ? visible.toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) : visible.toReversed();
+  const fromOffset = new URLSearchParams(params);
+  fromOffset.set("cursor", offset);
+  const page = paged(ordered.map(view), fromOffset);
+  if (!page.ok) return page;
+  return { ok: true, body: { data: page.body.data, next_cursor: page.body.next_cursor === null ? null : sort === "name" ? `name:${page.body.next_cursor}` : page.body.next_cursor } };
+}
+
+const PRODUCT_KINDS: readonly string[] = ["custom", "ready_made", "assembly"];
+
+/** A scale factor written plainly, above 0 and at most 100, with at most 4 places (`scaling.ts:6-17`). */
+const PLAIN_SCALE = /^\d{1,3}(\.\d{1,4})?$/;
+const scaleRule: Rule = (value) => {
+  if (typeof value !== "string") return NOT_TEXT;
+  if (!PLAIN_SCALE.test(value)) return "must be a decimal from 0.01 to 100 with at most 4 places, such as 1.5";
+  const scale = scaled(value, 4);
+  return scale > BigInt(0) && scale <= BigInt(1_000_000) ? null : "must be greater than 0 and at most 100";
+};
+const sizeKeyRule = matching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, "letters, digits, _ and -, such as S or XL");
+/** A scale as a whole number of ten-thousandths, so scales compare exactly. */
+const scaleOf = (text: string): bigint => scaled(text, 4);
+
+/** The unrecognized keys of a strict object read at `path`. */
+const strictKeys = (value: Record<string, unknown>, allowed: readonly string[], path: string): FieldError[] =>
+  Object.keys(value)
+    .filter((one) => !allowed.includes(one))
+    .map((one) => ({ path, message: `Unrecognized key: "${one}"` }));
+
+/** A product's `sizing` as `sizingSchema` reads it (`scaling.ts:21-46`): the problems with it, or the sizing as it will be kept. */
+function readSizing(value: unknown): { errors: FieldError[]; sizing: ProductSizing | null } {
+  const refused = (errors: FieldError[]) => ({ errors, sizing: null });
+  if (!isObject(value)) return refused([{ path: "sizing", message: "Invalid input: expected object" }]);
+  if (value.mode === "none") {
+    const errors = strictKeys(value, ["mode"], "sizing");
+    return errors.length > 0 ? refused(errors) : { errors, sizing: { mode: "none" } };
+  }
+  if (value.mode === "range") {
+    const errors = strictKeys(value, ["mode", "min", "max"], "sizing");
+    for (const field of ["min", "max"]) {
+      const message = scaleRule(value[field]);
+      if (message !== null) errors.push({ path: `sizing.${field}`, message });
+    }
+    if (errors.length > 0) return refused(errors);
+    const [min, max] = [value.min as string, value.max as string];
+    if (scaleOf(min) >= scaleOf(max)) return refused([{ path: "sizing.max", message: "must be greater than min" }]);
+    return { errors, sizing: { mode: "range", min, max } };
+  }
+  if (value.mode === "named") {
+    const errors = strictKeys(value, ["mode", "sizes"], "sizing");
+    const sizes = value.sizes;
+    if (!Array.isArray(sizes)) return refused([...errors, { path: "sizing.sizes", message: "Invalid input: expected array" }]);
+    if (sizes.length < 1 || sizes.length > 20) errors.push({ path: "sizing.sizes", message: "must be 1 to 20 sizes" });
+    const read: { key: string; scale: string }[] = [];
+    for (const [index, size] of (sizes as unknown[]).entries()) {
+      const at = `sizing.sizes.${index}`;
+      if (!isObject(size)) {
+        errors.push({ path: at, message: "Invalid input: expected object" });
+        continue;
+      }
+      errors.push(...strictKeys(size, ["key", "scale"], at));
+      const key = sizeKeyRule(size.key);
+      if (key !== null) errors.push({ path: `${at}.key`, message: key });
+      const scale = scaleRule(size.scale);
+      if (scale !== null) errors.push({ path: `${at}.scale`, message: scale });
+      if (key === null && scale === null) read.push({ key: size.key as string, scale: size.scale as string });
+    }
+    if (errors.length === 0 && new Set(read.map((one) => one.key)).size !== read.length) errors.push({ path: "sizing.sizes", message: "size keys must not repeat" });
+    return errors.length > 0 ? refused(errors) : { errors, sizing: { mode: "named", sizes: read } };
+  }
+  return refused([{ path: "sizing.mode", message: 'Invalid option: expected one of "none"|"range"|"named"' }]);
+}
+
+/** Why a part's size is refused by the sizing of the product it names, or null (`resolveScale`, `config-check.ts:155-185`). */
+function partSizeProblem(sizing: ProductSizing, size: ProductPart["size"]): string | null {
+  const unity = BigInt(10_000);
+  if (size === null) {
+    if (sizing.mode === "range" && (unity < scaleOf(sizing.min) || unity > scaleOf(sizing.max))) return `Choose a scale from ${sizing.min} to ${sizing.max}`;
+    return null;
+  }
+  if (sizing.mode === "none") return "This product comes in one size";
+  if (sizing.mode === "range") {
+    if (!("scale" in size)) return `This product is sized by a scale from ${sizing.min} to ${sizing.max}`;
+    return scaleOf(size.scale) < scaleOf(sizing.min) || scaleOf(size.scale) > scaleOf(sizing.max) ? `The scale must be from ${sizing.min} to ${sizing.max}` : null;
+  }
+  const known = "named" in size && sizing.sizes.some((one) => one.key === size.named);
+  return known ? null : `Choose one of the sizes ${sizing.sizes.map((one) => one.key).join(", ")}`;
+}
+
+/** A part's `size` as `partSizeSchema` reads it: `{ scale }` or `{ named }` and nothing else; undefined when it is not one. */
+function readPartSize(value: unknown): NonNullable<ProductPart["size"]> | undefined {
+  if (!isObject(value) || Object.keys(value).length !== 1) return undefined;
+  if (typeof value.scale === "string" && scaleRule(value.scale) === null) return { scale: value.scale };
+  if (typeof value.named === "string" && value.named.length >= 1 && value.named.length <= 32) return { named: value.named };
+  return undefined;
+}
+
+/** An item a request points at, for the retired check: what it is, its id and the request field that names it (`PickedItem`, `retire.ts`). */
+interface PickedItem {
+  kind: "category" | "product" | "option_group" | "option_value" | "material";
+  id: string;
+  path: string;
+}
+
+/**
  * The catalog's records, read through views. Later screens change the records; the readers here answer what
  * `GET /catalog/products`, `/option-groups`, `/materials`, `/units` and the lists beside them answer. Materials,
  * their hand-set prices and units can be changed; `now` dates what changes and the feed's snapshots.
@@ -665,6 +798,18 @@ export function createCatalogItems(now: () => number = Date.now) {
   const createKeys = new Map<string, { input: string; body: unknown }>();
   /** The workflows store, once it exists (it is made after this one, and reads categories from it). */
   let workflowLink: WorkflowLink | null = null;
+  /** The files store's versions, once it is connected; the seeded products' own versions are known without it. */
+  let designVersions: DesignVersionLookup = () => null;
+  /** The workflow each product with `own_workflow` goes through. Luna logo stand's is the one its category has. */
+  const ownWorkflowIds = new Map<string, string>([[LUNA_LOGO_ID, PRINTED_WORKFLOW.id]]);
+  /** The design file versions the seed pins: measured designs with the measures every seeded design has, a customer's own for its private product. */
+  const seededVersions = new Map<string, DesignVersion>();
+  for (const seeded of products) {
+    if (seeded.design_file) {
+      const owner = seeded.customer_id ? { type: "customer", id: seeded.customer_id } : null;
+      seededVersions.set(seeded.design_file.version_id, { fileId: seeded.design_file.file_id, kind: "design", owner, status: "measured", measures: [...FILE_MEASURES] });
+    }
+  }
   /** Rules are deleted, so their ids come from a count that only goes up (the seed's is the second). */
   let ruleCount = 2;
   const iso = (at: number) => new Date(at).toISOString();
@@ -673,6 +818,95 @@ export function createCatalogItems(now: () => number = Date.now) {
 
   const productRef = (record: ProductRecord): Ref => ({ id: record.id, name: record.name, active: record.active });
   const productsWhere = (has: (record: ProductRecord) => boolean) => sortedRefs(products.filter(has).map(productRef));
+
+  /** A refusal with no `code`: erp-api's plain `ConflictException` with a message (`checkVersion`, `refuseOthersFile`). */
+  const bareConflict = (detail: string): Answer<never> => ({ ok: false, status: 409, detail });
+  const customerExists = (id: string) => Object.values(CUSTOMERS).some((customer) => customer.id === id);
+  const designVersion = (versionId: string): DesignVersion | null => seededVersions.get(versionId) ?? designVersions(versionId);
+
+  /** Whether an item a request points at is retired (`assertNotRetired`, `retire.ts`). */
+  function isRetired({ kind, id }: PickedItem): boolean {
+    switch (kind) {
+      case "category":
+        return categories.find((one) => one.id === id)?.active === false;
+      case "material":
+        return materials.find((one) => one.id === id)?.active === false;
+      case "product":
+        return products.find((one) => one.id === id)?.active === false;
+      case "option_group":
+        return groups.find((one) => one.id === id)?.active === false;
+      case "option_value":
+        return groups.flatMap((group) => group.values).find((one) => one.id === id)?.active === false;
+    }
+  }
+
+  /** The 409 `<kind>_retired` for the first of `picks` that is retired, in the order given. */
+  function retiredPick(picks: PickedItem[]): Answer<never> | null {
+    const first = picks.find(isRetired);
+    return first ? retiredItem(first.kind, first.path) : null;
+  }
+
+  /** What a product points at, by the field of its response that names it: a product can't come back while any is retired (`restorePicks`). */
+  function restorePicks(record: ProductRecord, categoryId: string, materialId: string | null): PickedItem[] {
+    const picks: PickedItem[] = [{ kind: "category", id: categoryId, path: "category_id" }];
+    if (materialId !== null) picks.push({ kind: "material", id: materialId, path: "material_id" });
+    for (const [index, option] of record.options.entries()) {
+      picks.push({ kind: "option_group", id: option.group_id, path: `options.${index}.group_id` });
+      for (const [at, valueId] of option.value_ids.entries()) picks.push({ kind: "option_value", id: valueId, path: `options.${index}.value_ids.${at}` });
+      if (option.default_value_id !== null) picks.push({ kind: "option_value", id: option.default_value_id, path: `options.${index}.default_value_id` });
+    }
+    for (const [index, part] of record.parts.entries()) picks.push({ kind: "product", id: part.productId, path: `parts.${index}.product_id` });
+    return picks;
+  }
+
+  /** An assembly has no sizing of its own and is never a customer's private product (`refuseAssemblyShape`, `products.service.ts:236-245`). */
+  function refuseAssemblyShape(kind: string, sizing: ProductSizing | undefined, customerId: string | null | undefined): Answer<never> | null {
+    if (kind !== "assembly") return null;
+    if (sizing && sizing.mode !== "none") return badRequest("sizing: an assembly has no sizing of its own; its parts are made at theirs");
+    if (customerId) return badRequest("customer_id: an assembly is part of the shared catalog");
+    return null;
+  }
+
+  /** A name another product has in the same scope, in any case and retired or not, is a 409 `name_taken` with that `product` (`assertNameFree`). */
+  function productNameTaken(name: string, customerId: string | null, exceptId?: string): Answer<never> | null {
+    const taken = products.find((one) => one.id !== exceptId && one.customer_id === customerId && one.name.toLowerCase() === name.toLowerCase());
+    return taken ? conflict("A product with this name already exists", "name_taken", { product: productView(taken) }) : null;
+  }
+
+  /** A design version is usable when it is a measured design with every measure in `needed` (`checkVersion`, `products.service.ts:762-782`). */
+  function checkVersion(versionId: string, needed: readonly string[]): Answer<never> | null {
+    const version = designVersion(versionId);
+    if (!version) return notFound("File version not found");
+    if (version.kind !== "design") return bareConflict("The file is not a design file");
+    if (version.status !== "measured") return bareConflict(`The file version is ${version.status}, not measured yet`);
+    const missing = needed.filter((type) => !version.measures.includes(type));
+    return missing.length > 0 ? bareConflict(`The file version lacks the measures the category requires: ${missing.join(", ")}`) : null;
+  }
+
+  /** A customer's file stays on that customer's own products (`refuseOthersFile`). */
+  function refuseOthersFile(versionId: string, productCustomerId: string | null, message: string): Answer<never> | null {
+    const owner = designVersion(versionId)?.owner;
+    return owner?.type === "customer" && owner.id !== productCustomerId ? bareConflict(message) : null;
+  }
+
+  /** The workflow a product goes through now: its own, else its category's. */
+  function effectiveWorkflowId(record: ProductRecord): string | null {
+    return ownWorkflowIds.get(record.id) ?? categories.find((one) => one.id === record.category_id)?.workflow?.id ?? null;
+  }
+
+  /** What `GET /workflow/products/{id}/workflow` answers (`workflow-response.ts:300-306`). */
+  function productWorkflowView(record: ProductRecord): ProductWorkflow {
+    const workflowId = effectiveWorkflowId(record);
+    const link = required(workflowLink ?? undefined, "workflows store");
+    return { product_id: record.id, workflow: workflowId === null ? null : link.workflowRef(workflowId), own: record.own_workflow };
+  }
+
+  /** The 403 `pricing_permission_required` naming the priced steps a change of workflow would change, when the caller can't change prices. */
+  function pricingRefusal(fromId: string | null, toId: string | null, permissions: readonly string[]): Answer<never> | null {
+    const changed = required(workflowLink ?? undefined, "workflows store").pricedStepChanges(fromId, toId);
+    if (changed.length === 0 || permissions.includes("pricing.write")) return null;
+    return { ok: false, status: 403, detail: "Changing what customers are charged needs pricing.write", code: "pricing_permission_required", extensions: { steps: changed } };
+  }
 
   /** `GET /catalog/products/{id}`'s shape: the category, material and customer are worked out from the record's ids. */
   function productView(record: ProductRecord): Product {
@@ -832,15 +1066,57 @@ export function createCatalogItems(now: () => number = Date.now) {
 
   return {
     /**
-     * `GET /catalog/products`: with a customer, only the active, published shared products and that customer's own
-     * (never a retired one); without, every product, retired ones only with `include_retired=true`.
+     * `GET /catalog/products` (`products.service.ts:52-61`, `:353-383`): with a customer, only the active, published shared
+     * products and that customer's own (never a retired one); without, every product, retired ones only with
+     * `include_retired=true`. The other filters narrow either: `category_id`, `kind`, `published`, `scope` (`shared` has no
+     * customer, `private` has one) and `q` (part of the name, any case). Newest first (`sort=-created`, the default) or by
+     * name; a cursor is only good for the sort it came from. A customer's list is newest first too, as erp-api's is.
      */
     products(params: URLSearchParams, customerId?: string | null): Answer<Page<Product>> {
-      const visible =
-        customerId === undefined || customerId === null
-          ? products.filter((one) => one.active || wantsRetired(params))
-          : products.filter((one) => one.active && one.published && (one.customer_id === null || one.customer_id === customerId));
-      return paged(visible.map(productView), params);
+      const sort = params.get("sort") ?? "-created";
+      const q = params.get("q");
+      const kind = params.get("kind");
+      const published = params.get("published");
+      const scope = params.get("scope");
+      const retired = params.get("include_retired");
+      const errors: FieldError[] = [];
+      for (const field of ["category_id", "customer_id"]) {
+        const value = params.get(field);
+        if (value !== null && !UUID.test(value)) errors.push({ path: field, message: "Invalid UUID" });
+      }
+      if (kind !== null && !PRODUCT_KINDS.includes(kind)) errors.push({ path: "kind", message: 'Invalid option: expected one of "custom"|"ready_made"|"assembly"' });
+      if (published !== null && published !== "true" && published !== "false") errors.push({ path: "published", message: 'Invalid option: expected one of "true"|"false"' });
+      if (scope !== null && scope !== "shared" && scope !== "private") errors.push({ path: "scope", message: 'Invalid option: expected one of "shared"|"private"' });
+      if (sort !== "name" && sort !== "-created") errors.push({ path: "sort", message: 'Invalid option: expected one of "name"|"-created"' });
+      if (q !== null && (q.trim().length < 1 || q.trim().length > 100)) errors.push({ path: "q", message: "must be 1 to 100 characters" });
+      if (retired !== null && retired !== "true" && retired !== "false") errors.push({ path: "include_retired", message: 'Invalid option: expected one of "true"|"false"' });
+      if (errors.length > 0) return invalid(errors);
+
+      const forCustomer = customerId !== undefined && customerId !== null;
+      const wanted = q?.trim().toLowerCase();
+      const visible = products.filter(
+        (one) =>
+          (forCustomer ? one.active && one.published && (one.customer_id === null || one.customer_id === customerId) : one.active || wantsRetired(params)) &&
+          (params.get("category_id") === null || one.category_id === params.get("category_id")) &&
+          (kind === null || one.kind === kind) &&
+          (published === null || one.published === (published === "true")) &&
+          (scope === null || (scope === "shared" ? one.customer_id === null : one.customer_id !== null)) &&
+          (wanted === undefined || one.name.toLowerCase().includes(wanted)),
+      );
+      return sortedPage(visible, productView, sort === "name" ? "name" : "-created", params);
+    },
+
+    /** `GET /catalog/products/{id}`, retired or not. */
+    product(id: string): Answer<Product> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      const found = products.find((one) => one.id === id);
+      return found ? { ok: true, body: productView(found) } : notFound("Product not found");
+    },
+
+    /** Gives the store the files, which are made after it: the design file versions a product can pin. */
+    connectFiles(lookup: DesignVersionLookup): void {
+      designVersions = lookup;
     },
 
     /** `GET /catalog/categories`: retired ones only with `include_retired=true`. */
@@ -862,6 +1138,11 @@ export function createCatalogItems(now: () => number = Date.now) {
     /** Gives the store the workflows store, which is made after it: a category's workflow name and the pricing check of moving it. */
     connectWorkflows(link: WorkflowLink): void {
       workflowLink = link;
+    },
+
+    /** How many products have a workflow as their own, for the workflows store's `own_products_count` (erp-api counts every such product). */
+    ownProductsOf(workflowId: string): number {
+      return [...ownWorkflowIds.values()].filter((id) => id === workflowId).length;
     },
 
     /** The active categories that go through a workflow, for the workflows store's `categories`. */
@@ -1211,20 +1492,9 @@ export function createCatalogItems(now: () => number = Date.now) {
       if (retired !== null && retired !== "true" && retired !== "false") errors.push({ path: "include_retired", message: 'Invalid option: expected one of "true"|"false"' });
       if (errors.length > 0) return invalid(errors);
 
-      // By name the cursor reads `name:<offset>`; newest first it is the bare offset.
-      const cursor = params.get("cursor");
-      const pattern = sort === "name" ? /^name:(\d+)$/ : /^(\d+)$/;
-      const offset = cursor === null ? "0" : pattern.exec(cursor)?.[1];
-      if (offset === undefined) return badRequest("Invalid cursor");
-
       const wanted = q?.trim().toLowerCase();
       const visible = materials.filter((one) => (one.active || wantsRetired(params)) && (wanted === undefined || one.name.toLowerCase().includes(wanted)));
-      const ordered = sort === "name" ? visible.toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) : visible.toReversed();
-      const fromOffset = new URLSearchParams(params);
-      fromOffset.set("cursor", offset);
-      const page = paged(ordered.map(materialView), fromOffset);
-      if (!page.ok) return page;
-      return { ok: true, body: { data: page.body.data, next_cursor: page.body.next_cursor === null ? null : sort === "name" ? `name:${page.body.next_cursor}` : page.body.next_cursor } };
+      return sortedPage(visible, materialView, sort === "name" ? "name" : "-created", params);
     },
 
     /** `GET /catalog/materials/{id}`, retired or not (`materials.controller.ts:58-68`). */
@@ -1541,6 +1811,336 @@ export function createCatalogItems(now: () => number = Date.now) {
     /** `GET /catalog/units`: the seeded units, then the workspace's own; retired own units only with `include_retired=true`. */
     units(params: URLSearchParams = new URLSearchParams()): Answer<{ data: Unit[] }> {
       return { ok: true, body: { data: units.filter((one) => one.seeded || one.active || wantsRetired(params)).map(unitView) } };
+    },
+
+    /**
+     * `POST /catalog/products` (`products.service.ts:78-87`, `:325-352`): a name another product has in the same scope (the
+     * shared catalog, or the same customer), in any case and retired or not, is a 409 `name_taken` with that `product`; a
+     * `key` in use is a 409 `key_taken`. A retired category or material is a 409 `category_retired` / `material_retired` at
+     * its field; an unknown category, material or customer is a 404. An assembly with a sizing or a customer is a 400. A
+     * product starts unpublished, with no options, parts, design file or workflow of its own. The same `Idempotency-Key` and
+     * body replays the first answer.
+     */
+    createProduct(body: unknown, key: string | null): Answer<Product> {
+      return once<Product>("product", key, body, () => {
+        if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+        const errors: FieldError[] = [];
+        if (!isUuid(body.category_id)) errors.push({ path: "category_id", message: "Invalid UUID" });
+        if (body.key !== undefined) {
+          const message = MATERIAL_KEY_RULE(body.key);
+          if (message !== null) errors.push({ path: "key", message });
+        }
+        const nameProblem = nameRule(body.name);
+        if (nameProblem !== null) errors.push({ path: "name", message: nameProblem });
+        if (typeof body.kind !== "string" || !PRODUCT_KINDS.includes(body.kind)) errors.push({ path: "kind", message: 'Invalid option: expected one of "custom"|"ready_made"|"assembly"' });
+        const read = body.sizing === undefined ? { errors: [], sizing: { mode: "none" } satisfies ProductSizing } : readSizing(body.sizing);
+        errors.push(...read.errors);
+        if (body.material_id !== undefined && !isUuid(body.material_id)) errors.push({ path: "material_id", message: "Invalid UUID" });
+        if (body.published !== undefined && typeof body.published !== "boolean") errors.push({ path: "published", message: "Invalid input: expected boolean" });
+        if (body.customer_id !== undefined && !isUuid(body.customer_id)) errors.push({ path: "customer_id", message: "Invalid UUID" });
+        if (errors.length > 0 || read.sizing === null) return invalid(errors);
+
+        const categoryId = body.category_id as string;
+        const materialId = body.material_id as string | undefined;
+        const customerId = body.customer_id as string | undefined;
+        const shape = refuseAssemblyShape(body.kind as string, read.sizing, customerId);
+        if (shape) return shape;
+        if (!categories.some((one) => one.id === categoryId)) return notFound("Category not found");
+        if (materialId !== undefined && !materials.some((one) => one.id === materialId)) return notFound("Material not found");
+        if (customerId !== undefined && !customerExists(customerId)) return notFound("Customer not found");
+        const retired = retiredPick([
+          { kind: "category", id: categoryId, path: "category_id" },
+          ...(materialId !== undefined ? [{ kind: "material" as const, id: materialId, path: "material_id" }] : []),
+        ]);
+        if (retired) return retired;
+
+        const name = (body.name as string).trim();
+        const taken = productNameTaken(name, customerId ?? null);
+        if (taken) return taken;
+        const explicit = body.key as string | undefined;
+        if (explicit !== undefined && products.some((one) => one.key === explicit)) return keyTaken("product", explicit);
+        const created: ProductRecord = {
+          id: `a1a1a1a1-0000-4000-8000-${String(products.length + 1).padStart(12, "0")}`,
+          category_id: categoryId,
+          key: explicit ?? firstFreeKey(keyFromName(name, "product"), new Set(products.map((one) => one.key))),
+          name,
+          kind: body.kind as Product["kind"],
+          active: true,
+          material_id: materialId ?? null,
+          sizing: read.sizing,
+          design_file: null,
+          options: [],
+          published: body.published === true,
+          customer_id: customerId ?? null,
+          own_workflow: false,
+          parts: [],
+        };
+        products.push(created);
+        return { ok: true, body: productView(created) };
+      });
+    },
+
+    /**
+     * `PATCH /catalog/products/{id}` (`products.service.ts:393-440`): the key and kind stay. Moving a ready-made product to a
+     * category whose required measures its design file lacks is a bare 409 (`checkVersion`, no `code`); a retired category or
+     * material can't be newly picked; `active: false` is a 409 `in_use` with `used_by.assemblies` while an active assembly has
+     * it as a part; restoring is a 409 `<kind>_retired` at the field of whatever it points at that is retired. A name another
+     * product has in the scope the product ends up in is a 409 `name_taken` with that `product`.
+     */
+    updateProduct(id: string, body: unknown): Answer<Product> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      const errors: FieldError[] = [];
+      if (body.category_id !== undefined && !isUuid(body.category_id)) errors.push({ path: "category_id", message: "Invalid UUID" });
+      if (body.name !== undefined) {
+        const message = nameRule(body.name);
+        if (message !== null) errors.push({ path: "name", message });
+      }
+      const read = body.sizing === undefined ? null : readSizing(body.sizing);
+      if (read) errors.push(...read.errors);
+      if (body.material_id !== undefined && body.material_id !== null && !isUuid(body.material_id)) errors.push({ path: "material_id", message: "Invalid UUID" });
+      if (body.published !== undefined && typeof body.published !== "boolean") errors.push({ path: "published", message: "Invalid input: expected boolean" });
+      if (body.customer_id !== undefined && body.customer_id !== null && !isUuid(body.customer_id)) errors.push({ path: "customer_id", message: "Invalid UUID" });
+      if (body.active !== undefined && typeof body.active !== "boolean") errors.push({ path: "active", message: "Invalid input: expected boolean" });
+      if (errors.length > 0) return invalid(errors);
+
+      const current = products.find((one) => one.id === id);
+      if (!current) return notFound("Product not found");
+      const categoryId = body.category_id as string | undefined;
+      const name = typeof body.name === "string" ? body.name.trim() : undefined;
+      const sizing = read?.sizing ?? undefined;
+      const materialId = body.material_id as string | null | undefined;
+      const customerId = body.customer_id as string | null | undefined;
+
+      const shape = refuseAssemblyShape(current.kind, sizing, customerId);
+      if (shape) return shape;
+      if (categoryId !== undefined && categoryId !== current.category_id) {
+        const category = categories.find((one) => one.id === categoryId);
+        if (!category) return notFound("Category not found");
+        // A pinned design file must still have every measure the new category asks for.
+        const lacking = current.design_file ? checkVersion(current.design_file.version_id, category.required_measures) : null;
+        if (lacking) return lacking;
+      }
+      if (typeof materialId === "string" && !materials.some((one) => one.id === materialId)) return notFound("Material not found");
+      if (typeof customerId === "string" && !customerExists(customerId)) return notFound("Customer not found");
+
+      // A retired category or material can't be newly picked; a product can't come back while anything it points at is retired.
+      const nextCategory = categoryId ?? current.category_id;
+      const nextMaterial = materialId !== undefined ? materialId : current.material_id;
+      const picks: PickedItem[] =
+        body.active === true && !current.active
+          ? restorePicks(current, nextCategory, nextMaterial)
+          : [
+              ...(nextCategory !== current.category_id ? [{ kind: "category" as const, id: nextCategory, path: "category_id" }] : []),
+              ...(nextMaterial !== null && nextMaterial !== current.material_id ? [{ kind: "material" as const, id: nextMaterial, path: "material_id" }] : []),
+            ];
+      const retired = retiredPick(picks);
+      if (retired) return retired;
+
+      if (body.active === false && current.active) {
+        const assemblies = products.filter((one) => one.active && one.parts.some((part) => part.productId === id));
+        if (assemblies.length > 0) return conflict("This product is still used by active items, so it can't be retired", "in_use", { used_by: { assemblies: sortedRefs(assemblies.map(productRef)) } });
+      }
+      if (customerId !== undefined && customerId !== current.customer_id && current.design_file) {
+        const others = refuseOthersFile(current.design_file.version_id, customerId, "The product carries a customer's own design file; pin another file before changing its customer");
+        if (others) return others;
+      }
+      // The name is checked in the scope the product ends up in: a rename, a move between scopes, or both.
+      const nextCustomer = customerId !== undefined ? customerId : current.customer_id;
+      if ((name !== undefined && name !== current.name) || nextCustomer !== current.customer_id) {
+        const taken = productNameTaken(name ?? current.name, nextCustomer, id);
+        if (taken) return taken;
+      }
+
+      if (categoryId !== undefined) current.category_id = categoryId;
+      if (name !== undefined) current.name = name;
+      if (sizing !== undefined) current.sizing = sizing;
+      if (materialId !== undefined) current.material_id = materialId;
+      if (typeof body.published === "boolean") current.published = body.published;
+      if (customerId !== undefined) current.customer_id = customerId;
+      if (typeof body.active === "boolean") current.active = body.active;
+      return { ok: true, body: productView(current) };
+    },
+
+    /**
+     * `PUT /catalog/products/{id}/options` (`products.service.ts:99-123`, `:442-500`): replaces the groups the product offers.
+     * A default that isn't one of the group's `value_ids` is a 400 at `groups.N.default_value_id`; an unknown group or value a
+     * 404; a value of another group a 400; a retired group or value a 409 `option_group_retired` / `option_value_retired` at
+     * `groups.N.group_id` / `groups.N.value_ids.M`.
+     */
+    setOptions(id: string, body: unknown): Answer<Product> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      if (!Array.isArray(body.groups)) return invalid([{ path: "groups", message: "Invalid input: expected array" }]);
+      const errors: FieldError[] = [];
+      const given = body.groups as unknown[];
+      if (given.length > 50) errors.push({ path: "groups", message: "must be at most 50 groups" });
+      const read: ProductRecord["options"] = [];
+      for (const [index, raw] of given.entries()) {
+        const at = `groups.${index}`;
+        if (!isObject(raw)) {
+          errors.push({ path: at, message: "Invalid input: expected object" });
+          continue;
+        }
+        const before = errors.length;
+        if (!isUuid(raw.group_id)) errors.push({ path: `${at}.group_id`, message: "Invalid UUID" });
+        if (typeof raw.required !== "boolean") errors.push({ path: `${at}.required`, message: "Invalid input: expected boolean" });
+        if (raw.default_value_id !== undefined && raw.default_value_id !== null && !isUuid(raw.default_value_id)) errors.push({ path: `${at}.default_value_id`, message: "Invalid UUID" });
+        const values = raw.value_ids;
+        if (!Array.isArray(values) || values.length < 1 || values.length > 200) errors.push({ path: `${at}.value_ids`, message: "must be 1 to 200 values" });
+        else if (!values.every(isUuid)) errors.push({ path: `${at}.value_ids`, message: "Invalid UUID" });
+        else if (new Set(values).size !== values.length) errors.push({ path: `${at}.value_ids`, message: "ids must not repeat" });
+        if (errors.length > before) continue;
+        const valueIds = raw.value_ids as string[];
+        const preferred = (raw.default_value_id ?? null) as string | null;
+        if (preferred !== null && !valueIds.includes(preferred)) {
+          errors.push({ path: `${at}.default_value_id`, message: "must be one of value_ids" });
+          continue;
+        }
+        read.push({ group_id: raw.group_id as string, required: raw.required as boolean, default_value_id: preferred, value_ids: [...valueIds] });
+      }
+      if (errors.length === 0 && new Set(read.map((one) => one.group_id)).size !== read.length) errors.push({ path: "groups", message: "a group must not repeat" });
+      if (errors.length > 0) return invalid(errors);
+
+      const current = products.find((one) => one.id === id);
+      if (!current) return notFound("Product not found");
+      if (!read.every((one) => groups.some((group) => group.id === one.group_id))) return notFound("Option group not found");
+      const known = new Map(groups.flatMap((group) => group.values.map((value) => [value.id, group.id] as const)));
+      if (!read.every((one) => one.value_ids.every((valueId) => known.has(valueId)))) return notFound("Option value not found");
+      for (const one of read) {
+        if (one.value_ids.some((valueId) => known.get(valueId) !== one.group_id)) return badRequest(`Every value of group ${one.group_id} must belong to that group`);
+      }
+      // A retired group or value can't be newly offered: the group, then its values, in the order given.
+      const retired = retiredPick(
+        read.flatMap((one, index): PickedItem[] => [
+          { kind: "option_group", id: one.group_id, path: `groups.${index}.group_id` },
+          ...one.value_ids.map((valueId, at): PickedItem => ({ kind: "option_value", id: valueId, path: `groups.${index}.value_ids.${at}` })),
+        ]),
+      );
+      if (retired) return retired;
+      current.options = read;
+      return { ok: true, body: productView(current) };
+    },
+
+    /**
+     * `PUT /catalog/products/{id}/parts` (`products.service.ts:111-123`, `:502-550`): replaces an assembly's parts. A product
+     * that isn't an assembly is a 400; each part must be a known (404 at `parts.N.product_id`), shared, ready-made product (400
+     * there) at a size its sizing offers (400 at `parts.N.size`); a retired part is a 409 `product_retired`.
+     */
+    setParts(id: string, body: unknown): Answer<Product> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      if (!Array.isArray(body.parts)) return invalid([{ path: "parts", message: "Invalid input: expected array" }]);
+      const errors: FieldError[] = [];
+      const given = body.parts as unknown[];
+      if (given.length < 1 || given.length > 20) errors.push({ path: "parts", message: "must be 1 to 20 parts" });
+      const read: { productId: string; quantity: number; size: ProductPart["size"] }[] = [];
+      for (const [index, raw] of given.entries()) {
+        const at = `parts.${index}`;
+        if (!isObject(raw)) {
+          errors.push({ path: at, message: "Invalid input: expected object" });
+          continue;
+        }
+        const before = errors.length;
+        errors.push(...strictKeys(raw, ["product_id", "quantity", "size"], at));
+        if (!isUuid(raw.product_id)) errors.push({ path: `${at}.product_id`, message: "Invalid UUID" });
+        if (typeof raw.quantity !== "number" || !Number.isInteger(raw.quantity) || raw.quantity < 1 || raw.quantity > 100) errors.push({ path: `${at}.quantity`, message: "must be a whole number from 1 to 100" });
+        const size = raw.size === undefined ? null : (readPartSize(raw.size) ?? undefined);
+        if (size === undefined) errors.push({ path: `${at}.size`, message: "Invalid input" });
+        if (errors.length === before && size !== undefined) read.push({ productId: raw.product_id as string, quantity: raw.quantity as number, size });
+      }
+      if (errors.length === 0 && new Set(read.map((one) => one.productId)).size !== read.length) errors.push({ path: "parts", message: "a part must not repeat" });
+      if (errors.length > 0) return invalid(errors);
+
+      const assembly = products.find((one) => one.id === id);
+      if (!assembly) return notFound("Product not found");
+      if (assembly.kind !== "assembly") return badRequest("Only an assembly has parts");
+      for (const [index, part] of read.entries()) {
+        const found = products.find((one) => one.id === part.productId);
+        if (!found) return { ok: false, status: 404, detail: "Product not found", errors: [{ path: `parts.${index}.product_id`, message: "not found" }] };
+        const why = found.kind !== "ready_made" ? "must be a ready-made product" : found.customer_id !== null ? "must be a shared product, not a customer's own" : null;
+        if (why) return badRequest("Every part is a shared ready-made product", undefined, [{ path: `parts.${index}.product_id`, message: why }]);
+        const size = partSizeProblem(found.sizing, part.size);
+        if (size !== null) return badRequest("A part is made at a size it offers", undefined, [{ path: `parts.${index}.size`, message: size }]);
+      }
+      const retired = retiredPick(read.map((part, index): PickedItem => ({ kind: "product", id: part.productId, path: `parts.${index}.product_id` })));
+      if (retired) return retired;
+      assembly.parts = read;
+      return { ok: true, body: productView(assembly) };
+    },
+
+    /**
+     * `PUT /catalog/products/{id}/design-file` (`products.service.ts:562-578`, `:762-782`): pins a measured design version on a
+     * ready-made product. Every refusal but an unknown version (404) is a 409 with no `code`: the product isn't ready-made,
+     * the file isn't a design, the version isn't measured yet, it lacks a measure the category requires, or it is a customer's
+     * file on a product that isn't that customer's. The version is read from the files as they are now.
+     */
+    setDesignFile(id: string, body: unknown): Answer<Product> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
+      if (!isUuid(body.file_version_id)) return invalid([{ path: "file_version_id", message: "Invalid UUID" }]);
+      const versionId = body.file_version_id as string;
+      const current = products.find((one) => one.id === id);
+      if (!current) return notFound("Product not found");
+      if (current.kind !== "ready_made") return bareConflict("Only a ready-made product carries its own design file");
+      const category = required(categories.find((one) => one.id === current.category_id), `category ${current.category_id}`);
+      const unusable = checkVersion(versionId, category.required_measures) ?? refuseOthersFile(versionId, current.customer_id, "A customer's design file can only be pinned on that customer's own product");
+      if (unusable) return unusable;
+      const version = required(designVersion(versionId) ?? undefined, `file version ${versionId}`);
+      current.design_file = { file_id: version.fileId, version_id: versionId };
+      return { ok: true, body: productView(current) };
+    },
+
+    /** `GET /workflow/products/{id}/workflow` (`workflows.controller.ts:178-190`): its own workflow, else its category's, and whether it is its own. */
+    productWorkflow(id: string): Answer<ProductWorkflow> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      const found = products.find((one) => one.id === id);
+      return found ? { ok: true, body: productWorkflowView(found) } : notFound("Product not found");
+    },
+
+    /**
+     * `PUT /workflow/products/{id}/workflow` (`workflows.service.ts:339-351`): the product gets a workflow of its own. An
+     * unknown product or workflow is a 404. When its priced steps differ from the workflow it goes through now and the caller
+     * lacks `pricing.write`, a 403 `pricing_permission_required` names those steps. The product's `own_workflow` and its
+     * category's `used_by.own_workflow_products` follow.
+     */
+    setProductWorkflow(id: string, workflowId: unknown, permissions: readonly string[]): Answer<ProductWorkflow> {
+      const errors: FieldError[] = [];
+      if (!UUID.test(id)) errors.push({ path: "id", message: "Invalid UUID" });
+      if (!isUuid(workflowId)) errors.push({ path: "workflow_id", message: "Invalid UUID" });
+      if (errors.length > 0 || !isUuid(workflowId)) return invalid(errors);
+      const current = products.find((one) => one.id === id);
+      if (!current) return notFound("Product not found");
+      const link = required(workflowLink ?? undefined, "workflows store");
+      if (link.workflowRef(workflowId) === null) return notFound("Workflow not found");
+      const refused = pricingRefusal(effectiveWorkflowId(current), workflowId, permissions);
+      if (refused) return refused;
+      ownWorkflowIds.set(id, workflowId);
+      current.own_workflow = true;
+      return { ok: true, body: productWorkflowView(current) };
+    },
+
+    /**
+     * `DELETE /workflow/products/{id}/workflow` (`workflows.service.ts:354-368`): the product goes back to its category's
+     * workflow, with the same 403 `pricing_permission_required` when the priced steps differ from its own. A product that has
+     * no workflow of its own stays as it is.
+     */
+    clearProductWorkflow(id: string, permissions: readonly string[]): Answer<null> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      const current = products.find((one) => one.id === id);
+      if (!current) return notFound("Product not found");
+      const categoryWorkflow = categories.find((one) => one.id === current.category_id)?.workflow?.id ?? null;
+      const refused = pricingRefusal(effectiveWorkflowId(current), categoryWorkflow, permissions);
+      if (refused) return refused;
+      ownWorkflowIds.delete(id);
+      current.own_workflow = false;
+      return { ok: true, body: null };
     },
 
     /** A material by id, retired or not, for the pricing store's checks. */

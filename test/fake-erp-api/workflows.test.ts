@@ -76,7 +76,7 @@ describe("fake erp-api workflows", () => {
     expect(data.map((workflow) => workflow.key)).toEqual(["cast_metal_parts", "standard"]);
 
     const standard = data.find((workflow) => workflow.key === "standard")!;
-    expect(standard).toMatchObject({ id: STANDARD_ID, name: "Standard production", version: 1, steps_count: 4, own_products_count: 0 });
+    expect(standard).toMatchObject({ id: STANDARD_ID, name: "Standard production", version: 1, steps_count: 4, own_products_count: 1 });
     expect(standard.changed_at).not.toBeNull();
     expect(standard.categories).toMatchObject([{ name: "Printed parts" }]);
 
@@ -638,8 +638,8 @@ describe("fake erp-api workflows", () => {
   describe("when a step runs", () => {
     const named = (id: string, key: string, name: string) => ({ id, key, name });
     const POLISHED = { ...named(POLISHED_ID, "polished", "Polished"), option: named(FINISH_GROUP_ID, "finish", "Finish") };
-    const SILVER = { ...named(SILVER_ID, "silver_925", "Silver 925"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Material") };
-    const GOLD = { ...named(GOLD_ID, "gold_18k", "Gold 18k"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Material") };
+    const SILVER = { ...named(SILVER_ID, "silver_925", "Silver 925"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Metal") };
+    const GOLD = { ...named(GOLD_ID, "gold_18k", "Gold 18k"), option: named(METAL_MATERIAL_GROUP_ID, "metal", "Metal") };
 
     /** The current steps as a screen sends them back, with one step's input changed. */
     const withStep = (s: Store, key: string, change: Partial<StepInput>) =>

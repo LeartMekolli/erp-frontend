@@ -35,7 +35,8 @@ async function open(onAdd = vi.fn().mockResolvedValue(undefined), value = valueN
 describe("AddRule", () => {
   it("offers the live values of the other live groups, grouped, never a retired one", async () => {
     const { form } = await open();
-    expect(form.getAllByRole("group", { name: "Material" })).toHaveLength(2);
+    expect(form.getByRole("group", { name: "Metal" })).toBeInTheDocument();
+    expect(form.getByRole("group", { name: "Material" })).toBeInTheDocument();
     expect(form.getByRole("checkbox", { name: "Silver 925" })).toBeInTheDocument();
     expect(form.getByRole("checkbox", { name: "Standard resin" })).toBeInTheDocument();
     expect(form.queryByRole("checkbox", { name: "Satin" })).not.toBeInTheDocument();

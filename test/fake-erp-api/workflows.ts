@@ -137,7 +137,6 @@ interface WorkflowRecord {
   id: string;
   key: string;
   name: string;
-  ownProducts: number;
   versions: WorkflowVersion[];
 }
 
@@ -219,6 +218,11 @@ export function optionValueLookup(catalog: { optionGroups(): Answer<{ data: Opti
  */
 export function categoryReader(catalog: { categoriesOf(workflowId: string): { id: string; name: string }[] }): (workflowId: string) => { id: string; name: string }[] {
   return (workflowId) => catalog.categoriesOf(workflowId);
+}
+
+/** The products that have a workflow as their own, read from the catalog, which holds which workflow each product goes through. */
+export function ownProductsReader(catalog: { ownProductsOf(workflowId: string): number }): (workflowId: string) => number {
+  return (workflowId) => catalog.ownProductsOf(workflowId);
 }
 
 /** What a step is charged under, as erp-api compares it (`applicable-steps.ts` `pricingSignature`): its type, rule and who does it. */
@@ -746,6 +750,7 @@ export function createWorkflowsStore(
   files: SopFiles = noFiles(now),
   optionValue: (id: string) => RunValue | null = optionValueLookup(createCatalogItems()),
   categoriesOf: (workflowId: string) => { id: string; name: string }[] = categoryReader(createCatalogItems()),
+  ownProductsOf: (workflowId: string) => number = ownProductsReader(createCatalogItems()),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
@@ -797,7 +802,6 @@ export function createWorkflowsStore(
       id: WORKFLOW.id,
       key: WORKFLOW_KEY,
       name: WORKFLOW.name,
-      ownProducts: 0,
       versions: [
         {
           workflow_id: WORKFLOW.id,
@@ -812,7 +816,7 @@ export function createWorkflowsStore(
         },
       ],
     },
-    { id: UNSAVED_WORKFLOW_ID, key: "cast_metal_parts", name: "Cast metal parts", ownProducts: 0, versions: [] },
+    { id: UNSAVED_WORKFLOW_ID, key: "cast_metal_parts", name: "Cast metal parts", versions: [] },
   ];
 
   const createKeys: Keyed<WorkflowSummary> = new Map();
@@ -827,7 +831,7 @@ export function createWorkflowsStore(
       steps_count: current?.steps.length ?? 0,
       changed_at: current?.created_at ?? null,
       categories: categoriesOf(record.id).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).map((category) => ({ ...category })),
-      own_products_count: record.ownProducts,
+      own_products_count: ownProductsOf(record.id),
     };
   };
 
@@ -1085,7 +1089,6 @@ export function createWorkflowsStore(
           id: crypto.randomUUID(),
           key: typeof given === "string" ? given : firstFreeKey(keyFromName(name, "workflow"), taken),
           name,
-          ownProducts: 0,
           versions: [],
         };
         records.push(record);
@@ -1098,12 +1101,18 @@ export function createWorkflowsStore(
       return find(id)?.name ?? null;
     },
 
+    /** A workflow as `GET /workflow/products/{id}/workflow` names it, or null when there is none with that id. */
+    workflowRef(id: string): { id: string; key: string; name: string } | null {
+      const record = find(id);
+      return record ? { id: record.id, key: record.key, name: record.name } : null;
+    },
+
     /**
      * The keys, sorted and once each, of the priced steps that differ between the current versions of two workflows (the
      * one a category leaves, `null` for none, and the one it goes to): what moving it changes in what customers are charged
      * (`workflows.service.ts:requirePricingWrite`). The same comparison as a save's, `pricingChanges`.
      */
-    pricedStepChanges(fromId: string | null, toId: string): string[] {
+    pricedStepChanges(fromId: string | null, toId: string | null): string[] {
       const pricedOf = (id: string | null) =>
         ((id === null ? undefined : find(id))?.versions.at(-1)?.steps ?? [])
           .filter((step) => step.step_type.priced)

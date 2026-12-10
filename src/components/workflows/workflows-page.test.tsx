@@ -38,7 +38,8 @@ describe("WorkflowsPage", () => {
 
     const standard = within(row("Standard production"));
     expect(standard.getByText("4")).toBeInTheDocument();
-    expect(standard.getByText("Printed parts")).toBeInTheDocument();
+    // Its category, and Luna logo stand, which has it as its own workflow.
+    expect(standard.getByText("Printed parts and 1 product")).toBeInTheDocument();
     expect(standard.getByText(/^Version 1 · saved \d{1,2} \w{3}$/)).toBeInTheDocument();
     expect(standard.getByText("In use")).toBeInTheDocument();
     for (const name of ["Workflow", "Used in", "Steps", "Status"]) expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe("WorkflowsPage", () => {
     renderAs(STAFF, <WorkflowsPage />);
     await screen.findByRole("link", { name: "Standard production" });
     const href = screen.getByRole("link", { name: "Standard production" }).getAttribute("href");
-    await userEvent.click(within(row("Standard production")).getByText("Printed parts"));
+    await userEvent.click(within(row("Standard production")).getByText("Printed parts and 1 product"));
     expect(navigation.push).toHaveBeenCalledWith(href);
   });
 

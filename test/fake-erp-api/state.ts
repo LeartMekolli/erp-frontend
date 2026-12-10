@@ -16,7 +16,7 @@ import {
 } from "./seed";
 import { createAiStore } from "./ai";
 import { createCatalogStore } from "./catalog";
-import { createCatalogItems } from "./catalog-items";
+import { SEEDED_DESIGN_NAMES, createCatalogItems, designFile } from "./catalog-items";
 import { createCommentsStore } from "./comments";
 import { createJobsStore } from "./jobs";
 import { createEarningsStore } from "./earnings";
@@ -30,7 +30,7 @@ import { createPricingStore } from "./pricing";
 import { createProductionStore } from "./production";
 import { createQuotesStore, type QuoteFile } from "./quotes";
 import { createReportsStore } from "./reports";
-import { categoryReader, createWorkflowsStore, optionValueLookup, type SopFiles } from "./workflows";
+import { categoryReader, createWorkflowsStore, optionValueLookup, ownProductsReader, type SopFiles } from "./workflows";
 
 /** What erp-api's login and refresh answer (`session.service.ts:22-26`). */
 export interface SessionTokens {
@@ -114,7 +114,22 @@ export function createFakeState(now: () => number = Date.now) {
   const statusOf = (id: string): PartnerStatus => (suspended.has(id) ? "suspended" : settingUp.has(id) ? "setting_up" : "approved");
   const partners = createPartnersStore((id) => earnings.account(id).state, statusOf, (id) => submitted.get(id) ?? null);
   const catalogItems = createCatalogItems(now);
-  const catalog = createCatalogStore(catalogItems, orders.all);
+  // The design files the seeded products pin: measured, so a product page can name them and show what was measured.
+  SEEDED_DESIGN_NAMES.forEach((name, index) => {
+    const ids = designFile(index + 1);
+    const at = new Date(now()).toISOString();
+    files.set(ids.file_id, {
+      view: { id: ids.file_id, kind: "design", name, declared_unit: "mm", owner: null, status: "active", created_at: at },
+      versions: [
+        {
+          view: { id: ids.version_id, number: 1, original_name: name, content_type: "model/stl", size: 2048, checksum: null, status: "measured", created_at: at, completed_at: at },
+          measures: DESIGN_MEASURES,
+          expiresAt: Number.MAX_SAFE_INTEGER,
+        },
+      ],
+    });
+  });
+  const catalog =createCatalogStore(catalogItems, orders.all);
   const people = createPeopleStore(
     now,
     USERS.map(({ id, email, name, kind }) => ({ id, email, name, kind })),
@@ -223,11 +238,23 @@ export function createFakeState(now: () => number = Date.now) {
     sopFiles,
     optionValueLookup(catalogItems),
     categoryReader(catalogItems),
+    ownProductsReader(catalogItems),
   );
   /** The catalog's categories name their workflow, and moving one is checked against the workflows' priced steps. */
   catalogItems.connectWorkflows({
     workflowName: (id) => workflows.workflowName(id),
+    workflowRef: (id) => workflows.workflowRef(id),
     pricedStepChanges: (fromId, toId) => workflows.pricedStepChanges(fromId, toId),
+  });
+  /** A product pins a design file version, so the catalog reads versions from the files as they are now (reading one measures nothing). */
+  catalogItems.connectFiles((versionId) => {
+    for (const file of files.values()) {
+      const version = file.versions.find((v) => v.view.id === versionId);
+      if (version) {
+        return { fileId: file.view.id, kind: file.view.kind, owner: file.view.owner, status: version.view.status, measures: version.measures.map((measure) => measure.type) };
+      }
+    }
+    return null;
   });
 
   /** Prices the workflows store's own step type records, so a step priced here is priced there too. */
