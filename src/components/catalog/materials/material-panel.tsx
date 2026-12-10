@@ -15,7 +15,7 @@ import type { FeedMetal, Material, Unit } from "@/lib/api/schema-types";
 import { inUseOf, nameTakenOf, retiredOf } from "@/lib/catalog/conflicts";
 import { createBody, draftProblems, materialDraftOf, updateBody, type MaterialDraft, type MaterialProblems } from "@/lib/catalog/material-form";
 import { useCreateMaterial, useFeedMetals, useMaterial, useRemoveOverride, useUnitsList, useUpdateMaterial } from "@/lib/catalog/queries";
-import { priceFrom, priceText } from "@/lib/catalog/words";
+import { openTakenLabel, priceFrom, priceText, takenText } from "@/lib/catalog/words";
 import { useFormat } from "@/lib/format/use-format";
 import { unitSymbol } from "@/lib/pricing/words";
 import { useOnline } from "@/lib/query/use-online";
@@ -279,7 +279,7 @@ function Editor({
   }
 
   const taken = refusal.taken;
-  const nameProblem = taken ? `${taken.name} already exists${taken.active ? "" : ", retired"}.` : refusal.fields.name;
+  const nameProblem = taken ? takenText(taken) : refusal.fields.name;
   const problems: MaterialProblems = { ...refusal.fields, ...(nameProblem ? { name: nameProblem } : {}) };
 
   return (
@@ -373,7 +373,7 @@ function Editor({
               nameAction={
                 taken !== null && (
                   <Button type="button" variant="secondary" className="h-9 px-3 pointer-coarse:h-11" onClick={() => requestOpen(taken.id)}>
-                    {taken.active ? `Open ${taken.name}` : "Open it"}
+                    {openTakenLabel(taken)}
                   </Button>
                 )
               }

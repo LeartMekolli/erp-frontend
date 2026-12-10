@@ -137,7 +137,6 @@ interface WorkflowRecord {
   id: string;
   key: string;
   name: string;
-  categories: { id: string; name: string }[];
   ownProducts: number;
   versions: WorkflowVersion[];
 }
@@ -188,9 +187,6 @@ const FILE_MAX_BYTES = 104_857_600;
  */
 const FINISHED: readonly SopVersion["status"][] = ["uploaded", "measuring", "measured"];
 
-/** The categories the seed sets to a workflow: the same ones the people settings name. */
-const PRINTED_PARTS = { id: uuid("3c111111", 2), name: "Printed parts" };
-
 /**
  * The seed's step types that something prices, each with its quote group: the print and the finish (and Polishing, below).
  * Final QC and packing run in every piece's path and stay unpriced.
@@ -215,6 +211,14 @@ export function optionValueLookup(catalog: { optionGroups(): Answer<{ data: Opti
     }
   }
   return (id) => values.get(id) ?? null;
+}
+
+/**
+ * The categories that use a workflow, read from the catalog's categories, which hold the one record of which workflow
+ * a category goes through (`PUT /workflow/categories/{id}/workflow` changes it there).
+ */
+export function categoryReader(catalog: { categoriesOf(workflowId: string): { id: string; name: string }[] }): (workflowId: string) => { id: string; name: string }[] {
+  return (workflowId) => catalog.categoriesOf(workflowId);
 }
 
 /** What a step is charged under, as erp-api compares it (`applicable-steps.ts` `pricingSignature`): its type, rule and who does it. */
@@ -741,6 +745,7 @@ export function createWorkflowsStore(
   listSkills: () => readonly SkillBase[] = () => DEFAULT_SKILLS,
   files: SopFiles = noFiles(now),
   optionValue: (id: string) => RunValue | null = optionValueLookup(createCatalogItems()),
+  categoriesOf: (workflowId: string) => { id: string; name: string }[] = categoryReader(createCatalogItems()),
 ) {
   const stamp = (ms: number) => new Date(ms).toISOString();
   const started = new Date(now()).getTime();
@@ -792,7 +797,6 @@ export function createWorkflowsStore(
       id: WORKFLOW.id,
       key: WORKFLOW_KEY,
       name: WORKFLOW.name,
-      categories: [{ ...PRINTED_PARTS }],
       ownProducts: 0,
       versions: [
         {
@@ -808,7 +812,7 @@ export function createWorkflowsStore(
         },
       ],
     },
-    { id: UNSAVED_WORKFLOW_ID, key: "cast_metal_parts", name: "Cast metal parts", categories: [], ownProducts: 0, versions: [] },
+    { id: UNSAVED_WORKFLOW_ID, key: "cast_metal_parts", name: "Cast metal parts", ownProducts: 0, versions: [] },
   ];
 
   const createKeys: Keyed<WorkflowSummary> = new Map();
@@ -822,7 +826,7 @@ export function createWorkflowsStore(
     return {
       steps_count: current?.steps.length ?? 0,
       changed_at: current?.created_at ?? null,
-      categories: [...record.categories].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).map((category) => ({ ...category })),
+      categories: categoriesOf(record.id).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).map((category) => ({ ...category })),
       own_products_count: record.ownProducts,
     };
   };
@@ -1081,13 +1085,30 @@ export function createWorkflowsStore(
           id: crypto.randomUUID(),
           key: typeof given === "string" ? given : firstFreeKey(keyFromName(name, "workflow"), taken),
           name,
-          categories: [],
           ownProducts: 0,
           versions: [],
         };
         records.push(record);
         return { ok: true, body: summaryOf(record) };
       });
+    },
+
+    /** A workflow's name, or null when there is none with that id: what a category shows for its workflow. */
+    workflowName(id: string): string | null {
+      return find(id)?.name ?? null;
+    },
+
+    /**
+     * The keys, sorted and once each, of the priced steps that differ between the current versions of two workflows (the
+     * one a category leaves, `null` for none, and the one it goes to): what moving it changes in what customers are charged
+     * (`workflows.service.ts:requirePricingWrite`). The same comparison as a save's, `pricingChanges`.
+     */
+    pricedStepChanges(fromId: string | null, toId: string): string[] {
+      const pricedOf = (id: string | null) =>
+        ((id === null ? undefined : find(id))?.versions.at(-1)?.steps ?? [])
+          .filter((step) => step.step_type.priced)
+          .map((step) => ({ key: step.key, sig: pricingSignature(step.step_type.id, step.runs, step.done_by) }));
+      return pricingChanges(pricedOf(fromId), pricedOf(toId));
     },
 
     /** `PATCH /workflow/workflows/{id}` (`workflows.service.ts:81-90`): only the name changes; the key stays. */

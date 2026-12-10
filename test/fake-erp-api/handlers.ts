@@ -788,6 +788,15 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
+    http.put("/workflow/categories/{id}/workflow", async ({ request, params, response }) => {
+      const caller = staffWith(request, "workflow.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const body: unknown = await request.json();
+      const workflowId = typeof body === "object" && body !== null && "workflow_id" in body ? body.workflow_id : undefined;
+      const answer = fakeState().catalogItems.setCategoryWorkflow(params.id, workflowId, caller.permissions);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
     http.post("/workflow/workflows/{id}/sop-uploads", async ({ request, params, response }) => {
       const caller = staffWith(request, "workflow.write");
       if (caller instanceof Response) return response.untyped(caller);
@@ -994,6 +1003,77 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const caller = staffWith(request, "catalog.read");
       if (caller instanceof Response) return response.untyped(caller);
       const answer = fakeState().catalogItems.optionGroups(new URL(request.url).searchParams);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    // Options and categories (`options.controller.ts`, `products.controller.ts`): reads need `catalog.read`, changes `catalog.write`.
+    http.post("/catalog/option-groups", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createGroup(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/option-groups/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateGroup(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/catalog/option-groups/{id}/values", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createValue(params.id, await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/option-values/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateValue(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/option-rules", ({ request, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.rules();
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/catalog/option-rules", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createRule(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.delete("/catalog/option-rules/{id}", ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.deleteRule(params.id);
+      return answer.ok ? response(204).empty() : response.untyped(refusal(answer));
+    }),
+
+    http.get("/catalog/categories", ({ request, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.categories(new URL(request.url).searchParams);
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.post("/catalog/categories", async ({ request, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.createCategory(await request.json(), request.headers.get("idempotency-key"));
+      return answer.ok ? response(201).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    http.patch("/catalog/categories/{id}", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.write");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.updateCategory(params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 

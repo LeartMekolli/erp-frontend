@@ -8,6 +8,7 @@ import { idempotencyHeader, newIdempotencyKey } from "@/lib/api/idempotency";
 
 import { uuid } from "../../../../test/fake-erp-api/orders-seed";
 import { FAKE_API_URL, STAFF, WORKFLOW_READER } from "../../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../../test/media";
 import { server } from "../../../../test/msw";
 import { renderAs, signInAs } from "../../../../test/render";
@@ -56,9 +57,11 @@ describe("the Workflows page", () => {
   });
 
   it("searches by name in any case, filters by Status, and the count follows", async () => {
+    // Both seeded workflows have a category, so a third has nothing using it.
+    fakeState().workflows.create({ name: "Engraved rings" });
     renderAs(STAFF, <WorkflowsPage />);
     await screen.findByRole("link", { name: "Standard production" });
-    expect(screen.getByText("2 workflows")).toBeInTheDocument();
+    expect(screen.getByText("3 workflows")).toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", { name: "Search workflows" });
     await userEvent.type(search, "CAST");
@@ -71,12 +74,14 @@ describe("the Workflows page", () => {
     expect(screen.getByRole("link", { name: "Standard production" })).toBeInTheDocument();
 
     await userEvent.selectOptions(status(), "Not used");
-    expect(screen.getByRole("link", { name: "Cast metal parts" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Engraved rings" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Standard production" })).not.toBeInTheDocument();
-    expect(within(rowOf("Cast metal parts")).getByText("Not used")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cast metal parts" })).not.toBeInTheDocument();
+    expect(within(rowOf("Engraved rings")).getByText("Not used")).toBeInTheDocument();
 
     await userEvent.selectOptions(status(), "In use");
-    expect(screen.queryByRole("link", { name: "Cast metal parts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Engraved rings" })).not.toBeInTheDocument();
+    expect(within(rowOf("Cast metal parts")).getByText("In use")).toBeInTheDocument();
     expect(within(rowOf("Standard production")).getByText("In use")).toBeInTheDocument();
   });
 

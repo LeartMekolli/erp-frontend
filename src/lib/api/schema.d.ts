@@ -1321,7 +1321,7 @@ export interface paths {
         head?: never;
         /**
          * Rename an option group, or retire or restore it.
-         * @description A name another group has, in any case and retired or not, is a 409 `name_taken` with that `option_group`. `active: false` retires the group, `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active product offers it. Recorded in the audit log.
+         * @description A name another group has, in any case and retired or not, is a 409 `name_taken` with that `option_group`. `active: false` retires the group, `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active product offers it, or with `rules` while one of its values is the last live target of a live value's `requires` rule outside the group. Restoring while a value it brings back has a `requires` rule with no live target is a 409 `rule_targets_retired` with those `rules`. Recorded in the audit log.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1369,7 +1369,7 @@ export interface paths {
         head?: never;
         /**
          * Rename an option value, change or clear the material it selects, or retire or restore it.
-         * @description A name already in the group, in any case, is a 409 `name_taken` with that `option_value`. `active: false` retires the value, `true` brings it back. Retiring is a 409 `in_use` with `used_by` while an active product offers it or defaults to it. Restoring onto a retired group, or selecting a retired material, is a 409 `option_group_retired` or `material_retired` with the `path` of the field.
+         * @description A name already in the group, in any case, is a 409 `name_taken` with that `option_value`. `active: false` retires the value, `true` brings it back. Retiring is a 409 `in_use` with `used_by` while an active product offers it or defaults to it, or with `rules` while it is the last live target of a live value's `requires` rule. Restoring onto a retired group, or selecting a retired material, is a 409 `option_group_retired` or `material_retired` with the `path` of the field; restoring a value whose `requires` rule has no live target is a 409 `rule_targets_retired` with those `rules`. Renaming, retiring and restoring are recorded in the audit log.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1386,14 +1386,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every option rule.
-         * @description Access: permission `catalog.read`.
+         * Every option rule, naming its values.
+         * @description A value or target whose own or group's `active` is false is retired, so it has `active: false`.
+         *
+         *     Access: permission `catalog.read`.
          */
         get: operations["OptionsController_listRules"];
         put?: never;
         /**
          * Create a rule between option values.
-         * @description `excludes`: choosing the value rules out every target. `requires`: choosing the value needs at least one of the targets. Targets may come from any group.
+         * @description `excludes`: choosing the value rules out every target. `requires`: choosing the value needs at least one of the targets. Targets may come from any group. A retired value, or one in a retired group, is a 409 `option_value_retired` with its `path`. The same kind, value and targets as an existing rule, in any order, is a 409 `rule_exists`; requiring and excluding the same target on one value is a 409 `rule_conflict`. Both carry the existing `rule`. Recorded in the audit log.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1418,7 +1420,9 @@ export interface paths {
         post?: never;
         /**
          * Delete an option rule.
-         * @description Access: permission `catalog.write`.
+         * @description Recorded in the audit log.
+         *
+         *     Access: permission `catalog.write`.
          */
         delete: operations["OptionsController_deleteRule"];
         options?: never;
@@ -13663,6 +13667,56 @@ export interface operations {
                                 active: boolean;
                             }[];
                         };
+                        rules: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "excludes" | "requires";
+                            /** Format: uuid */
+                            value_id: string;
+                            target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        }[];
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "rule_targets_retired";
+                        rules: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "excludes" | "requires";
+                            /** Format: uuid */
+                            value_id: string;
+                            target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        }[];
                     } | components["schemas"]["Problem"];
                 };
             };
@@ -13999,6 +14053,27 @@ export interface operations {
                                 active: boolean;
                             }[];
                         };
+                        rules: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "excludes" | "requires";
+                            /** Format: uuid */
+                            value_id: string;
+                            target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        }[];
                     } | {
                         type: string;
                         title: string;
@@ -14008,6 +14083,35 @@ export interface operations {
                         /** @enum {string} */
                         code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
                         path: string;
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "rule_targets_retired";
+                        rules: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "excludes" | "requires";
+                            /** Format: uuid */
+                            value_id: string;
+                            target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        }[];
                     } | components["schemas"]["Problem"];
                 };
             };
@@ -14037,6 +14141,18 @@ export interface operations {
                             /** Format: uuid */
                             value_id: string;
                             target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
                         }[];
                     };
                 };
@@ -14096,6 +14212,18 @@ export interface operations {
                         /** Format: uuid */
                         value_id: string;
                         target_value_ids: string[];
+                        value: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            active: boolean;
+                        };
+                        targets: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            active: boolean;
+                        }[];
                     };
                 };
             };
@@ -14141,7 +14269,45 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
+                        path: string;
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "rule_exists" | "rule_conflict";
+                        rule: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "excludes" | "requires";
+                            /** Format: uuid */
+                            value_id: string;
+                            target_value_ids: string[];
+                            value: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            };
+                            targets: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                active: boolean;
+                            }[];
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };

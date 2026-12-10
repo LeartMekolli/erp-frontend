@@ -146,10 +146,51 @@ export function sizingText(sizing: Product["sizing"]): string {
   }
 }
 
-/** An option rule in words: "Only with Polished or Raw" (any one of the targets) or "Not with Polished or Raw". */
-export function ruleText(rule: OptionRule, valueName: (id: string) => string): string {
-  const targets = orList(rule.target_value_ids.map(valueName));
+/** An option rule in words: "Only with Polished or Raw" (any one of the targets) or "Not with Polished or Raw". A target that is no longer live says "(retired)". */
+export function ruleText(rule: OptionRule): string {
+  const targets = orList(rule.targets.map((target) => (target.active ? target.name : `${target.name} (retired)`)));
   return rule.kind === "requires" ? `Only with ${targets}` : `Not with ${targets}`;
+}
+
+/** A rule with the value it belongs to, for a list of rules in a dialog: "Gold 18k: Only with Polished". */
+export function ruleLine(rule: OptionRule): string {
+  return `${rule.value.name}: ${ruleText(rule)}`;
+}
+
+/** The item a refused name belongs to, as `nameTakenOf` reads it. */
+interface TakenItem {
+  name: string;
+  active: boolean;
+}
+
+/** The sentence for a name that is taken: "Finish already exists." for an active item, "Finish already exists, retired." for a retired one. */
+export function takenText(taken: TakenItem): string {
+  return `${taken.name} already exists${taken.active ? "" : ", retired"}.`;
+}
+
+/** The button that goes with `takenText`: "Open Finish" for an active item, "Open it" for a retired one. */
+export function openTakenLabel(taken: TakenItem): string {
+  return taken.active ? `Open ${taken.name}` : "Open it";
+}
+
+/** "A", "A and B", "A, B and C". */
+function andList(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * What a rule about to be made does, said before it is: "Choosing Gold 18k will need Polished.", "Choosing Gold 18k will need
+ * Polished or Raw." (one of them is enough), "Choosing Polished rules out Raw and Satin.". Empty until a target is picked.
+ */
+export function ruleSentence(kind: OptionRule["kind"], valueName: string, targetNames: string[]): string {
+  if (targetNames.length === 0) return "";
+  return kind === "requires" ? `Choosing ${valueName} will need ${orList(targetNames)}.` : `Choosing ${valueName} rules out ${andList(targetNames)}.`;
+}
+
+/** Why an option group or value can't come back: the rules it would bring back need values that are retired themselves. */
+export function bringBackBlockedText(name: string, rules: OptionRule[]): string {
+  return `${name} can't come back yet: ${rules.map(ruleLine).join("; ")}. Bring back what these rules need first.`;
 }
 
 /** A measure of a design file in words: "Surface area", "Size across (x)". */

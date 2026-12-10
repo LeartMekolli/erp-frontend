@@ -105,7 +105,7 @@ describe("WorkflowPage", () => {
     navigation.id = UNSAVED_WORKFLOW_ID;
     renderAs(STAFF, <WorkflowPage />);
     expect(await screen.findByRole("heading", { level: 1, name: "Cast metal parts" })).toBeInTheDocument();
-    expect(screen.getByText("Not saved yet · Not used yet")).toBeInTheDocument();
+    expect(screen.getByText("Not saved yet · Used by Cast metal parts")).toBeInTheDocument();
     expect(screen.getByText("No steps yet")).toBeInTheDocument();
     expect(screen.getByText("Add the steps, in order. You can drag them around after.")).toBeInTheDocument();
     expect(screen.getByText("Pick a step on the left to see what it carries.")).toBeInTheDocument();

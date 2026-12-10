@@ -7,6 +7,7 @@ import { LoadFailure } from "@/components/data/load-failure";
 import { ShipChoice } from "@/components/orders/ship-choice";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useOptionGroups } from "@/lib/catalog/queries";
 import {
   RADIO_LIMIT,
   defaultOptions,
@@ -16,7 +17,7 @@ import {
   type NewOrderValues,
   type OptionField,
 } from "@/lib/new-order/form";
-import { useCustomerProducts, useDeliverySpeeds, useOptionGroups } from "@/lib/new-order/queries";
+import { useCustomerProducts, useDeliverySpeeds } from "@/lib/new-order/queries";
 import { cn } from "@/lib/utils";
 
 import { COPY } from "./copy";
@@ -48,7 +49,7 @@ export function ProductSection({ refusals }: { refusals: Refusals }) {
   const speed = useWatch({ control, name: "speed" });
 
   const products = useCustomerProducts(customerId || null);
-  const groups = useOptionGroups();
+  const groups = useOptionGroups(false);
   const speeds = useDeliverySpeeds(customerId || null);
 
   // Start from the plan's default speed; with exactly one speed that one, with none leave it for erp-api.

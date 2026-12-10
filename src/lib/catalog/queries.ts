@@ -7,19 +7,31 @@ import { api } from "@/lib/api/client";
 import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
 import type {
+  Category,
+  CreateCategoryBody,
+  CreateGroupBody,
   CreateMaterialBody,
+  CreateRuleBody,
   CreateUnitBody,
+  CreateValueBody,
   FeedMetal,
   FeedMetalHistory,
   Material,
+  OptionGroup,
+  OptionRule,
+  OptionValue,
   PriceOverrideBody,
   Unit,
+  UpdateCategoryBody,
+  UpdateGroupBody,
   UpdateMaterialBody,
   UpdateUnitBody,
+  UpdateValueBody,
 } from "@/lib/api/schema-types";
 import { pricingKeys } from "@/lib/pricing/keys";
 import { useApiMutation } from "@/lib/query/use-api-mutation";
 import { useCursorList } from "@/lib/query/use-cursor-list";
+import { workflowKeys } from "@/lib/workflows/queries";
 
 const LIST_PAGE = 50;
 const EVERY_PAGE = 200;
@@ -54,6 +66,11 @@ export const catalogKeys = {
 /** A Catalog change shows on every Catalog screen, and on Pricing, which reads materials and units too. */
 function refresh(client: QueryClient) {
   return Promise.all([client.invalidateQueries({ queryKey: catalogKeys.all }), client.invalidateQueries({ queryKey: pricingKeys.all })]);
+}
+
+/** `refresh`, and the workflows too: they name categories and option values ("runs on"), so a rename or a retirement shows there. */
+function refreshWithWorkflows(client: QueryClient) {
+  return Promise.all([refresh(client), client.invalidateQueries({ queryKey: workflowKeys.all })]);
 }
 
 /**
@@ -250,5 +267,195 @@ export function useUpdateUnit() {
       return data;
     },
     { onSettled: () => refresh(client) },
+  );
+}
+
+/**
+ * The option groups with their values, rules count and what uses each, retired ones only when asked for. Not paginated.
+ * Needs `catalog.read`. Turning Show retired on or off keeps the last list on screen until the other one comes.
+ */
+export function useOptionGroups(includeRetired: boolean) {
+  return useQuery({
+    queryKey: catalogKeys.groups(includeRetired),
+    queryFn: async (): Promise<OptionGroup[]> => {
+      const query = includeRetired ? { include_retired: "true" as const } : {};
+      const { data, error, response } = await api.GET("/catalog/option-groups", { params: { query } });
+      if (!data) throw problemFrom(error, response);
+      return data.data;
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Makes an option group. Needs `catalog.write`. Rejects with the problem: 409 `name_taken` (with the `option_group`) or `key_taken`. */
+export function useCreateGroup() {
+  const client = useQueryClient();
+  return useApiMutation<CreateGroupBody, OptionGroup>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/catalog/option-groups", { body, params: { header: idempotencyHeader(key) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refresh(client) },
+  );
+}
+
+/**
+ * Renames, retires or restores an option group; only what's sent changes. Needs `catalog.write`. Rejects with the problem:
+ * 409 `name_taken`, `in_use` (an active product offers it, or a rule needs one of its values) or `rule_targets_retired`
+ * (restoring brings back a value whose `requires` rule has no live target).
+ */
+export function useUpdateGroup() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: UpdateGroupBody }, OptionGroup>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PATCH("/catalog/option-groups/{id}", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
+  );
+}
+
+/**
+ * Adds a value to an option group, optionally selecting a material. Needs `catalog.write`. Rejects with the problem: 409
+ * `key_taken`, `name_taken` (with the `option_value`) or `material_retired`, 404 for an unknown group.
+ */
+export function useCreateValue() {
+  const client = useQueryClient();
+  return useApiMutation<{ groupId: string; body: CreateValueBody }, OptionValue>(
+    async ({ groupId, body }, key) => {
+      const { data, error, response } = await api.POST("/catalog/option-groups/{id}/values", {
+        params: { path: { id: groupId }, header: idempotencyHeader(key) },
+        body,
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refresh(client) },
+  );
+}
+
+/**
+ * Renames, retires or restores an option value, or changes its material; only what's sent changes. Needs `catalog.write`.
+ * Rejects with the problem: 409 `name_taken`, `in_use`, `rule_targets_retired` or `material_retired`.
+ */
+export function useUpdateValue() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: UpdateValueBody }, OptionValue>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PATCH("/catalog/option-values/{id}", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
+  );
+}
+
+/** Every rule between option values: choosing the value excludes, or requires one of, its targets. Needs `catalog.read`. */
+export function useOptionRules() {
+  return useQuery({
+    queryKey: catalogKeys.rules(),
+    queryFn: async (): Promise<OptionRule[]> => {
+      const { data, error, response } = await api.GET("/catalog/option-rules");
+      if (!data) throw problemFrom(error, response);
+      return data.data;
+    },
+  });
+}
+
+/**
+ * Makes a rule. Needs `catalog.write`. Rejects with the problem: 409 `option_value_retired` (with its `path`),
+ * `rule_exists` or `rule_conflict` (both with the existing `rule`), 404 for an unknown value.
+ */
+export function useCreateRule() {
+  const client = useQueryClient();
+  return useApiMutation<CreateRuleBody, OptionRule>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/catalog/option-rules", { body, params: { header: idempotencyHeader(key) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refresh(client) },
+  );
+}
+
+/** Deletes a rule. Needs `catalog.write`. Rejects with the problem: 404 when the rule is already gone. */
+export function useDeleteRule() {
+  const client = useQueryClient();
+  return useApiMutation<string, void>(
+    async (id) => {
+      // erp-api's DELETE takes no Idempotency-Key: a repeat finds the rule already gone.
+      const { error, response } = await api.DELETE("/catalog/option-rules/{id}", { params: { path: { id } } });
+      if (!response.ok) throw problemFrom(error, response);
+    },
+    { onSettled: () => refresh(client) },
+  );
+}
+
+/**
+ * Every category with its required measures and workflow, retired ones only when asked for. Not paginated. Needs
+ * `catalog.read`. Turning Show retired on or off keeps the last list on screen until the other one comes.
+ */
+export function useCategories(includeRetired: boolean) {
+  return useQuery({
+    queryKey: catalogKeys.categories(includeRetired),
+    queryFn: async (): Promise<Category[]> => {
+      const query = includeRetired ? { include_retired: "true" as const } : {};
+      const { data, error, response } = await api.GET("/catalog/categories", { params: { query } });
+      if (!data) throw problemFrom(error, response);
+      return data.data;
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Makes a category. Needs `catalog.write`. Rejects with the problem: 409 `key_taken` or `name_taken` (with the `category`). */
+export function useCreateCategory() {
+  const client = useQueryClient();
+  return useApiMutation<CreateCategoryBody, Category>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/catalog/categories", { body, params: { header: idempotencyHeader(key) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refresh(client) },
+  );
+}
+
+/**
+ * Renames a category, replaces its required measures, or retires or restores it. Needs `catalog.write`. Rejects with the
+ * problem: 409 `name_taken`, `in_use` (an active product is in it) or `measure_missing` (with the `products` whose design
+ * file lacks an added measure).
+ */
+export function useUpdateCategory() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: UpdateCategoryBody }, Category>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PATCH("/catalog/categories/{id}", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
+  );
+}
+
+/**
+ * Sets the workflow a category's products go through. Needs `workflow.write`, and `pricing.write` too when the new
+ * workflow's priced steps differ from the current one's: otherwise it rejects with the 403 `pricing_permission_required`
+ * problem, naming the `steps`. Workflows list their categories, so those are marked stale too.
+ */
+export function useSetCategoryWorkflow() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; workflowId: string }, { category_id: string; workflow_id: string }>(
+    async ({ id, workflowId }, key) => {
+      const { data, error, response } = await api.PUT("/workflow/categories/{id}/workflow", {
+        params: { path: { id }, header: idempotencyHeader(key) },
+        body: { workflow_id: workflowId },
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
   );
 }

@@ -6,6 +6,8 @@ export interface CatalogPage {
 
 /** The Catalog's pages in order. Only the built ones are listed; each later part adds its own. */
 export const CATALOG_PAGES: readonly CatalogPage[] = [
+  { label: "Categories", href: "/catalog/categories" },
+  { label: "Options", href: "/catalog/options" },
   { label: "Materials", href: "/catalog/materials" },
   { label: "Units", href: "/catalog/units" },
 ];

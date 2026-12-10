@@ -11,7 +11,6 @@ export const newOrderKeys = {
   customer: (id: string | null) => ["new-order", "customer", id] as const,
   addresses: (id: string | null) => ["new-order", "addresses", id] as const,
   products: (customerId: string | null) => ["new-order", "products", customerId] as const,
-  optionGroups: ["new-order", "option-groups"] as const,
   speeds: (customerId: string | null) => ["new-order", "speeds", customerId] as const,
   rates: (customerId: string | null, address: Address | null) => ["new-order", "rates", customerId, address] as const,
 };
@@ -59,18 +58,6 @@ export function useCustomerProducts(customerId: string | null) {
         cursor = data.next_cursor ?? undefined;
       } while (cursor);
       return products.sort((a, b) => a.name.localeCompare(b.name));
-    },
-  });
-}
-
-/** Option groups with their values' keys and names. */
-export function useOptionGroups() {
-  return useQuery({
-    queryKey: newOrderKeys.optionGroups,
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/catalog/option-groups");
-      if (!data) throw problemFrom(error, response);
-      return data.data;
     },
   });
 }

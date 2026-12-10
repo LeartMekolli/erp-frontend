@@ -681,6 +681,86 @@ test("units page and its dialog: accessible and fit the screen", async ({ page }
   await expectAccessibleAndFits(page);
 });
 
+test("options page, a value's panel and its dialogs: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog/options");
+  await expect(page.getByRole("heading", { level: 1, name: "Options" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Polished", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // New option group. Its button stays off until there is a name, so there is no empty-name message to check.
+  await page.getByRole("main").getByRole("button", { name: "New option group", exact: true }).click();
+  const group = page.getByRole("dialog", { name: "New option group", exact: true });
+  await expect(group.getByRole("button", { name: "Create group", exact: true })).toBeDisabled();
+  await expectAccessibleAndFits(page);
+  await group.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Add value to a group.
+  await page.getByRole("button", { name: "Add value to Finish", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Add a value to Finish", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await page.getByRole("dialog", { name: "Add a value to Finish", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // A value's panel with its rules and the Add rule form, then the Retire question and the answer that it is still used.
+  const width = page.viewportSize()!.width;
+  await page.getByRole("button", { name: "Polished", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Polished", exact: true });
+  await expect(panel.getByRole("heading", { name: "Polished", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await panel.getByRole("button", { name: "Add rule", exact: true }).click();
+  await expect(panel.getByRole("form", { name: "Add a rule for Polished", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await panel.getByRole("form", { name: "Add a rule for Polished", exact: true }).getByRole("button", { name: "Cancel", exact: true }).click();
+  await panel.getByRole("button", { name: "Retire", exact: true }).click();
+  const asking = page.getByRole("dialog", { name: "Retire Polished?", exact: true });
+  await expect(asking).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await asking.getByRole("button", { name: "Retire", exact: true }).click();
+  const refused = page.getByRole("dialog", { name: "Polished is still used, so it can't be retired:", exact: true });
+  await expect(refused.getByText("Products: Cast ring", { exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await refused.getByRole("button", { name: "Got it", exact: true }).click();
+  await panel.getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("categories page, its panel and the workflow dialog: accessible and fit the screen", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.goto("/catalog/categories");
+  await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Printed parts", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // A category's panel, then the Change workflow dialog.
+  const width = page.viewportSize()!.width;
+  await page.getByRole("button", { name: "Printed parts", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Printed parts", exact: true });
+  await expect(panel.getByRole("heading", { name: "Printed parts", exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Workflow", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await panel.getByRole("button", { name: "Change workflow", exact: true }).click();
+  const change = page.getByRole("dialog", { name: "Change workflow", exact: true });
+  await expect(change.getByLabel("New workflow", { exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await change.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Change workflow", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: width < 768 ? "Back to the list" : "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // New category, with an empty name said on the field.
+  await page.getByRole("main").getByRole("button", { name: "New category", exact: true }).click();
+  const fresh = page.getByRole("dialog", { name: "New category", exact: true });
+  await expect(fresh.getByRole("button", { name: "Create category", exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await fresh.getByRole("button", { name: "Create category", exact: true }).click();
+  await expect(fresh.getByText("Enter a name.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
 test("partner job tabs: accessible and fits the screen", async ({ page }) => {
   await openPartnerJobs(page);
   await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);

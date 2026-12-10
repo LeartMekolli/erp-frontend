@@ -87,7 +87,8 @@ describe("fake erp-api workflows", () => {
       version: null,
       steps_count: 0,
       changed_at: null,
-      categories: [],
+      // Read from the catalog's categories, where Cast metal parts goes through it.
+      categories: [{ id: uuid("3c111111", 1), name: "Cast metal parts" }],
       own_products_count: 0,
     });
   });
