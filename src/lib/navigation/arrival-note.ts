@@ -22,6 +22,8 @@ export type ArrivalNote = {
   created?: { invitation: SentInvitation | null };
   /** The Pricing page's "Open in Steps" handed over a step type id: `/steps` opens that step's panel once. */
   step?: string;
+  /** A category's "Products in it" handed over a category id: `/catalog` opens filtered to it once. */
+  catalogCategory?: string;
   /** The payment provider's answer after payout setup. */
   onboarding?: "done" | "expired";
   /** Sign-in: why this tab was signed out. */

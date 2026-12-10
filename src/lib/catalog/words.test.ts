@@ -11,10 +11,13 @@ import {
   factorLine,
   inUseGroups,
   MODEL_TYPE,
+  measureLines,
   measureWords,
   openTakenLabel,
   priceFrom,
   priceText,
+  productBringBackText,
+  productOptionsText,
   ruleLine,
   ruleSentence,
   ruleText,
@@ -202,6 +205,25 @@ describe("sizingText", () => {
   });
 });
 
+describe("productOptionsText", () => {
+  const names = new Map([
+    ["g1", "Material"],
+    ["g2", "Finish"],
+  ]);
+  const option = (group_id: string) => ({ group_id, required: false, default_value_id: null, value_ids: [] });
+  const sizes = { mode: "named" as const, sizes: [{ key: "S", scale: "0.8" }, { key: "M", scale: "1" }, { key: "L", scale: "1.25" }] };
+
+  it("names the groups in order, then the named sizes' labels", () => {
+    expect(productOptionsText({ options: [option("g1")], sizing: sizes }, names)).toBe("Material · S M L");
+    expect(productOptionsText({ options: [option("g1"), option("g2")], sizing: { mode: "none" } }, names)).toBe("Material · Finish");
+  });
+
+  it("is empty when nothing is offered, and never shows a group by its id", () => {
+    expect(productOptionsText({ options: [], sizing: { mode: "range", min: "0.5", max: "2" } }, names)).toBe("");
+    expect(productOptionsText({ options: [option("g1")], sizing: { mode: "none" } }, new Map())).toBe("");
+  });
+});
+
 describe("ruleText", () => {
   const polished = { id: "a", name: "Polished", active: true };
   const raw = { id: "b", name: "Raw", active: true };
@@ -226,6 +248,26 @@ describe("ruleText", () => {
   it("marks a target that is retired", () => {
     expect(ruleText(rule("requires", [{ ...polished, active: false }]))).toBe("Only with Polished (retired)");
     expect(ruleText(rule("requires", [{ ...polished, active: false }, raw]))).toBe("Only with Polished (retired) or Raw");
+  });
+});
+
+describe("measureLines", () => {
+  it("words the 3D measures as the new order page does, then the flat ones as sent", () => {
+    expect(
+      measureLines([
+        { type: "surface_area", value: "1860", unit: "mm2" },
+        { type: "volume", value: "1240", unit: "mm3" },
+        { type: "bounding_box_x", value: "22", unit: "mm" },
+        { type: "bounding_box_y", value: "18", unit: "mm" },
+        { type: "bounding_box_z", value: "4", unit: "mm" },
+        { type: "page_count", value: "12", unit: "page" },
+        { type: "mystery", value: "1", unit: "mm" },
+      ]),
+    ).toEqual(["Volume 1,240 mm³", "Size 22 × 18 × 4 mm", "Surface area 1,860 mm²", "Page count 12 page"]);
+  });
+
+  it("says nothing for a file with no measures", () => {
+    expect(measureLines([])).toEqual([]);
   });
 });
 
@@ -286,6 +328,27 @@ describe("takenText and openTakenLabel", () => {
     const taken = { name: "Engraving", active: false };
     expect(takenText(taken)).toBe("Engraving already exists, retired.");
     expect(openTakenLabel(taken)).toBe("Open it");
+  });
+});
+
+describe("what stops a product being retired", () => {
+  it("names the assemblies that still use it, under Made of parts", () => {
+    expect(inUseGroups({ assemblies: [{ id: "a", name: "Gift set", active: true }] })).toEqual([{ title: "Made of parts", names: ["Gift set"] }]);
+    expect(usageText({ assemblies: [{ id: "a", name: "Gift set", active: true }] })).toBe("1 assembly");
+  });
+});
+
+describe("productBringBackText", () => {
+  it("says in words what is retired, for each kind erp-api names", () => {
+    expect(productBringBackText("Old badge", "category_retired")).toBe("Old badge can't come back yet: its category is retired. Bring that back or change it first.");
+    expect(productBringBackText("Old badge", "material_retired")).toContain("its material is retired");
+    expect(productBringBackText("Old badge", "option_group_retired")).toContain("an option group it offers is retired");
+    expect(productBringBackText("Old badge", "option_value_retired")).toContain("an option value it offers is retired");
+    expect(productBringBackText("Old badge", "product_retired")).toContain("a product it is made of is retired");
+  });
+
+  it("has no words for any other code", () => {
+    expect(productBringBackText("Old badge", "in_use")).toBeNull();
   });
 });
 

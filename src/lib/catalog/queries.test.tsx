@@ -3,10 +3,26 @@ import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isApiProblem } from "@/lib/api/problem";
+import { newOrderKeys } from "@/lib/new-order/queries";
 import { pricingKeys } from "@/lib/pricing/queries";
 import { workflowKeys } from "@/lib/workflows/queries";
 
-import { CAST_CATEGORY_ID, FINISH_GROUP_ID, GOLD_ID, GOLD_NEEDS_POLISHED_RULE_ID, RAW_ID, SATIN_ID } from "../../../test/fake-erp-api/catalog-items";
+import {
+  CAST_CATEGORY_ID,
+  CAST_RING_ID,
+  FINISH_GROUP_ID,
+  GIFT_SET_ID,
+  GOLD_ID,
+  GOLD_NEEDS_POLISHED_RULE_ID,
+  LUNA_LOGO_ID,
+  METAL_MATERIAL_GROUP_ID,
+  NAMEPLATE_ID,
+  OLD_BADGE_ID,
+  PRINTED_CATEGORY_ID,
+  RAW_ID,
+  SATIN_ID,
+  SILVER_ID,
+} from "../../../test/fake-erp-api/catalog-items";
 import { WORKFLOW } from "../../../test/fake-erp-api/production";
 import { FAKE_API_URL, STAFF, WORKFLOW_EDITOR } from "../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../test/fake-erp-api/state";
@@ -16,19 +32,30 @@ import { renderHookAs, testQueryClient } from "../../../test/render";
 import { inUseOf } from "./conflicts";
 import {
   catalogKeys,
+  useClearProductWorkflow,
+  useCreateProduct,
   useCreateRule,
   useDeleteRule,
   useFeedMetals,
   useMaterialsList,
   useMetalHistory,
   useOptionGroups,
+  useProduct,
+  useProductsList,
+  useProductWorkflow,
   useSetCategoryWorkflow,
+  useSetDesignFile,
+  useSetParts,
+  useSetProductOptions,
+  useSetProductWorkflow,
   useUnitsList,
   useUpdateCategory,
   useUpdateGroup,
   useUpdateMaterial,
+  useUpdateProduct,
   useUpdateValue,
   type MaterialsView,
+  type ProductsView,
 } from "./queries";
 
 afterEach(() => {
@@ -289,5 +316,222 @@ describe("a category's workflow", () => {
     expect(keys).toContainEqual(workflowKeys.all);
     expect(keys).toContainEqual(catalogKeys.all);
     expect(keys).toContainEqual(pricingKeys.all);
+  });
+});
+
+const NO_FILTERS: ProductsView = { q: "", categoryId: "", kind: "", scope: "", published: "", retired: false };
+
+/** The `/catalog/products` requests among `requests`, as their query strings. */
+const productQueries = (requests: Request[]) =>
+  requests.filter((request) => request.method === "GET" && new URL(request.url).pathname === "/catalog/products").map((request) => new URL(request.url).searchParams);
+
+/** The one request of `method` to `path` among `requests`. */
+async function sentTo(requests: Request[], method: string, path: string) {
+  const found = requests.filter((request) => request.method === method && new URL(request.url).pathname === path);
+  expect(found).toHaveLength(1);
+  return { key: found[0]!.headers.get("idempotency-key"), body: (await found[0]!.json()) as unknown };
+}
+
+describe("the products list", () => {
+  it("asks by name with no filter at all when none is set", async () => {
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useProductsList({ ...NO_FILTERS, q: "   " }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const asked = productQueries(requests);
+    expect(asked).toHaveLength(1);
+    expect(Object.fromEntries(asked[0]!)).toEqual({ sort: "name", limit: "50" });
+    expect(result.current.items.map((product) => product.id)).toContain(CAST_RING_ID);
+    expect(result.current.items.map((product) => product.id)).not.toContain(OLD_BADGE_ID);
+  });
+
+  it("sends only the filters that are set, the search trimmed", async () => {
+    const requests = recordRequests();
+    const view: ProductsView = { q: " ring ", categoryId: CAST_CATEGORY_ID, kind: "custom", scope: "shared", published: "false", retired: true };
+    const { result } = renderHookAs(STAFF, () => useProductsList(view));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(Object.fromEntries(productQueries(requests)[0]!)).toEqual({
+      sort: "name",
+      limit: "50",
+      q: "ring",
+      category_id: CAST_CATEGORY_ID,
+      kind: "custom",
+      scope: "shared",
+      published: "false",
+      include_retired: "true",
+    });
+  });
+
+  it("starts again from the first page, with no cursor, when a filter changes", async () => {
+    const requests = recordRequests();
+    // A next page for every first page, so the first view really holds a cursor to leave behind.
+    server.use(
+      http.get(`${FAKE_API_URL}/catalog/products`, ({ request }) =>
+        HttpResponse.json({ data: [], next_cursor: new URL(request.url).searchParams.get("cursor") ? null : "name:1" }),
+      ),
+    );
+    let view: ProductsView = { ...NO_FILTERS, kind: "custom" };
+    const { result, rerender } = renderHookAs(STAFF, () => useProductsList(view));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+    view = { ...NO_FILTERS, kind: "assembly" };
+    rerender();
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+
+    expect(productQueries(requests).map((params) => [params.get("kind"), params.get("cursor")])).toEqual([
+      ["custom", null],
+      ["custom", "name:1"],
+      ["assembly", null],
+    ]);
+  });
+});
+
+describe("one product", () => {
+  it("reads it by id", async () => {
+    const { result } = renderHookAs(STAFF, () => useProduct(NAMEPLATE_ID));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toMatchObject({ id: NAMEPLATE_ID, name: "Nameplate" });
+  });
+});
+
+describe("changing a product", () => {
+  it("sends a new product with an Idempotency-Key and writes it into the cache", async () => {
+    const client = testQueryClient();
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useCreateProduct(), client);
+    const body = { category_id: PRINTED_CATEGORY_ID, name: "Key tag", kind: "ready_made" as const, sizing: { mode: "none" as const } };
+    let made: { id: string } | undefined;
+    await act(async () => {
+      made = await result.current.mutateAsync(body);
+    });
+    const sent = await sentTo(requests, "POST", "/catalog/products");
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual(body);
+    expect(client.getQueryData<{ name: string }>(catalogKeys.product(made!.id))?.name).toBe("Key tag");
+  });
+
+  it("sends only the change, and marks the Catalog, Pricing and the new order page's products stale", async () => {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useUpdateProduct(), client);
+    await act(async () => {
+      await result.current.mutateAsync({ id: NAMEPLATE_ID, body: { name: "Nameplate XL" } });
+    });
+    const sent = await sentTo(requests, "PATCH", `/catalog/products/${NAMEPLATE_ID}`);
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual({ name: "Nameplate XL" });
+    expect(client.getQueryData<{ name: string }>(catalogKeys.product(NAMEPLATE_ID))?.name).toBe("Nameplate XL");
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+    expect(keys).toContainEqual(catalogKeys.all);
+    expect(keys).toContainEqual(pricingKeys.all);
+    expect(keys).toContainEqual([...newOrderKeys.all, "products"]);
+  });
+
+  it("rejects with the problem as it is when an assembly still uses the product", async () => {
+    const { result } = renderHookAs(STAFF, () => useUpdateProduct());
+    await act(async () => {
+      await result.current.mutateAsync({ id: NAMEPLATE_ID, body: { active: false } }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const error = result.current.error;
+    expect(isApiProblem(error) && [error.status, error.code]).toEqual([409, "in_use"]);
+  });
+
+  it("sends the option groups with an Idempotency-Key", async () => {
+    const client = testQueryClient();
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useSetProductOptions(), client);
+    const body = { groups: [{ group_id: METAL_MATERIAL_GROUP_ID, required: true, value_ids: [SILVER_ID, GOLD_ID], default_value_id: SILVER_ID }] };
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_RING_ID, body });
+    });
+    const sent = await sentTo(requests, "PUT", `/catalog/products/${CAST_RING_ID}/options`);
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual(body);
+    expect(client.getQueryData<{ options: unknown[] }>(catalogKeys.product(CAST_RING_ID))?.options).toHaveLength(1);
+  });
+
+  it("sends the parts with an Idempotency-Key", async () => {
+    const client = testQueryClient();
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useSetParts(), client);
+    const body = { parts: [{ product_id: NAMEPLATE_ID, quantity: 3, size: { named: "M" } }] };
+    await act(async () => {
+      await result.current.mutateAsync({ id: GIFT_SET_ID, body });
+    });
+    const sent = await sentTo(requests, "PUT", `/catalog/products/${GIFT_SET_ID}/parts`);
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual(body);
+    expect(client.getQueryData<{ parts: { quantity: number }[] }>(catalogKeys.product(GIFT_SET_ID))?.parts[0]?.quantity).toBe(3);
+  });
+
+  it("sends the design file version with an Idempotency-Key, and rejects with the refusal for a product that can't have one", async () => {
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useSetDesignFile());
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_RING_ID, fileVersionId: GOLD_ID }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const sent = await sentTo(requests, "PUT", `/catalog/products/${CAST_RING_ID}/design-file`);
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual({ file_version_id: GOLD_ID });
+    expect(isApiProblem(result.current.error) && result.current.error.status).toBe(409);
+  });
+});
+
+describe("a product's workflow", () => {
+  it("asks for nothing while it is switched off, and reads it when on", async () => {
+    const requests = recordRequests();
+    const off = renderHookAs(STAFF, () => useProductWorkflow(CAST_RING_ID, false));
+    expect(off.result.current.fetchStatus).toBe("idle");
+    expect(requests.filter((request) => new URL(request.url).pathname.startsWith("/workflow/products"))).toHaveLength(0);
+
+    const on = renderHookAs(STAFF, () => useProductWorkflow(CAST_RING_ID, true));
+    await waitFor(() => expect(on.result.current.isSuccess).toBe(true));
+    expect(on.result.current.data).toMatchObject({ product_id: CAST_RING_ID, own: false });
+  });
+
+  it("sends the workflow with an Idempotency-Key and marks the Catalog, Pricing and the workflows stale", async () => {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useSetProductWorkflow(), client);
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_RING_ID, workflowId: WORKFLOW.id });
+    });
+    const sent = await sentTo(requests, "PUT", `/workflow/products/${CAST_RING_ID}/workflow`);
+    expect(sent.key).toBeTruthy();
+    expect(sent.body).toEqual({ workflow_id: WORKFLOW.id });
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+    expect(keys).toContainEqual(workflowKeys.all);
+    expect(keys).toContainEqual(catalogKeys.all);
+    expect(keys).toContainEqual(pricingKeys.all);
+  });
+
+  it("rejects with the 403 problem as it is, naming the steps, when the person may not change prices", async () => {
+    const { result } = renderHookAs(WORKFLOW_EDITOR, () => useSetProductWorkflow());
+    await act(async () => {
+      await result.current.mutateAsync({ id: CAST_RING_ID, workflowId: WORKFLOW.id }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const error = result.current.error;
+    expect(isApiProblem(error) && [error.status, error.code]).toEqual([403, "pricing_permission_required"]);
+    expect(error).toMatchObject({ steps: expect.any(Array) });
+  });
+
+  it("sends a product back to its category's workflow, with no Idempotency-Key", async () => {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const requests = recordRequests();
+    const { result } = renderHookAs(STAFF, () => useClearProductWorkflow(), client);
+    await act(async () => {
+      await result.current.mutateAsync(LUNA_LOGO_ID);
+    });
+    const deletes = requests.filter((request) => request.method === "DELETE" && new URL(request.url).pathname === `/workflow/products/${LUNA_LOGO_ID}/workflow`);
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]!.headers.get("idempotency-key")).toBeNull();
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(workflowKeys.all);
   });
 });

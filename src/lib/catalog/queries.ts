@@ -11,6 +11,7 @@ import type {
   CreateCategoryBody,
   CreateGroupBody,
   CreateMaterialBody,
+  CreateProductBody,
   CreateRuleBody,
   CreateUnitBody,
   CreateValueBody,
@@ -21,13 +22,20 @@ import type {
   OptionRule,
   OptionValue,
   PriceOverrideBody,
+  Product,
+  ProductKind,
+  ProductOptionsBody,
+  ProductPartsBody,
+  ProductWorkflow,
   Unit,
   UpdateCategoryBody,
   UpdateGroupBody,
   UpdateMaterialBody,
+  UpdateProductBody,
   UpdateUnitBody,
   UpdateValueBody,
 } from "@/lib/api/schema-types";
+import { newOrderKeys } from "@/lib/new-order/queries";
 import { pricingKeys } from "@/lib/pricing/keys";
 import { useApiMutation } from "@/lib/query/use-api-mutation";
 import { useCursorList } from "@/lib/query/use-cursor-list";
@@ -61,6 +69,8 @@ export const catalogKeys = {
   products: (view: unknown) => ["catalog", "products", view] as const,
   product: (id: string) => ["catalog", "product", id] as const,
   productWorkflow: (id: string) => ["catalog", "product-workflow", id] as const,
+  everyReadyMade: ["catalog", "every-ready-made"] as const,
+  designFile: (fileId: string) => ["catalog", "design-file", fileId] as const,
 };
 
 /** A Catalog change shows on every Catalog screen, and on Pricing, which reads materials and units too. */
@@ -71,6 +81,240 @@ function refresh(client: QueryClient) {
 /** `refresh`, and the workflows too: they name categories and option values ("runs on"), so a rename or a retirement shows there. */
 function refreshWithWorkflows(client: QueryClient) {
   return Promise.all([refresh(client), client.invalidateQueries({ queryKey: workflowKeys.all })]);
+}
+
+/**
+ * What the Products list shows: the search text, the filters (empty means any) and whether retired products are in it.
+ * `scope` is the shared catalog or a customer's own products.
+ */
+export interface ProductsView {
+  q: string;
+  categoryId: string;
+  kind: ProductKind | "";
+  scope: "" | "shared" | "private";
+  published: "" | "true" | "false";
+  retired: boolean;
+}
+
+/** `refresh`, and the products the new order page offers: a rename, a publish or a retirement changes that list. */
+function refreshProducts(client: QueryClient) {
+  return Promise.all([refresh(client), client.invalidateQueries({ queryKey: [...newOrderKeys.all, "products"] })]);
+}
+
+/**
+ * Products by name, 50 at a time, as the view filters them: only the filters that are set are sent. Another view starts
+ * again from its first page, with no cursor; the rows already shown stay, with `isPlaceholderData`, until it comes.
+ * Needs `catalog.read`.
+ */
+export function useProductsList(view: ProductsView) {
+  const q = view.q.trim();
+  const { categoryId, kind, scope, published, retired } = view;
+  return useCursorList<Product>({
+    queryKey: catalogKeys.products({ q, categoryId, kind, scope, published, retired }),
+    fetchPage: async (cursor) => {
+      const query = {
+        sort: "name" as const,
+        ...(q ? { q } : {}),
+        ...(categoryId ? { category_id: categoryId } : {}),
+        ...(kind ? { kind } : {}),
+        ...(scope ? { scope } : {}),
+        ...(published ? { published } : {}),
+        ...(retired ? { include_retired: "true" as const } : {}),
+        limit: LIST_PAGE,
+        ...(cursor ? { cursor } : {}),
+      };
+      const { data, error, response } = await api.GET("/catalog/products", { params: { query } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    keepPrevious: true,
+  });
+}
+
+/** One product, retired or not. Needs `catalog.read`. */
+export function useProduct(id: string) {
+  return useQuery({
+    queryKey: catalogKeys.product(id),
+    queryFn: async (): Promise<Product> => {
+      const { data, error, response } = await api.GET("/catalog/products/{id}", { params: { path: { id } } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+  });
+}
+
+/**
+ * Makes a product. Needs `catalog.write`. Rejects with the problem: 409 `key_taken`, `name_taken` (with the `product`),
+ * `category_retired` or `material_retired` (with the `path`), 404 for an unknown category, material or customer.
+ */
+export function useCreateProduct() {
+  const client = useQueryClient();
+  return useApiMutation<CreateProductBody, Product>(
+    async (body, key) => {
+      const { data, error, response } = await api.POST("/catalog/products", { body, params: { header: idempotencyHeader(key) } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSuccess: (product) => client.setQueryData(catalogKeys.product(product.id), product),
+      onSettled: () => refreshProducts(client),
+    },
+  );
+}
+
+/**
+ * Changes a product (name, category, sizing, material, customer, published, retired); only what's sent changes. Needs
+ * `catalog.write`. Rejects with the problem: 409 `name_taken`, `in_use` (an assembly still uses it) and the like.
+ */
+export function useUpdateProduct() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: UpdateProductBody }, Product>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PATCH("/catalog/products/{id}", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSuccess: (product) => client.setQueryData(catalogKeys.product(product.id), product),
+      onSettled: () => refreshProducts(client),
+    },
+  );
+}
+
+/** Replaces the option groups a product offers. Needs `catalog.write`. Rejects with the problem: 400 with an error for each field, 409 `option_group_retired` or `option_value_retired`. */
+export function useSetProductOptions() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: ProductOptionsBody }, Product>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PUT("/catalog/products/{id}/options", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSuccess: (product) => client.setQueryData(catalogKeys.product(product.id), product),
+      onSettled: () => refreshProducts(client),
+    },
+  );
+}
+
+/** Replaces an assembly's parts. Needs `catalog.write`. Rejects with the problem: 400 with an error for each field, 409 `product_retired`. */
+export function useSetParts() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; body: ProductPartsBody }, Product>(
+    async ({ id, body }, key) => {
+      const { data, error, response } = await api.PUT("/catalog/products/{id}/parts", { params: { path: { id }, header: idempotencyHeader(key) }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSuccess: (product) => client.setQueryData(catalogKeys.product(product.id), product),
+      onSettled: () => refreshProducts(client),
+    },
+  );
+}
+
+/** Pins a measured design file version on a ready-made product. Needs `catalog.write`. Rejects with the problem: 409 when the version isn't measured, lacks a measure the category needs, or isn't a design. */
+export function useSetDesignFile() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; fileVersionId: string }, Product>(
+    async ({ id, fileVersionId }, key) => {
+      const { data, error, response } = await api.PUT("/catalog/products/{id}/design-file", {
+        params: { path: { id }, header: idempotencyHeader(key) },
+        body: { file_version_id: fileVersionId },
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    {
+      onSuccess: (product) => client.setQueryData(catalogKeys.product(product.id), product),
+      onSettled: () => refreshProducts(client),
+    },
+  );
+}
+
+/**
+ * Every shared ready-made product that isn't retired, all pages at 200 a page, by name: what an assembly can be made of
+ * (`products.service.ts` takes shared, ready-made, live products as parts). Needs `catalog.read`. Nothing is asked while `enabled` is false.
+ */
+export function useEveryReadyMade(enabled: boolean) {
+  return useQuery({
+    queryKey: catalogKeys.everyReadyMade,
+    queryFn: async (): Promise<Product[]> => {
+      const products: Product[] = [];
+      let cursor: string | undefined;
+      do {
+        const { data, error, response } = await api.GET("/catalog/products", {
+          params: { query: { kind: "ready_made", scope: "shared", sort: "name", limit: EVERY_PAGE, ...(cursor ? { cursor } : {}) } },
+        });
+        if (!data) throw problemFrom(error, response);
+        products.push(...data.data);
+        cursor = data.next_cursor ?? undefined;
+      } while (cursor);
+      return products;
+    },
+    enabled,
+  });
+}
+
+/**
+ * A design file with its versions, newest first, each with what was measured on it (`GET /files/{id}`). Needs `file.read`:
+ * pass a null `fileId` without it, or when no file is pinned.
+ */
+export function useDesignFile(fileId: string | null) {
+  return useQuery({
+    queryKey: catalogKeys.designFile(fileId ?? ""),
+    enabled: fileId !== null,
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/files/{id}", { params: { path: { id: fileId ?? "" } } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+  });
+}
+
+/** The workflow a product goes through, its own or its category's. Needs `workflow.read`: pass `enabled` false without it. */
+export function useProductWorkflow(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: catalogKeys.productWorkflow(id),
+    enabled,
+    queryFn: async (): Promise<ProductWorkflow> => {
+      const { data, error, response } = await api.GET("/workflow/products/{id}/workflow", { params: { path: { id } } });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+  });
+}
+
+/**
+ * Gives a product its own workflow in place of its category's. Needs `workflow.write`, and `pricing.write` too when the priced
+ * steps differ: otherwise it rejects with the 403 `pricing_permission_required` problem, naming the `steps`.
+ */
+export function useSetProductWorkflow() {
+  const client = useQueryClient();
+  return useApiMutation<{ id: string; workflowId: string }, ProductWorkflow>(
+    async ({ id, workflowId }, key) => {
+      const { data, error, response } = await api.PUT("/workflow/products/{id}/workflow", {
+        params: { path: { id }, header: idempotencyHeader(key) },
+        body: { workflow_id: workflowId },
+      });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
+  );
+}
+
+/** Sends a product back to its category's workflow. Same permissions and 403 as `useSetProductWorkflow`. */
+export function useClearProductWorkflow() {
+  const client = useQueryClient();
+  return useApiMutation<string, void>(
+    async (id) => {
+      // erp-api's DELETE takes no Idempotency-Key: a repeat finds the product already on its category's workflow.
+      const { error, response } = await api.DELETE("/workflow/products/{id}/workflow", { params: { path: { id } } });
+      if (!response.ok) throw problemFrom(error, response);
+    },
+    { onSettled: () => refreshWithWorkflows(client) },
+  );
 }
 
 /**
