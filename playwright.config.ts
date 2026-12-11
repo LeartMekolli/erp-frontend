@@ -63,6 +63,11 @@ export default defineConfig({
         NEXT_PUBLIC_ERP_API_URL: FAKE_URL,
         // 32 bytes of 0x01, base64: a fixed key for the fake erp-api only.
         SESSION_SECRET: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        // The fake erp-api's accounts, so the "Try as" buttons show and sign in.
+        DEMO_WORKSPACE: "demo",
+        DEMO_PASSWORD: "fake-password-1",
+        DEMO_STAFF_EMAIL: "owner@demo.example.test",
+        DEMO_PARTNER_EMAIL: "owner@northcast.example.test",
       },
     },
   ],

@@ -19,18 +19,40 @@ test("staff sign in and land on Orders", async ({ page }) => {
   await expect(page).toHaveURL("/orders");
 });
 
-test("signing in works with the keyboard alone", async ({ page }) => {
+test("signing in works with the keyboard alone", async ({ page, browserName }) => {
+  // Safari's Tab skips buttons unless the person turns on "Press Tab to highlight each item";
+  // Option+Tab reaches every control, as a Safari keyboard user would press.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await page.goto("/sign-in");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  await page.keyboard.press("Tab");
+  // The demo buttons come first: Try as Staff, Try as Partner, then Workspace.
+  await page.keyboard.press(tab);
+  await expect(page.getByRole("button", { name: "Try as Staff" })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByRole("button", { name: "Try as Partner" })).toBeFocused();
+  await page.keyboard.press(tab);
   await expect(page.getByLabel("Workspace")).toBeFocused();
   await page.keyboard.type("demo");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await page.keyboard.type(STAFF.email);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await page.keyboard.type("fake-password-1");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+});
+
+test("Try as Staff lands on Orders", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Try as Staff" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await expect(page).toHaveURL("/orders");
+});
+
+test("Try as Partner lands on Northcast's dashboard", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Try as Partner" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page).toHaveURL(`/partner-portal/${NORTHCAST_ID}/dashboard`);
 });
 
 test("a partner lands on their own workshop's dashboard", async ({ page }) => {
