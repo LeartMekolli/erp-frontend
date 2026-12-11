@@ -219,7 +219,7 @@ export function Section({
     <section
       ref={root}
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-[20px] bg-card p-4 md:p-5", wide && "md:col-span-2", editing && "outline-2 outline-violet")}
+      className={cn("flex min-w-0 flex-col gap-3 rounded-[20px] bg-card p-4 md:p-5", wide && "md:col-span-2 xl:col-span-1 2xl:col-span-2", editing && "outline-2 outline-violet")}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 id={headingId} className="text-[15px] font-semibold">

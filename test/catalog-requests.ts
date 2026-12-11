@@ -17,7 +17,8 @@ export function recordProductChanges(sent: SentChange[]): void {
   sent.length = 0;
   server.events.on("request:start", ({ request }) => {
     const path = new URL(request.url).pathname;
-    if (request.method === "GET") return;
+    // Asking whether a configuration works (Try it's check) changes nothing, so it isn't a change.
+    if (request.method === "GET" || path.endsWith("/check")) return;
     if (!path.startsWith("/catalog/products") && !path.startsWith("/workflow/products")) return;
     void request
       .clone()

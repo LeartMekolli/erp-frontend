@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordProductChanges, type SentChange } from "../../../../test/catalog-requests";
 import { CAST_RING_ID, GIFT_SET_ID, NAMEPLATE_ID } from "../../../../test/fake-erp-api/catalog-items";
 import { CLERK, FAKE_API_URL, PRICING_READER, STAFF } from "../../../../test/fake-erp-api/seed";
+import { fakeState } from "../../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../../test/media";
 import { server } from "../../../../test/msw";
 import { renderAs } from "../../../../test/render";
@@ -47,7 +48,7 @@ describe("ProductPage at rest", () => {
     expect(screen.getByRole("switch", { name: "Published" })).toBeChecked();
 
     const sizing = region("Sizing and material");
-    expect(sizing.getByText("S 0.8× · M 1× · L 1.25×")).toBeInTheDocument();
+    expect(sizing.getByText("Small 0.8× · Medium 1× · Large 1.25×")).toBeInTheDocument();
     expect(sizing.getByText("Chosen with the Material option")).toBeInTheDocument();
     expect(await region("Workflow").findByText("Standard production (from the category)")).toBeInTheDocument();
     // The address is the product's own: nothing on the page asks for another.
@@ -154,7 +155,7 @@ describe("ProductPage without catalog.write", () => {
     expect(screen.getAllByText("Published").length).toBeGreaterThan(0);
     // It has no workflow.read either, so the Workflow section isn't there at all.
     expect(screen.queryByRole("region", { name: "Workflow" })).not.toBeInTheDocument();
-    expect(region("Sizing and material").getByText("S 0.8× · M 1× · L 1.25×")).toBeInTheDocument();
+    expect(region("Sizing and material").getByText("Small 0.8× · Medium 1× · Large 1.25×")).toBeInTheDocument();
   });
 });
 
@@ -197,12 +198,47 @@ describe("Sizing and material", () => {
     await screen.findByRole("heading", { level: 1, name: "Nameplate" });
     await edit("Edit sizing and material");
     const sizing = region("Sizing and material");
-    // The sizes now are S, M and L: giving the first one M's name repeats a name.
-    await userEvent.clear(sizing.getAllByLabelText("Size")[0]!);
-    await userEvent.type(sizing.getAllByLabelText("Size")[0]!, "M");
+    // The sizes now are Small, Medium and Large: giving the third one the second's name, in another case, repeats a name.
+    await userEvent.clear(sizing.getAllByLabelText("Size name")[2]!);
+    await userEvent.type(sizing.getAllByLabelText("Size name")[2]!, "MEDIUM");
     await userEvent.click(sizing.getByRole("button", { name: "Save" }));
-    expect(await sizing.findByText("Each size needs its own name.")).toBeInTheDocument();
+    expect(await sizing.findByText("Another size already has this name.")).toBeInTheDocument();
+    expect(sizing.getAllByLabelText("Size name")[2]).toHaveAttribute("aria-invalid", "true");
     expect(sent).toHaveLength(0);
+  });
+
+  it("asks for a name on a size left without one, before sending", async () => {
+    renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Nameplate" });
+    await edit("Edit sizing and material");
+    const sizing = region("Sizing and material");
+    await userEvent.click(sizing.getByRole("button", { name: "Add size" }));
+    await userEvent.click(sizing.getByRole("button", { name: "Save" }));
+    expect(await sizing.findByText("Give this size a name.")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("renames a size and sends it with the key it had", async () => {
+    renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Nameplate" });
+    await edit("Edit sizing and material");
+    const sizing = region("Sizing and material");
+    const first = sizing.getAllByLabelText("Size name")[0]!;
+    await userEvent.clear(first);
+    await userEvent.type(first, "Petite");
+    await userEvent.click(sizing.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({
+      sizing: {
+        mode: "named",
+        sizes: [
+          { key: "S", name: "Petite", scale: "0.8" },
+          { key: "M", name: "Medium", scale: "1" },
+          { key: "L", name: "Large", scale: "1.25" },
+        ],
+      },
+    });
+    expect(await sizing.findByText("Petite 0.8× · Medium 1× · Large 1.25×")).toBeInTheDocument();
   });
 
   it("edits named sizes: removes one, adds one, and sends them all", async () => {
@@ -210,13 +246,13 @@ describe("Sizing and material", () => {
     await screen.findByRole("heading", { level: 1, name: "Nameplate" });
     await edit("Edit sizing and material");
     const sizing = region("Sizing and material");
-    expect(sizing.getAllByLabelText("Size")).toHaveLength(3);
-    await userEvent.click(sizing.getByRole("button", { name: "Remove size S" }));
-    expect(sizing.getAllByLabelText("Size")).toHaveLength(2);
+    expect(sizing.getAllByLabelText("Size name")).toHaveLength(3);
+    await userEvent.click(sizing.getByRole("button", { name: "Remove size Small" }));
+    expect(sizing.getAllByLabelText("Size name")).toHaveLength(2);
     await userEvent.click(sizing.getByRole("button", { name: "Add size" }));
-    const keys = sizing.getAllByLabelText("Size");
-    expect(keys).toHaveLength(3);
-    await userEvent.type(keys[2]!, "XL");
+    const names = sizing.getAllByLabelText("Size name");
+    expect(names).toHaveLength(3);
+    await userEvent.type(names[2]!, "Extra large");
     const scale = sizing.getAllByLabelText("Scale")[2]!;
     await userEvent.clear(scale);
     await userEvent.type(scale, "1.5");
@@ -226,13 +262,30 @@ describe("Sizing and material", () => {
       sizing: {
         mode: "named",
         sizes: [
-          { key: "M", scale: "1" },
-          { key: "L", scale: "1.25" },
-          { key: "XL", scale: "1.5" },
+          { key: "M", name: "Medium", scale: "1" },
+          { key: "L", name: "Large", scale: "1.25" },
+          { key: "extra-large", name: "Extra large", scale: "1.5" },
         ],
       },
     });
-    expect(await sizing.findByText("M 1× · L 1.25× · XL 1.5×")).toBeInTheDocument();
+    expect(await sizing.findByText("Medium 1× · Large 1.25× · Extra large 1.5×")).toBeInTheDocument();
+  });
+
+  it("names the assemblies whose parts no longer fit when a size is removed, and keeps the form", async () => {
+    // Gift set makes Nameplate at Medium; erp-api refuses a sizing without it, with a 409 in_use naming the assembly.
+    expect(fakeState().catalogItems.setParts(GIFT_SET_ID, { parts: [{ product_id: NAMEPLATE_ID, quantity: 1, size: { named: "M" } }] }).ok).toBe(true);
+    renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Nameplate" });
+    await edit("Edit sizing and material");
+    const sizing = region("Sizing and material");
+    await userEvent.click(sizing.getByRole("button", { name: "Remove size Medium" }));
+    await userEvent.click(sizing.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(await sizing.findByText("Gift set uses Nameplate at a size this sizing no longer has. Change Gift set's parts first.")).toBeInTheDocument();
+    expect(sizing.queryByText(/in_use/)).not.toBeInTheDocument();
+    // Still editing, and nothing was saved.
+    expect(sizing.getAllByLabelText("Size name")).toHaveLength(2);
+    expect(fakeState().catalogItems.product(NAMEPLATE_ID)).toMatchObject({ ok: true, body: { sizing: { mode: "named", sizes: expect.arrayContaining([expect.objectContaining({ key: "M" })]) as unknown } } });
   });
 
   it("offers at most 20 named sizes", async () => {
@@ -241,7 +294,7 @@ describe("Sizing and material", () => {
     await edit("Edit sizing and material");
     const sizing = region("Sizing and material");
     for (let count = 3; count < 20; count += 1) await userEvent.click(sizing.getByRole("button", { name: "Add size" }));
-    expect(sizing.getAllByLabelText("Size")).toHaveLength(20);
+    expect(sizing.getAllByLabelText("Size name")).toHaveLength(20);
     expect(sizing.getByRole("button", { name: "Add size" })).toBeDisabled();
   });
 
@@ -325,7 +378,7 @@ describe("Sizing and material", () => {
     await userEvent.click(sizing.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Edit sizing and material" })).toHaveFocus();
     sizing = region("Sizing and material");
-    expect(sizing.getByText("S 0.8× · M 1× · L 1.25×")).toBeInTheDocument();
+    expect(sizing.getByText("Small 0.8× · Medium 1× · Large 1.25×")).toBeInTheDocument();
     await edit("Edit sizing and material");
     expect(region("Sizing and material").getByRole("radio", { name: "Named sizes" })).toBeChecked();
     expect(sent).toHaveLength(0);
@@ -334,14 +387,18 @@ describe("Sizing and material", () => {
 
 describe("Layout", () => {
   // jsdom applies no stylesheet, so what is checked is the structure the classes act on; the sizes are for the Playwright run.
-  it("reserves no column or landmark for the ticket until it has something to show", async () => {
+  it("puts the sections and the Try it ticket in one grid: the ticket is a 380px column from 1280px and last below that", async () => {
     setScreenWidth(1280);
     renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
     await screen.findByRole("heading", { level: 1, name: "Nameplate" });
-    expect(screen.queryByRole("complementary", { name: "Try it" })).not.toBeInTheDocument();
-    const grid = screen.getByRole("region", { name: "Sizing and material" }).parentElement!;
-    expect(grid).toHaveClass("md:grid-cols-2");
-    expect(grid.className).not.toMatch(/xl:grid-cols/);
-    expect(grid.parentElement!.className).not.toMatch(/xl:grid-cols/);
+    const aside = screen.getByRole("complementary", { name: "Try it" });
+    const sections = screen.getByRole("region", { name: "Sizing and material" }).parentElement!;
+    const wrapper = sections.parentElement!;
+    expect(wrapper).toBe(aside.parentElement);
+    expect(wrapper).toHaveClass("xl:grid-cols-[minmax(0,1fr)_380px]");
+    // The sections keep two columns from 768px, one while the ticket sits beside them, two again from 1536px.
+    expect(sections).toHaveClass("md:grid-cols-2", "xl:grid-cols-1", "2xl:grid-cols-2");
+    // The ticket comes after the sections in the page, so on a phone or a tablet it is the last thing.
+    expect(wrapper.lastElementChild).toBe(aside);
   });
 });

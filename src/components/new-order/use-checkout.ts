@@ -15,14 +15,11 @@ import {
 } from "@/lib/new-order/form";
 import { useCustomerAddresses, useShippingRates } from "@/lib/new-order/queries";
 import { useOnline } from "@/lib/query/use-online";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { SETTLE_DELAY_MS, useDebouncedValue } from "@/lib/use-debounced-value";
 
 import { COPY } from "./copy";
 import type { Placing } from "./use-place";
 import type { Price } from "./use-price";
-
-/** How long a typed address stands still before its shipping methods are asked for. */
-const RATES_DELAY_MS = 400;
 
 const addressPath = (field: AddressField) => `address.${field}` as const;
 
@@ -94,7 +91,7 @@ export function useCheckout({
   // A typed address is asked about once it stops changing, not on every keystroke. Compared by content,
   // since `typed` is a new object each render. The saved address is erp-api's own and isn't delayed.
   const typedKey = typed === null ? null : JSON.stringify(typed);
-  const settledKey = useDebouncedValue(typedKey, RATES_DELAY_MS);
+  const settledKey = useDebouncedValue(typedKey, SETTLE_DELAY_MS);
   // Change opens the form on the saved address. Until a field differs from it, its methods are the saved
   // address's, already loaded: nothing to wait for or ask again.
   const savedTyped = saved === null ? null : orderAddress({ ...EMPTY_ADDRESS, ...saved });
