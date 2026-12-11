@@ -12,6 +12,7 @@
 
 import type {
   Category,
+  CheckResult,
   Dimension,
   FeedMetal,
   FeedMetalHistory,
@@ -20,7 +21,6 @@ import type {
   OptionRule,
   OptionValue,
   Product,
-  ProductPart,
   ProductSizing,
   ProductWorkflow,
   Unit,
@@ -96,7 +96,10 @@ export interface DesignVersion {
   kind: string;
   owner: { type: string; id: string } | null;
   status: string;
+  /** The types of the measures found. */
   measures: string[];
+  /** The measures found, with their values in the file's units (a check scales them). */
+  measureValues: { type: string; value: string; unit: string }[];
 }
 
 /** What the catalog asks the files store, which is made before it can be read (`connectFiles`): a version by id, or null. */
@@ -113,8 +116,11 @@ type RuleRecord = Omit<OptionRule, "value" | "targets">;
 type GroupRecord = Omit<OptionGroup, "used_by" | "values"> & { values: ValueRecord[] };
 /** A product as kept: what erp-api's response works out from other records (category, material, customer, parts' names) is left out. */
 type ProductRecord = Omit<Product, "category" | "material" | "customer" | "parts"> & {
-  parts: { productId: string; quantity: number; size: ProductPart["size"] }[];
+  parts: { productId: string; quantity: number; size: PartSizeInput }[];
 };
+
+/** A part's size as it is kept and as a request sends it: a scale, or a named size's key (its name is read from the sizing when asked for). */
+type PartSizeInput = { scale: string } | { named: string } | null;
 
 const seededUnit = (key: string, name: string, dimension: Dimension, factor: string): UnitRecord => ({ key, name, dimension, factor, seeded: true, active: true });
 
@@ -277,6 +283,14 @@ function seedCategories(): CategoryRecord[] {
 
 /** The measures every seeded design file has: volume and surface area, and the three sides of its bounding box. A category can ask for no other without refusing those. */
 const FILE_MEASURES: readonly string[] = ["volume", "surface_area", "bounding_box_x", "bounding_box_y", "bounding_box_z"];
+/** What the files store finds in every design (`DESIGN_MEASURES` in `state.ts`): a 22 × 18 × 4 mm part. */
+const FILE_MEASURE_VALUES: readonly { type: string; value: string; unit: string }[] = [
+  { type: "volume", value: "1240", unit: "mm3" },
+  { type: "surface_area", value: "1860", unit: "mm2" },
+  { type: "bounding_box_x", value: "22", unit: "mm" },
+  { type: "bounding_box_y", value: "18", unit: "mm" },
+  { type: "bounding_box_z", value: "4", unit: "mm" },
+];
 /** The measure types a category can ask of its design files (`MEASURE_TYPES`). */
 const MEASURE_TYPES: readonly string[] = ["width", "height", "resolution", "page_count", "volume", "surface_area", "bounding_box_x", "bounding_box_y", "bounding_box_z"];
 
@@ -342,9 +356,9 @@ const printMaterialOption = (): ProductRecord["options"][number] => ({
 const namedSizes = (): ProductRecord["sizing"] => ({
   mode: "named",
   sizes: [
-    { key: "S", scale: "0.8" },
-    { key: "M", scale: "1" },
-    { key: "L", scale: "1.25" },
+    { key: "S", name: "Small", scale: "0.8" },
+    { key: "M", name: "Medium", scale: "1" },
+    { key: "L", name: "Large", scale: "1.25" },
   ],
 });
 
@@ -392,7 +406,9 @@ function seedProducts(): ProductRecord[] {
       name: "Gift set",
       kind: "assembly",
       active: true,
-      material_id: null,
+      // Brass, so a configuration of the set selects exactly one material, as erp-api's seeded assembly does through a metal option (`seed-catalog.ts:150-165`).
+      // A product's material rather than an option keeps every saved quote of Gift set at the price it has.
+      material_id: material(3),
       sizing: { mode: "none" },
       design_file: null,
       options: [],
@@ -696,6 +712,8 @@ const scaleRule: Rule = (value) => {
   return scale > BigInt(0) && scale <= BigInt(1_000_000) ? null : "must be greater than 0 and at most 100";
 };
 const sizeKeyRule = matching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, "letters, digits, _ and -, such as S or XL");
+/** A size's name: text, trimmed, 1 to 40 characters (`scaling.ts`). */
+const sizeNameRule: Rule = (value) => (typeof value !== "string" ? NOT_TEXT : textBetween(1, 40, "must be 1 to 40 characters")(value));
 /** A scale as a whole number of ten-thousandths, so scales compare exactly. */
 const scaleOf = (text: string): bigint => scaled(text, 4);
 
@@ -729,28 +747,38 @@ function readSizing(value: unknown): { errors: FieldError[]; sizing: ProductSizi
     const sizes = value.sizes;
     if (!Array.isArray(sizes)) return refused([...errors, { path: "sizing.sizes", message: "Invalid input: expected array" }]);
     if (sizes.length < 1 || sizes.length > 20) errors.push({ path: "sizing.sizes", message: "must be 1 to 20 sizes" });
-    const read: { key: string; scale: string }[] = [];
+    const read: { key: string; name: string; scale: string }[] = [];
     for (const [index, size] of (sizes as unknown[]).entries()) {
       const at = `sizing.sizes.${index}`;
       if (!isObject(size)) {
         errors.push({ path: at, message: "Invalid input: expected object" });
         continue;
       }
-      errors.push(...strictKeys(size, ["key", "scale"], at));
+      errors.push(...strictKeys(size, ["key", "name", "scale"], at));
       const key = sizeKeyRule(size.key);
       if (key !== null) errors.push({ path: `${at}.key`, message: key });
+      const name = sizeNameRule(size.name);
+      if (name !== null) errors.push({ path: `${at}.name`, message: name });
       const scale = scaleRule(size.scale);
       if (scale !== null) errors.push({ path: `${at}.scale`, message: scale });
-      if (key === null && scale === null) read.push({ key: size.key as string, scale: size.scale as string });
+      if (key === null && name === null && scale === null) read.push({ key: size.key as string, name: (size.name as string).trim(), scale: size.scale as string });
     }
     if (errors.length === 0 && new Set(read.map((one) => one.key)).size !== read.length) errors.push({ path: "sizing.sizes", message: "size keys must not repeat" });
+    if (errors.length === 0 && new Set(read.map((one) => one.name.toLowerCase())).size !== read.length) errors.push({ path: "sizing.sizes", message: "size names must not repeat, in any case" });
     return errors.length > 0 ? refused(errors) : { errors, sizing: { mode: "named", sizes: read } };
   }
   return refused([{ path: "sizing.mode", message: 'Invalid option: expected one of "none"|"range"|"named"' }]);
 }
 
+/** A chosen size as clients read it, with a named size's name from the sizing as it is now; the key stands in for a size the sizing no longer has (`namedSize`, `scaling.ts`). */
+export function chosenSize(sizing: ProductSizing, size: { scale: string } | { named: string }): { scale: string } | { named: string; name: string } {
+  if ("scale" in size) return { scale: size.scale };
+  const found = sizing.mode === "named" ? sizing.sizes.find((one) => one.key === size.named) : undefined;
+  return { named: size.named, name: found?.name ?? size.named };
+}
+
 /** Why a part's size is refused by the sizing of the product it names, or null (`resolveScale`, `config-check.ts:155-185`). */
-function partSizeProblem(sizing: ProductSizing, size: ProductPart["size"]): string | null {
+function partSizeProblem(sizing: ProductSizing, size: PartSizeInput): string | null {
   const unity = BigInt(10_000);
   if (size === null) {
     if (sizing.mode === "range" && (unity < scaleOf(sizing.min) || unity > scaleOf(sizing.max))) return `Choose a scale from ${sizing.min} to ${sizing.max}`;
@@ -762,15 +790,155 @@ function partSizeProblem(sizing: ProductSizing, size: ProductPart["size"]): stri
     return scaleOf(size.scale) < scaleOf(sizing.min) || scaleOf(size.scale) > scaleOf(sizing.max) ? `The scale must be from ${sizing.min} to ${sizing.max}` : null;
   }
   const known = "named" in size && sizing.sizes.some((one) => one.key === size.named);
-  return known ? null : `Choose one of the sizes ${sizing.sizes.map((one) => one.key).join(", ")}`;
+  return known ? null : `Choose one of the sizes ${sizing.sizes.map((one) => one.name).join(", ")}`;
 }
 
 /** A part's `size` as `partSizeSchema` reads it: `{ scale }` or `{ named }` and nothing else; undefined when it is not one. */
-function readPartSize(value: unknown): NonNullable<ProductPart["size"]> | undefined {
+function readPartSize(value: unknown): NonNullable<PartSizeInput> | undefined {
   if (!isObject(value) || Object.keys(value).length !== 1) return undefined;
   if (typeof value.scale === "string" && scaleRule(value.scale) === null) return { scale: value.scale };
   if (typeof value.named === "string" && value.named.length >= 1 && value.named.length <= 32) return { named: value.named };
   return undefined;
+}
+
+type CheckRefusal = Extract<CheckResult, { accepted: false }>["reasons"][number];
+type CheckedMeasure = Extract<CheckResult, { accepted: true }>["measures"][number];
+
+/** What a check reads of its body (`checkRequestSchema`, `check.service.ts:19-28`). */
+interface CheckInput {
+  options: Record<string, string>;
+  size?: { scale: string } | { named: string };
+  fileVersionId?: string;
+}
+
+/** A check's body as `checkRequestSchema` reads it: the field errors, or the input with `options` defaulted to `{}`. Fields it doesn't know are left out. */
+function readCheckBody(body: unknown): { errors: FieldError[]; input: CheckInput | null } {
+  if (!isObject(body)) return { errors: [{ path: "", message: "Invalid input: expected object" }], input: null };
+  const errors: FieldError[] = [];
+  const options: Record<string, string> = {};
+  if (body.options !== undefined) {
+    if (!isObject(body.options)) {
+      errors.push({ path: "options", message: "Invalid input: expected record" });
+    } else {
+      const entries = Object.entries(body.options);
+      if (entries.length > 50) errors.push({ path: "options", message: "at most 50 options" });
+      for (const [key, value] of entries) {
+        if (key.length > 64) errors.push({ path: `options.${key}`, message: "Too big: expected string to have <=64 characters" });
+        if (typeof value !== "string") errors.push({ path: `options.${key}`, message: NOT_TEXT });
+        else if (value.length > 64) errors.push({ path: `options.${key}`, message: "Too big: expected string to have <=64 characters" });
+        else options[key] = value;
+      }
+    }
+  }
+  let size: CheckInput["size"];
+  if (body.size !== undefined) {
+    const keys = isObject(body.size) ? Object.keys(body.size) : [];
+    if (!isObject(body.size) || keys.length !== 1 || (keys[0] !== "scale" && keys[0] !== "named")) {
+      errors.push({ path: "size", message: "Invalid input" });
+    } else if (keys[0] === "scale") {
+      const message = scaleRule(body.size.scale);
+      if (message !== null) errors.push({ path: "size.scale", message });
+      else size = { scale: body.size.scale as string };
+    } else {
+      const message = textBetween(1, 32, "must be 1 to 32 characters")(body.size.named);
+      if (message !== null) errors.push({ path: "size.named", message });
+      else size = { named: body.size.named as string };
+    }
+  }
+  if (body.file_version_id !== undefined && !isUuid(body.file_version_id)) errors.push({ path: "file_version_id", message: "Invalid UUID" });
+  if (errors.length > 0) return { errors, input: null };
+  return { errors, input: { options, ...(size ? { size } : {}), ...(typeof body.file_version_id === "string" ? { fileVersionId: body.file_version_id } : {}) } };
+}
+
+/** The scale a size gives under a sizing, in ten-thousandths, or null with the reason added (`resolveScale`, `config-check.ts:155-185`); no size is the design as it is. */
+function resolveScale(sizing: ProductSizing, size: CheckInput["size"], reasons: CheckRefusal[]): bigint | null {
+  const unity = BigInt(10_000);
+  if (!size) {
+    if (sizing.mode === "range" && (unity < scaleOf(sizing.min) || unity > scaleOf(sizing.max))) {
+      reasons.push({ code: "size_out_of_range", message: `Choose a scale from ${sizing.min} to ${sizing.max}` });
+      return null;
+    }
+    return unity;
+  }
+  if (sizing.mode === "none") {
+    reasons.push({ code: "not_sizeable", message: "This product comes in one size" });
+    return null;
+  }
+  if (sizing.mode === "range") {
+    if (!("scale" in size)) {
+      reasons.push({ code: "unknown_size", message: `This product is sized by a scale from ${sizing.min} to ${sizing.max}` });
+      return null;
+    }
+    const scale = scaleOf(size.scale);
+    if (scale < scaleOf(sizing.min) || scale > scaleOf(sizing.max)) {
+      reasons.push({ code: "size_out_of_range", message: `The scale must be from ${sizing.min} to ${sizing.max}` });
+      return null;
+    }
+    return scale;
+  }
+  const named = "named" in size ? sizing.sizes.find((candidate) => candidate.key === size.named) : undefined;
+  if (!named) {
+    reasons.push({ code: "unknown_size", message: `Choose one of the sizes ${sizing.sizes.map((one) => one.name).join(", ")}` });
+    return null;
+  }
+  return scaleOf(named.scale);
+}
+
+/** A rule as the contradiction check reads it (`RuleShape`, `option-rules.ts`). */
+interface RuleShape {
+  id: string;
+  kind: "excludes" | "requires";
+  valueId: string;
+  targets: string[];
+}
+
+/**
+ * The `requires` rules whose value can never be picked: every live target is ruled out for it. An `excludes` rule works both
+ * ways, since choosing both values fails whichever one carries the rule (`unpickable`, `option-rules.ts`).
+ */
+function unpickable(rules: readonly RuleShape[]): RuleShape[] {
+  const excluded = new Map<string, Set<string>>();
+  const exclude = (a: string, b: string): void => {
+    const set = excluded.get(a);
+    if (set) set.add(b);
+    else excluded.set(a, new Set([b]));
+  };
+  for (const rule of rules) {
+    if (rule.kind !== "excludes") continue;
+    for (const target of rule.targets) {
+      exclude(rule.valueId, target);
+      exclude(target, rule.valueId);
+    }
+  }
+  return rules.filter((rule) => rule.kind === "requires" && rule.targets.length > 0 && rule.targets.every((target) => excluded.get(rule.valueId)?.has(target)));
+}
+
+/** How many times a measure grows with the scale (`SCALE_POWER`, `scaling.ts`): sides once, areas twice, volumes three times. */
+const SCALE_POWER: Record<string, number> = {
+  width: 1,
+  height: 1,
+  bounding_box_x: 1,
+  bounding_box_y: 1,
+  bounding_box_z: 1,
+  surface_area: 2,
+  volume: 3,
+  resolution: 0,
+  page_count: 0,
+};
+
+/** A design's measures at `scale` (ten-thousandths), rounded half up to 6 places and written with all 6, in the catalog's units (`scaleMeasures`, `FILES_UNIT_TO_CATALOG`). */
+function scaledMeasures(measures: readonly { type: string; value: string; unit: string }[], scale: bigint): CheckedMeasure[] {
+  return measures.map((measure) => {
+    const power = BigInt(SCALE_POWER[measure.type] ?? 0);
+    const divisor = BigInt(10) ** (BigInt(4) * power);
+    const value = (scaled(measure.value, 6) * scale ** power + divisor / BigInt(2)) / divisor;
+    const digits = value.toString().padStart(7, "0");
+    return {
+      type: measure.type as CheckedMeasure["type"],
+      value: `${digits.slice(0, digits.length - 6)}.${digits.slice(digits.length - 6)}`,
+      unit: measure.unit === "count" ? "piece" : measure.unit,
+    };
+  });
 }
 
 /** An item a request points at, for the retired check: what it is, its id and the request field that names it (`PickedItem`, `retire.ts`). */
@@ -807,7 +975,7 @@ export function createCatalogItems(now: () => number = Date.now) {
   for (const seeded of products) {
     if (seeded.design_file) {
       const owner = seeded.customer_id ? { type: "customer", id: seeded.customer_id } : null;
-      seededVersions.set(seeded.design_file.version_id, { fileId: seeded.design_file.file_id, kind: "design", owner, status: "measured", measures: [...FILE_MEASURES] });
+      seededVersions.set(seeded.design_file.version_id, { fileId: seeded.design_file.file_id, kind: "design", owner, status: "measured", measures: [...FILE_MEASURES], measureValues: FILE_MEASURE_VALUES.map((measure) => ({ ...measure })) });
     }
   }
   /** Rules are deleted, so their ids come from a count that only goes up (the seed's is the second). */
@@ -819,8 +987,6 @@ export function createCatalogItems(now: () => number = Date.now) {
   const productRef = (record: ProductRecord): Ref => ({ id: record.id, name: record.name, active: record.active });
   const productsWhere = (has: (record: ProductRecord) => boolean) => sortedRefs(products.filter(has).map(productRef));
 
-  /** A refusal with no `code`: erp-api's plain `ConflictException` with a message (`checkVersion`, `refuseOthersFile`). */
-  const bareConflict = (detail: string): Answer<never> => ({ ok: false, status: 409, detail });
   const customerExists = (id: string) => Object.values(CUSTOMERS).some((customer) => customer.id === id);
   const designVersion = (versionId: string): DesignVersion | null => seededVersions.get(versionId) ?? designVersions(versionId);
 
@@ -873,25 +1039,151 @@ export function createCatalogItems(now: () => number = Date.now) {
     return taken ? conflict("A product with this name already exists", "name_taken", { product: productView(taken) }) : null;
   }
 
-  /** A design version is usable when it is a measured design with every measure in `needed` (`checkVersion`, `products.service.ts:762-782`). */
-  function checkVersion(versionId: string, needed: readonly string[]): Answer<never> | null {
+  /**
+   * A design version is usable when it is a measured design with every measure the category requires (`checkVersion`,
+   * `products.service.ts`): else a 409 `file_not_design`, `file_not_measured` with `file_status`, or `file_measure_missing` with
+   * the missing `measures` and the `category`.
+   */
+  function checkVersion(versionId: string, category: Pick<CategoryRecord, "id" | "name" | "required_measures">): Answer<never> | null {
     const version = designVersion(versionId);
     if (!version) return notFound("File version not found");
-    if (version.kind !== "design") return bareConflict("The file is not a design file");
-    if (version.status !== "measured") return bareConflict(`The file version is ${version.status}, not measured yet`);
-    const missing = needed.filter((type) => !version.measures.includes(type));
-    return missing.length > 0 ? bareConflict(`The file version lacks the measures the category requires: ${missing.join(", ")}`) : null;
+    if (version.kind !== "design") return conflict("The file is not a design file", "file_not_design");
+    if (version.status !== "measured") return conflict(`The file version is ${version.status}, not measured yet`, "file_not_measured", { file_status: version.status });
+    const missing = category.required_measures.filter((type) => !version.measures.includes(type));
+    return missing.length > 0
+      ? conflict(`The file version lacks the measures the category requires: ${missing.join(", ")}`, "file_measure_missing", { measures: missing, category: { id: category.id, name: category.name } })
+      : null;
+  }
+
+  /**
+   * The design a check looks at (`designFile`, `check.service.ts:121-160`): none for an assembly, whose parts carry their own;
+   * a ready-made product's own pinned version; the sent version for a custom product, or none.
+   */
+  function checkedFile(record: ProductRecord, versionId: string | undefined): Answer<{ status: string; measures: DesignVersion["measureValues"] } | null> {
+    if (record.kind === "assembly") {
+      return versionId === undefined ? { ok: true, body: null } : badRequest("An assembly has no design file of its own; omit file_version_id");
+    }
+    if (record.kind === "ready_made") {
+      if (versionId !== undefined) return badRequest("A ready-made product is checked with its own design file; omit file_version_id");
+      const own = record.design_file ? designVersion(record.design_file.version_id) : null;
+      return { ok: true, body: own ? { status: own.status, measures: own.measureValues } : null };
+    }
+    if (versionId === undefined) return { ok: true, body: null };
+    const version = designVersion(versionId);
+    if (!version) return notFound("File version not found");
+    if (version.kind !== "design") return badRequest("file_version_id must be a version of a design file");
+    return { ok: true, body: { status: version.status, measures: version.measureValues } };
+  }
+
+  /**
+   * `checkConfiguration` (`config-check.ts:49-185`) and the price test after it (`check.service.ts:101-105`), step by step, every reason
+   * reported: the keys against the product's groups, defaults for unanswered groups, the rules, the size, the design file, exactly one
+   * material, and that material having a price.
+   */
+  function checkConfiguration(record: ProductRecord, input: CheckInput, file: { status: string; measures: DesignVersion["measureValues"] } | null): CheckResult {
+    const reasons: CheckRefusal[] = [];
+    const values = groups.flatMap((group) => group.values.map((value) => ({ id: value.id, key: value.key, groupId: group.id, materialId: value.material_id })));
+    const keyOf = (valueId: string) => values.find((one) => one.id === valueId)?.key ?? valueId;
+    const offered = record.options.flatMap((option) => {
+      const group = groups.find((one) => one.id === option.group_id);
+      return group ? [{ id: group.id, key: group.key, required: option.required, defaultValueId: option.default_value_id, valueIds: option.value_ids }] : [];
+    });
+    const given = Object.prototype.hasOwnProperty;
+
+    // 1. The chosen keys against the groups the product offers.
+    const chosen = new Map<string, string>();
+    for (const [groupKey, valueKey] of Object.entries(input.options)) {
+      const group = offered.find((one) => one.key === groupKey);
+      if (!group) {
+        reasons.push({ code: "unknown_group", message: `This product offers no option group ${groupKey}` });
+        continue;
+      }
+      const value = values.find((one) => one.groupId === group.id && one.key === valueKey);
+      if (!value) reasons.push({ code: "unknown_value", message: `Option group ${groupKey} has no value ${valueKey}` });
+      else if (!group.valueIds.includes(value.id)) reasons.push({ code: "value_not_offered", message: `This product does not offer ${valueKey} for ${groupKey}` });
+      else chosen.set(group.id, value.id);
+    }
+
+    // 2. Defaults fill unanswered groups; a required group must end up answered. A group named with a bad value is not given a default.
+    for (const group of offered) {
+      if (chosen.has(group.id) || given.call(input.options, group.key)) continue;
+      if (group.defaultValueId !== null) chosen.set(group.id, group.defaultValueId);
+      else if (group.required) reasons.push({ code: "required_missing", message: `Choose a value for ${group.key}`, group_id: group.id });
+    }
+
+    // 3. The rules, on chosen and default values alike.
+    const chosenIds = new Set(chosen.values());
+    for (const rule of rules) {
+      if (!chosenIds.has(rule.value_id)) continue;
+      if (rule.kind === "excludes") {
+        const clash = rule.target_value_ids.filter((id) => chosenIds.has(id));
+        if (clash.length > 0) reasons.push({ code: "rule_excludes", message: `${keyOf(rule.value_id)} cannot be combined with ${clash.map(keyOf).join(", ")}`, rule_id: rule.id });
+      } else if (!rule.target_value_ids.some((id) => chosenIds.has(id))) {
+        reasons.push({ code: "rule_requires", message: `${keyOf(rule.value_id)} requires ${rule.target_value_ids.map(keyOf).join(" or ")}`, rule_id: rule.id });
+      }
+    }
+
+    // 4. The size: inclusive bounds, and no size is the design as it is.
+    const scale = resolveScale(record.sizing, input.size, reasons);
+
+    // 5. The design file. An assembly counts as measured with no measures: its parts carry their own.
+    const design = record.kind === "assembly" ? { status: "measured", measures: [] } : file;
+    if (!design) {
+      reasons.push({ code: "file_required", message: "A measured design file is required" });
+    } else if (design.status !== "measured") {
+      reasons.push({ code: "file_not_measured", message: `The design file is ${design.status}, not measured yet`, file_status: design.status as NonNullable<CheckRefusal["file_status"]> });
+    } else {
+      const present = new Set(design.measures.map((measure) => measure.type));
+      const missing = required(categories.find((one) => one.id === record.category_id), `category ${record.category_id}`).required_measures.filter((type) => !present.has(type));
+      if (missing.length > 0) reasons.push({ code: "measure_missing", message: `The design file lacks ${missing.join(", ")}`, measures: missing });
+    }
+
+    // 6. Exactly one material: the product's own, or the one a chosen value selects.
+    const materialIds = new Set<string>();
+    if (record.material_id !== null) materialIds.add(record.material_id);
+    for (const id of chosenIds) {
+      const selected = values.find((one) => one.id === id)?.materialId;
+      if (selected) materialIds.add(selected);
+    }
+    if (materialIds.size === 0) reasons.push({ code: "no_material", message: "The configuration selects no material" });
+    else if (materialIds.size > 1) reasons.push({ code: "conflicting_materials", message: "The configuration selects more than one material" });
+
+    if (reasons.length > 0 || !design || scale === null) return { accepted: false, reasons };
+    const picked = required(materials.find((one) => one.id === [...materialIds][0]), "material of the configuration");
+    const price = priceOf(picked);
+    if (price.current_price === null) {
+      const reason: NonNullable<CheckRefusal["price_reason"]> = picked.currency !== CURRENCY ? "currency_mismatch" : picked.price_source === "manual" ? "manual_missing" : "feed_missing";
+      return { accepted: false, reasons: [{ code: "price_missing", message: price.price_missing ?? "Material has no price", material_id: picked.id, price_reason: reason }] };
+    }
+    return {
+      accepted: true,
+      options: Object.fromEntries(offered.filter((group) => chosen.has(group.id)).map((group) => [group.key, keyOf(chosen.get(group.id)!)])),
+      scale: plain(scale, 4),
+      measures: scaledMeasures(design.measures, scale),
+      material: { id: picked.id, key: picked.key, name: picked.name, price: price.current_price },
+    };
   }
 
   /** A customer's file stays on that customer's own products (`refuseOthersFile`). */
   function refuseOthersFile(versionId: string, productCustomerId: string | null, message: string): Answer<never> | null {
     const owner = designVersion(versionId)?.owner;
-    return owner?.type === "customer" && owner.id !== productCustomerId ? bareConflict(message) : null;
+    return owner?.type === "customer" && owner.id !== productCustomerId ? conflict(message, "file_other_customer") : null;
   }
 
   /** The workflow a product goes through now: its own, else its category's. */
   function effectiveWorkflowId(record: ProductRecord): string | null {
     return ownWorkflowIds.get(record.id) ?? categories.find((one) => one.id === record.category_id)?.workflow?.id ?? null;
+  }
+
+  /**
+   * The active assemblies that have `productId` as a part at a size `sizing` doesn't offer (`refuseStrandedParts`): each once,
+   * by id. A part's stored size is resolved against the new sizing as a check does (`partSizeProblem`).
+   */
+  function strandedAssemblies(productId: string, sizing: ProductSizing): Ref[] {
+    const stranded = products
+      .filter((assembly) => assembly.active && assembly.parts.some((part) => part.productId === productId && partSizeProblem(sizing, part.size) !== null))
+      .map(productRef);
+    return stranded.sort((a, b) => a.id.localeCompare(b.id));
   }
 
   /** What `GET /workflow/products/{id}/workflow` answers (`workflow-response.ts:300-306`). */
@@ -918,7 +1210,10 @@ export function createCatalogItems(now: () => number = Date.now) {
       category: { id: category.id, name: category.name },
       material: picked ? { id: picked.id, name: picked.name } : null,
       customer: record.customer_id === null ? null : { id: record.customer_id, name: customerName(record.customer_id) },
-      parts: parts.map((part) => ({ product: { id: part.productId, name: required(products.find((one) => one.id === part.productId), `product ${part.productId}`).name }, quantity: part.quantity, size: part.size })),
+      parts: parts.map((part) => {
+        const made = required(products.find((one) => one.id === part.productId), `product ${part.productId}`);
+        return { product: { id: made.id, name: made.name }, quantity: part.quantity, size: part.size && chosenSize(made.sizing, part.size) };
+      }),
     };
   }
 
@@ -942,6 +1237,11 @@ export function createCatalogItems(now: () => number = Date.now) {
   /** `GET /catalog/option-rules`'s shape: the value and targets (in `target_value_ids` order) named from the groups now. */
   function ruleView(record: RuleRecord): OptionRule {
     return { id: record.id, kind: record.kind, value_id: record.value_id, target_value_ids: [...record.target_value_ids], value: liveRef(record.value_id), targets: record.target_value_ids.map(liveRef) };
+  }
+
+  /** A rule as the contradiction check reads it: a `requires` rule's targets are its live ones only (`shapeOf`). */
+  function ruleShape(record: RuleRecord): RuleShape {
+    return { id: record.id, kind: record.kind, valueId: record.value_id, targets: record.kind === "requires" ? record.target_value_ids.filter((one) => liveRef(one).active) : [...record.target_value_ids] };
   }
 
   /**
@@ -1112,6 +1412,39 @@ export function createCatalogItems(now: () => number = Date.now) {
       if (wrong) return wrong;
       const found = products.find((one) => one.id === id);
       return found ? { ok: true, body: productView(found) } : notFound("Product not found");
+    },
+
+    /**
+     * `POST /catalog/products/{id}/check` (`check.controller.ts:18-39`, `check.service.ts`, `config-check.ts:49-185`): a
+     * configuration of a product, accepted with the options it comes to (defaults included), its scale, the design's measures
+     * at that scale and the material with its price now, or refused with every reason, each in erp-api's words. A malformed body
+     * is a 400, an unknown product or file version a 404; a version sent for a ready-made product or an assembly, or one that
+     * isn't a design, a 400. A version a customer owns is a 404 before anything else is looked up: the check has no customer, as
+     * the price preview without one (`isUsableFileVersion`, `check.service.ts`). Nothing is stored.
+     */
+    check(id: string, body: unknown): Answer<CheckResult> {
+      const wrong = badId(id);
+      if (wrong) return wrong;
+      const read = readCheckBody(body);
+      if (read.input === null) return invalid(read.errors);
+      const input = read.input;
+      if (input.fileVersionId !== undefined && designVersion(input.fileVersionId)?.owner?.type === "customer") return notFound("File version not found");
+      const product = products.find((one) => one.id === id);
+      if (!product) return notFound("Product not found");
+      const file = checkedFile(product, input.fileVersionId);
+      if (!file.ok) return file;
+      return { ok: true, body: checkConfiguration(product, input, file.body) };
+    },
+
+    /** The field errors of a configuration's body (`options`, `size`, `file_version_id`) as `checkRequestSchema` reads it; none when it is well formed. The price preview reads them before it looks anything up. */
+    checkBodyErrors(body: unknown): FieldError[] {
+      return readCheckBody(body).errors;
+    },
+
+    /** The keys of the option groups a product offers, in its order: what an assembly's part takes from the set's choices. */
+    offeredGroupKeys(productId: string): string[] {
+      const record = products.find((one) => one.id === productId);
+      return (record?.options ?? []).flatMap((option) => groups.find((one) => one.id === option.group_id)?.key ?? []);
     },
 
     /** Gives the store the files, which are made after it: the design file versions a product can pin. */
@@ -1318,7 +1651,10 @@ export function createCatalogItems(now: () => number = Date.now) {
 
     /**
      * `POST /catalog/option-rules` (`options.service.ts:210-226`, `createRuleSchema`): one to 20 target values, none
-     * repeated and none the rule's own value (a 400 at `target_value_ids`); an unknown value is a 404.
+     * repeated and none the rule's own value (a 400 at `target_value_ids`); an unknown value is a 404; a target in the value's
+     * own group a 400 at `target_value_ids.N`. The same rule again is a 409 `rule_exists`; a rule that leaves a value that can
+     * never be picked (a `requires` rule whose every live target is excluded for its value) a 409 `rule_conflict` with the
+     * existing rule involved (`assertRuleIsNew`).
      */
     createRule(body: unknown, key: string | null): Answer<OptionRule> {
       return once<OptionRule>("rule", key, body, () => {
@@ -1336,16 +1672,39 @@ export function createCatalogItems(now: () => number = Date.now) {
         const known = new Set(groups.flatMap((group) => group.values.map((value) => value.id)));
         const ids = [body.value_id as string, ...(targets as string[])];
         if (!ids.every((one) => known.has(one))) return notFound("Option value not found");
+        // A configuration holds one value per group, so a target in the value's own group could never be chosen beside it (`assertRuleCrossesGroups`).
+        const groupOf = (valueId: string) => groups.find((group) => group.values.some((value) => value.id === valueId))?.id;
+        const sameGroup = (targets as string[]).findIndex((one) => groupOf(one) === groupOf(body.value_id as string));
+        if (sameGroup >= 0) {
+          return {
+            ok: false,
+            status: 400,
+            detail: "A rule cannot target a value of its own group: a configuration holds one value per group",
+            errors: [{ path: `target_value_ids.${sameGroup}`, message: "must be a value of another group" }],
+          };
+        }
         // Every value must be live: the first that isn't (the value, then the targets in order) is named by its path.
         const notLive = ids.findIndex((one) => !liveRef(one).active);
         if (notLive >= 0) return retiredValue(notLive === 0 ? "value_id" : `target_value_ids.${notLive - 1}`);
         const kind = body.kind as OptionRule["kind"];
         const wanted = new Set(targets as string[]);
-        const onValue = rules.filter((one) => one.value_id === body.value_id);
-        const same = onValue.find((one) => one.kind === kind && one.target_value_ids.length === wanted.size && one.target_value_ids.every((target) => wanted.has(target)));
+        // Every rule on or towards these values: the only ones the new rule can combine with (`assertRuleIsNew`).
+        const touching = new Set(ids);
+        const existing = rules.filter((one) => touching.has(one.value_id) || one.target_value_ids.some((target) => touching.has(target)));
+        const same = existing.find((one) => one.value_id === body.value_id && one.kind === kind && one.target_value_ids.length === wanted.size && one.target_value_ids.every((target) => wanted.has(target)));
         if (same) return conflict("The same rule already exists", "rule_exists", { rule: ruleView(same) });
-        const clash = onValue.find((one) => one.kind !== kind && one.target_value_ids.some((target) => wanted.has(target)));
-        if (clash) return conflict("A value cannot both require and exclude the same value", "rule_conflict", { rule: ruleView(clash) });
+        const shapes = existing.map(ruleShape);
+        const before = new Set(unpickable(shapes).map((one) => one.id));
+        const NEW = "new";
+        const broken = unpickable([...shapes, { id: NEW, kind, valueId: body.value_id as string, targets: [...wanted] }]).find((one) => !before.has(one.id));
+        if (broken) {
+          // A new `requires` rule is broken by an existing `excludes` between its value and a target; a new `excludes` rule breaks an existing `requires` rule.
+          const involved =
+            broken.id === NEW
+              ? existing.find((one) => one.kind === "excludes" && ((one.value_id === body.value_id && one.target_value_ids.some((target) => wanted.has(target))) || (wanted.has(one.value_id) && one.target_value_ids.includes(body.value_id as string))))
+              : existing.find((one) => one.id === broken.id);
+          return conflict("This rule would leave a value that can never be picked: every value it requires is excluded", "rule_conflict", involved ? { rule: ruleView(involved) } : undefined);
+        }
         ruleCount += 1;
         const created: RuleRecord = {
           id: `a7a7a7a7-0000-4000-8000-${String(ruleCount).padStart(12, "0")}`,
@@ -1881,13 +2240,17 @@ export function createCatalogItems(now: () => number = Date.now) {
     },
 
     /**
-     * `PATCH /catalog/products/{id}` (`products.service.ts:393-440`): the key and kind stay. Moving a ready-made product to a
-     * category whose required measures its design file lacks is a bare 409 (`checkVersion`, no `code`); a retired category or
+     * `PATCH /catalog/products/{id}` (`products.service.ts` `update`): the key and kind stay. Moving a product to a category
+     * whose required measures its pinned design lacks is a 409 `file_measure_missing` (`checkVersion`); moving one with no
+     * workflow of its own to a category whose workflow has other priced steps, without `pricing.write`, is a 403
+     * `pricing_permission_required` naming them; a new `sizing` on a ready-made product that an active assembly's part
+     * size no longer fits is a 409 `in_use` with `used_by.assemblies` (`refuseStrandedParts`); changing the customer of a
+     * product pinning another customer's own file is a 409 `file_other_customer`. A retired category or
      * material can't be newly picked; `active: false` is a 409 `in_use` with `used_by.assemblies` while an active assembly has
      * it as a part; restoring is a 409 `<kind>_retired` at the field of whatever it points at that is retired. A name another
      * product has in the scope the product ends up in is a 409 `name_taken` with that `product`.
      */
-    updateProduct(id: string, body: unknown): Answer<Product> {
+    updateProduct(id: string, body: unknown, permissions: readonly string[]): Answer<Product> {
       const wrong = badId(id);
       if (wrong) return wrong;
       if (!isObject(body)) return invalid([{ path: "", message: "Invalid input: expected object" }]);
@@ -1919,8 +2282,18 @@ export function createCatalogItems(now: () => number = Date.now) {
         const category = categories.find((one) => one.id === categoryId);
         if (!category) return notFound("Category not found");
         // A pinned design file must still have every measure the new category asks for.
-        const lacking = current.design_file ? checkVersion(current.design_file.version_id, category.required_measures) : null;
+        const lacking = current.design_file ? checkVersion(current.design_file.version_id, category) : null;
         if (lacking) return lacking;
+        // A product on its category's workflow follows the new category's: changing its priced steps needs pricing.write.
+        // A product with a workflow of its own is never refused this way.
+        if (!current.own_workflow) {
+          const refused = pricingRefusal(effectiveWorkflowId(current), category.workflow?.id ?? null, permissions);
+          if (refused) return refused;
+        }
+      }
+      if (sizing !== undefined && current.kind === "ready_made") {
+        const stranded = strandedAssemblies(id, sizing);
+        if (stranded.length > 0) return conflict("Active assemblies use this product at a size the new sizing doesn't offer", "in_use", { used_by: { assemblies: stranded } });
       }
       if (typeof materialId === "string" && !materials.some((one) => one.id === materialId)) return notFound("Material not found");
       if (typeof customerId === "string" && !customerExists(customerId)) return notFound("Customer not found");
@@ -2037,7 +2410,7 @@ export function createCatalogItems(now: () => number = Date.now) {
       const errors: FieldError[] = [];
       const given = body.parts as unknown[];
       if (given.length < 1 || given.length > 20) errors.push({ path: "parts", message: "must be 1 to 20 parts" });
-      const read: { productId: string; quantity: number; size: ProductPart["size"] }[] = [];
+      const read: { productId: string; quantity: number; size: PartSizeInput }[] = [];
       for (const [index, raw] of given.entries()) {
         const at = `parts.${index}`;
         if (!isObject(raw)) {
@@ -2073,10 +2446,11 @@ export function createCatalogItems(now: () => number = Date.now) {
     },
 
     /**
-     * `PUT /catalog/products/{id}/design-file` (`products.service.ts:562-578`, `:762-782`): pins a measured design version on a
-     * ready-made product. Every refusal but an unknown version (404) is a 409 with no `code`: the product isn't ready-made,
-     * the file isn't a design, the version isn't measured yet, it lacks a measure the category requires, or it is a customer's
-     * file on a product that isn't that customer's. The version is read from the files as they are now.
+     * `PUT /catalog/products/{id}/design-file` (`products.service.ts` `setDesignFile`, `checkVersion`): pins a measured design
+     * version on a ready-made product. Every refusal but an unknown version (404) is a 409 with a `code`:
+     * `product_not_ready_made`, `file_not_design`, `file_not_measured` (with `file_status`), `file_measure_missing` (with
+     * `measures` and `category`), or `file_other_customer` for a customer's file on a product that isn't that customer's.
+     * The version is read from the files as they are now.
      */
     setDesignFile(id: string, body: unknown): Answer<Product> {
       const wrong = badId(id);
@@ -2086,9 +2460,9 @@ export function createCatalogItems(now: () => number = Date.now) {
       const versionId = body.file_version_id as string;
       const current = products.find((one) => one.id === id);
       if (!current) return notFound("Product not found");
-      if (current.kind !== "ready_made") return bareConflict("Only a ready-made product carries its own design file");
+      if (current.kind !== "ready_made") return conflict("Only a ready-made product carries its own design file", "product_not_ready_made");
       const category = required(categories.find((one) => one.id === current.category_id), `category ${current.category_id}`);
-      const unusable = checkVersion(versionId, category.required_measures) ?? refuseOthersFile(versionId, current.customer_id, "A customer's design file can only be pinned on that customer's own product");
+      const unusable = checkVersion(versionId, category) ?? refuseOthersFile(versionId, current.customer_id, "A customer's design file can only be pinned on that customer's own product");
       if (unusable) return unusable;
       const version = required(designVersion(versionId) ?? undefined, `file version ${versionId}`);
       current.design_file = { file_id: version.fileId, version_id: versionId };

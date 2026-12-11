@@ -14,18 +14,17 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/error-message";
-import { isApiProblem } from "@/lib/api/problem";
 import type { Product } from "@/lib/api/schema-types";
-import { nameTakenOf } from "@/lib/catalog/conflicts";
+import { fileRefusalOf, nameTakenOf } from "@/lib/catalog/conflicts";
 import { useUpdateProduct } from "@/lib/catalog/queries";
 import { takenText } from "@/lib/catalog/words";
 import { useOnline } from "@/lib/query/use-online";
 
 import { Choice } from "../choice";
 
-/** erp-api's refusal of the change, in words. A 409 with no `code` is a model that is the customer's own. */
+/** erp-api's refusal of the change, in words. A 409 `file_other_customer` is a model that is the customer's own. */
 function refusalText(error: unknown, product: Product): string {
-  if (isApiProblem(error) && error.status === 409 && typeof error.code !== "string") {
+  if (fileRefusalOf(error) === "file_other_customer") {
     return `${product.name} carries a customer's own model; pin another model before changing who sees it.`;
   }
   const taken = nameTakenOf(error, "product");

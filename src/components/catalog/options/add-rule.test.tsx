@@ -113,12 +113,44 @@ describe("AddRule", () => {
     expect(form.getByRole("checkbox", { name: "Silver 925" })).toBeChecked();
   });
 
-  it("tells which rule a new one contradicts", async () => {
-    const { form } = await open(vi.fn().mockRejectedValue(conflict("rule_conflict", { rule: rules()[0] })), valueNamed("Gold 18k"));
+  it("tells which value could never be picked, and the rule it conflicts with, when a new Not with breaks an existing Only with", async () => {
+    // Gold 18k needs Polished; Polished can't also rule Gold 18k out.
+    const { form } = await open(vi.fn().mockRejectedValue(conflict("rule_conflict", { rule: rules()[0] })), valueNamed("Polished"));
     await userEvent.click(form.getByRole("radio", { name: /Not with/ }));
+    await userEvent.click(form.getByRole("checkbox", { name: "Gold 18k" }));
+    await userEvent.click(form.getByRole("button", { name: "Add" }));
+    expect(await form.findByRole("alert")).toHaveTextContent('With this rule, Gold 18k could never be picked: it conflicts with "Only with Polished".');
+  });
+
+  it("names the rule's own value when an existing Not with stands in the way of a new Only with", async () => {
+    const excludes: OptionRule = {
+      id: "r8",
+      kind: "excludes",
+      value_id: SILVER_ID,
+      target_value_ids: [RAW_ID],
+      value: { id: SILVER_ID, name: "Silver 925", active: true },
+      targets: [{ id: RAW_ID, name: "Raw", active: true }],
+    };
+    const { form } = await open(vi.fn().mockRejectedValue(conflict("rule_conflict", { rule: excludes })), valueNamed("Silver 925"));
+    await userEvent.click(form.getByRole("checkbox", { name: "Raw" }));
+    await userEvent.click(form.getByRole("button", { name: "Add" }));
+    expect(await form.findByRole("alert")).toHaveTextContent('With this rule, Silver 925 could never be picked: it conflicts with "Not with Raw".');
+  });
+
+  it("still says a value could never be picked when the refusal names no rule", async () => {
+    const { form } = await open(vi.fn().mockRejectedValue(conflict("rule_conflict")), valueNamed("Gold 18k"));
     await userEvent.click(form.getByRole("checkbox", { name: "Polished" }));
     await userEvent.click(form.getByRole("button", { name: "Add" }));
-    expect(await form.findByRole("alert")).toHaveTextContent('This contradicts "Only with Polished".');
+    expect(await form.findByRole("alert")).toHaveTextContent("With this rule, Gold 18k could never be picked.");
+  });
+
+  it("tells a 400 on a target in the value's own group with a sentence of its own, not erp-api's (the picker never offers one)", async () => {
+    const own: ApiProblem = { type: "urn:problem:validation", title: "Validation failed", status: 400, detail: "A rule cannot target a value of its own group", errors: [{ path: "target_value_ids.0", message: "must be a value of another group" }] };
+    const { form } = await open(vi.fn().mockRejectedValue(own));
+    await userEvent.click(form.getByRole("checkbox", { name: "Silver 925" }));
+    await userEvent.click(form.getByRole("button", { name: "Add" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("A rule can't point at a value of the same group.");
+    expect(form.getByRole("alert")).not.toHaveTextContent("cannot target");
   });
 
   it("names the value that was retired meanwhile, by the field erp-api points at", async () => {

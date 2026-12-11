@@ -869,7 +869,7 @@ export interface paths {
         put?: never;
         /**
          * Save one of the customer's quotes as the customer's own product.
-         * @description The product keeps the configuration (options, sizing, the design file), not the price: every new quote for it uses current prices. Only a quote for a shared custom product, made with a design file, can be saved (400); another customer's quote is a 404.
+         * @description The product keeps the configuration (options, sizing, the design file), not the price: every new quote for it uses current prices. Only a quote for a shared custom product, made with a design file, can be saved (400); another customer's quote is a 404. A design file that lacks a measure the category has required since the quote is a 409 `file_measure_missing` with the missing `measures` and that `category`.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1395,7 +1395,7 @@ export interface paths {
         put?: never;
         /**
          * Create a rule between option values.
-         * @description `excludes`: choosing the value rules out every target. `requires`: choosing the value needs at least one of the targets. Targets may come from any group. A retired value, or one in a retired group, is a 409 `option_value_retired` with its `path`. The same kind, value and targets as an existing rule, in any order, is a 409 `rule_exists`; requiring and excluding the same target on one value is a 409 `rule_conflict`. Both carry the existing `rule`. Recorded in the audit log.
+         * @description `excludes`: choosing the value rules out every target. `requires`: choosing the value needs at least one of the targets. Targets come from other groups than the value: a configuration holds one value per group, so a target in its own group is a 400 on `target_value_ids.N`. A retired value, or one in a retired group, is a 409 `option_value_retired` with its `path`. The same kind, value and targets as an existing rule, in any order, is a 409 `rule_exists`. A rule that would leave a value impossible to pick, because every live target of one of its `requires` rules is excluded (an `excludes` rule works both ways), is a 409 `rule_conflict`. Both carry the existing `rule` involved. Recorded in the audit log.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1501,7 +1501,7 @@ export interface paths {
         put?: never;
         /**
          * Create a custom, ready-made or assembly product with how it can be sized.
-         * @description `custom`: the customer brings the design file. `ready_made`: the product pins its own measured file through `PUT /catalog/products/{id}/design-file`. `assembly`: made of ready-made parts (`PUT /catalog/products/{id}/parts`), with no design file and `sizing: none`, never a customer's own. `sizing` is `none`, a `range` of scale factors (`min` < `max`), or `named` sizes each with a scale; scales are decimal strings from 0.01 to 100. `material_id` fixes the material; without it, an option value selects one. `key` left out is made from the name. A `key` already in use is a 409 `key_taken`; a name another product has in the same scope (the shared catalog, or the same customer), in any case and retired or not, is a 409 `name_taken` with that `product`. A retired category or material is a 409 `category_retired` or `material_retired` with the `path` of the field.
+         * @description `custom`: the customer brings the design file. `ready_made`: the product pins its own measured file through `PUT /catalog/products/{id}/design-file`. `assembly`: made of ready-made parts (`PUT /catalog/products/{id}/parts`), with no design file and `sizing: none`, never a customer's own. `sizing` is `none`, a `range` of scale factors (`min` < `max`), or `named` sizes, each with a `key` (the code orders and checks refer to), a `name` people read (1 to 40 characters, unique in the product in any case) and a scale; scales are decimal strings from 0.01 to 100. `material_id` fixes the material; without it, an option value selects one. `key` left out is made from the name. A `key` already in use is a 409 `key_taken`; a name another product has in the same scope (the shared catalog, or the same customer), in any case and retired or not, is a 409 `name_taken` with that `product`. A retired category or material is a 409 `category_retired` or `material_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1533,7 +1533,7 @@ export interface paths {
         head?: never;
         /**
          * Change a product's name, category, sizing or fixed material.
-         * @description Key and kind stay as created. Moving a ready-made product to a category whose required measures its design file lacks is a 409, and so is changing the customer of a product that carries a customer's own design file. A name another product has in the scope the product ends up in (a rename, a move between the shared catalog and a customer, or both), in any case, is a 409 `name_taken` with that `product`. `active: false` retires the product and `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active assembly has it as a part. Restoring while its category, material, option groups, values or parts include a retired one, and moving it to a retired category or a retired material, is a 409 `category_retired`, `material_retired`, `option_group_retired`, `option_value_retired` or `product_retired` with the `path` of the field.
+         * @description Key and kind stay as created. Moving a ready-made product to a category whose required measures its design file lacks is a 409 `file_measure_missing` with the missing `measures` and that `category`. Changing the customer of a product that carries a customer's own design file is a 409 `file_other_customer`. A product on its category's workflow follows the new category's: when that changes its priced steps, a move also needs `pricing.write`, else a 403 `pricing_permission_required` naming the steps. New `sizing` that no longer offers the size an active assembly makes the product at is a 409 `in_use` with those `assemblies` in `used_by`. A name another product has in the scope the product ends up in (a rename, a move between the shared catalog and a customer, or both), in any case, is a 409 `name_taken` with that `product`. `active: false` retires the product and `true` brings it back; retiring is a 409 `in_use` with `used_by` while an active assembly has it as a part. Restoring while its category, material, option groups, values or parts include a retired one, and moving it to a retired category or a retired material, is a 409 `category_retired`, `material_retired`, `option_group_retired`, `option_value_retired` or `product_retired` with the `path` of the field.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1600,7 +1600,7 @@ export interface paths {
         get?: never;
         /**
          * Pin a measured design file version as a ready-made product's own file.
-         * @description A 409 when the product is custom, the file is not a design, the version is not measured yet, or it lacks a measure the product's category requires; also when the file is a customer's own and the product isn't that customer's. A later upload never changes the product until it is pinned again.
+         * @description A product that is not ready-made is a 409 `product_not_ready_made`; a file that is not a design, a 409 `file_not_design`; a version not measured yet, a 409 `file_not_measured` with its `file_status`; a version lacking a measure the product's category requires, a 409 `file_measure_missing` with the missing `measures` and that `category`. A customer's own file on a product that isn't that customer's is a 409 `file_other_customer`. A later upload never changes the product until it is pinned again.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -1625,7 +1625,7 @@ export interface paths {
         put?: never;
         /**
          * Check a configuration of a product: accepted with its scaled measures and material price, or refused.
-         * @description Unchosen groups take their default, then the option rules run. `size` is `{ "scale": "1.5" }` for a range or `{ "named": "M" }`; without it the design is used as it is. A custom product needs the customer's `file_version_id`; a ready-made one uses its own file. Breaking a rule, a size out of range, an unmeasured file or a missing price is a 200 with `accepted: false` and every reason; only malformed input is a 400. Nothing is stored.
+         * @description Unchosen groups take their default, then the option rules run. `size` is `{ "scale": "1.5" }` for a range or `{ "named": "M" }`; without it the design is used as it is. A custom product needs the customer's `file_version_id`; a ready-made one uses its own file. A file a customer owns is a 404, as in the price preview: the check has no customer. Breaking a rule, a size out of range, an unmeasured file or a missing price is a 200 with `accepted: false` and every reason; only malformed input is a 400. Nothing is stored.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -10612,6 +10612,7 @@ export interface operations {
                                 mode: "named";
                                 sizes: {
                                     key: string;
+                                    name: string;
                                     scale: string;
                                 }[];
                             };
@@ -10722,6 +10723,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -10788,7 +10790,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "file_measure_missing";
+                        measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -14772,6 +14788,7 @@ export interface operations {
                                 mode: "named";
                                 sizes: {
                                     key: string;
+                                    name: string;
                                     scale: string;
                                 }[];
                             };
@@ -14809,6 +14826,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                             }[];
                         }[];
@@ -14890,6 +14908,7 @@ export interface operations {
                         mode: "named";
                         sizes: {
                             key: string;
+                            name: string;
                             scale: string;
                         }[];
                     };
@@ -14944,6 +14963,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -14981,6 +15001,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -15071,6 +15092,7 @@ export interface operations {
                                 mode: "named";
                                 sizes: {
                                     key: string;
+                                    name: string;
                                     scale: string;
                                 }[];
                             };
@@ -15108,6 +15130,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                             }[];
                         };
@@ -15177,6 +15200,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -15214,6 +15238,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -15287,6 +15312,7 @@ export interface operations {
                         mode: "named";
                         sizes: {
                             key: string;
+                            name: string;
                             scale: string;
                         }[];
                     };
@@ -15341,6 +15367,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -15378,6 +15405,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -15407,7 +15435,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 403;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "pricing_permission_required";
+                        steps: string[];
+                    } | components["schemas"]["Problem"];
                 };
             };
             /** @description Not found */
@@ -15468,6 +15505,7 @@ export interface operations {
                                 mode: "named";
                                 sizes: {
                                     key: string;
+                                    name: string;
                                     scale: string;
                                 }[];
                             };
@@ -15505,6 +15543,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                             }[];
                         };
@@ -15533,6 +15572,20 @@ export interface operations {
                         /** @enum {string} */
                         code: "category_retired" | "material_retired" | "option_group_retired" | "option_value_retired" | "product_retired" | "unit_retired";
                         path: string;
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "file_measure_missing";
+                        measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
                     } | components["schemas"]["Problem"];
                 };
             };
@@ -15605,6 +15658,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -15642,6 +15696,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -15772,6 +15827,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -15809,6 +15865,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -15931,6 +15988,7 @@ export interface operations {
                             mode: "named";
                             sizes: {
                                 key: string;
+                                name: string;
                                 scale: string;
                             }[];
                         };
@@ -15968,6 +16026,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                         }[];
                     };
@@ -16015,7 +16074,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"];
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "file_not_measured";
+                        /** @enum {string} */
+                        file_status: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                    } | {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "file_measure_missing";
+                        measures: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                        category: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        };
+                    } | components["schemas"]["Problem"];
                 };
             };
         };
@@ -16092,6 +16175,15 @@ export interface operations {
                             message: string;
                             /** Format: uuid */
                             rule_id?: string;
+                            /** Format: uuid */
+                            group_id?: string;
+                            measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            /** @enum {string} */
+                            file_status?: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                            /** Format: uuid */
+                            material_id?: string;
+                            /** @enum {string} */
+                            price_reason?: "currency_mismatch" | "manual_missing" | "feed_missing";
                         }[];
                     };
                 };
@@ -18629,7 +18721,17 @@ export interface operations {
                             message: string;
                             /** Format: uuid */
                             rule_id?: string;
+                            /** Format: uuid */
+                            group_id?: string;
+                            measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            /** @enum {string} */
+                            file_status?: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                            /** Format: uuid */
+                            material_id?: string;
+                            /** @enum {string} */
+                            price_reason?: "currency_mismatch" | "manual_missing" | "feed_missing";
                             step?: string;
+                            step_name?: string;
                             part?: number;
                         }[];
                     };
@@ -18831,7 +18933,17 @@ export interface operations {
                             message: string;
                             /** Format: uuid */
                             rule_id?: string;
+                            /** Format: uuid */
+                            group_id?: string;
+                            measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                            /** @enum {string} */
+                            file_status?: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                            /** Format: uuid */
+                            material_id?: string;
+                            /** @enum {string} */
+                            price_reason?: "currency_mismatch" | "manual_missing" | "feed_missing";
                             step?: string;
+                            step_name?: string;
                             part?: number;
                         }[];
                     };
@@ -26362,6 +26474,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -26409,6 +26522,7 @@ export interface operations {
                                         scale: string;
                                     } | {
                                         named: string;
+                                        name: string;
                                     }) | null;
                                     design_file: {
                                         /** Format: uuid */
@@ -26636,6 +26750,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -26683,6 +26798,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -26842,7 +26958,17 @@ export interface operations {
                                 message: string;
                                 /** Format: uuid */
                                 rule_id?: string;
+                                /** Format: uuid */
+                                group_id?: string;
+                                measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                                /** @enum {string} */
+                                file_status?: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                                /** Format: uuid */
+                                material_id?: string;
+                                /** @enum {string} */
+                                price_reason?: "currency_mismatch" | "manual_missing" | "feed_missing";
                                 step?: string;
+                                step_name?: string;
                                 part?: number;
                             }[];
                         }[];
@@ -26980,6 +27106,7 @@ export interface operations {
                                         scale: string;
                                     } | {
                                         named: string;
+                                        name: string;
                                     }) | null;
                                     design_file: {
                                         /** Format: uuid */
@@ -27027,6 +27154,7 @@ export interface operations {
                                             scale: string;
                                         } | {
                                             named: string;
+                                            name: string;
                                         }) | null;
                                         design_file: {
                                             /** Format: uuid */
@@ -27324,6 +27452,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -27371,6 +27500,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -27599,6 +27729,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -27646,6 +27777,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -27884,6 +28016,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -27931,6 +28064,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -28161,6 +28295,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -28208,6 +28343,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -28737,6 +28873,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -28769,6 +28906,7 @@ export interface operations {
                                         scale: string;
                                     } | {
                                         named: string;
+                                        name: string;
                                     }) | null;
                                     /** @enum {string} */
                                     state: "in_production" | "ready" | "cancelled";
@@ -28966,6 +29104,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -28998,6 +29137,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 /** @enum {string} */
                                 state: "in_production" | "ready" | "cancelled";
@@ -29134,7 +29274,17 @@ export interface operations {
                                 message: string;
                                 /** Format: uuid */
                                 rule_id?: string;
+                                /** Format: uuid */
+                                group_id?: string;
+                                measures?: ("width" | "height" | "resolution" | "page_count" | "volume" | "surface_area" | "bounding_box_x" | "bounding_box_y" | "bounding_box_z")[];
+                                /** @enum {string} */
+                                file_status?: "pending" | "completing" | "uploaded" | "measuring" | "failed";
+                                /** Format: uuid */
+                                material_id?: string;
+                                /** @enum {string} */
+                                price_reason?: "currency_mismatch" | "manual_missing" | "feed_missing";
                                 step?: string;
+                                step_name?: string;
                                 part?: number;
                             }[];
                         }[];
@@ -29230,6 +29380,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -29262,6 +29413,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 /** @enum {string} */
                                 state: "in_production" | "ready" | "cancelled";
@@ -29442,6 +29594,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -29474,6 +29627,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 /** @enum {string} */
                                 state: "in_production" | "ready" | "cancelled";
@@ -34018,6 +34172,7 @@ export interface operations {
                                         scale: string;
                                     } | {
                                         named: string;
+                                        name: string;
                                     }) | null;
                                 } | null;
                                 /** @enum {string} */
@@ -34210,6 +34365,7 @@ export interface operations {
                                         scale: string;
                                     } | {
                                         named: string;
+                                        name: string;
                                     }) | null;
                                 } | null;
                                 /** @enum {string} */
@@ -34402,6 +34558,7 @@ export interface operations {
                                             scale: string;
                                         } | {
                                             named: string;
+                                            name: string;
                                         }) | null;
                                     } | null;
                                     /** @enum {string} */
@@ -38365,6 +38522,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -38412,6 +38570,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */
@@ -38806,6 +38965,7 @@ export interface operations {
                                 scale: string;
                             } | {
                                 named: string;
+                                name: string;
                             }) | null;
                             design_file: {
                                 /** Format: uuid */
@@ -38853,6 +39013,7 @@ export interface operations {
                                     scale: string;
                                 } | {
                                     named: string;
+                                    name: string;
                                 }) | null;
                                 design_file: {
                                     /** Format: uuid */

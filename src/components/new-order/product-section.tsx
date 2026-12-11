@@ -157,7 +157,7 @@ export function ProductSection({ refusals }: { refusals: Refusals }) {
                     {product.sizing.mode === "named" &&
                       product.sizing.sizes.map((named) => (
                         <option key={named.key} value={named.key}>
-                          {named.key}
+                          {named.name}
                         </option>
                       ))}
                   </NativeSelect>

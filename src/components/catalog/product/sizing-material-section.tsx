@@ -10,10 +10,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { errorMessage } from "@/lib/api/error-message";
 import { isApiProblem } from "@/lib/api/problem";
 import type { Product, UpdateProductBody } from "@/lib/api/schema-types";
-import { retiredOf } from "@/lib/catalog/conflicts";
+import { inUseAssembliesOf, retiredOf } from "@/lib/catalog/conflicts";
 import { sizingBody, sizingDraftOf, sizingProblems, type FormProblems, type SizingDraft } from "@/lib/catalog/product-form";
 import { useUpdateProduct } from "@/lib/catalog/queries";
-import { sizingText } from "@/lib/catalog/words";
+import { sizingText, strandedPartsText } from "@/lib/catalog/words";
 import { useOnline } from "@/lib/query/use-online";
 
 import { Choice } from "../choice";
@@ -44,9 +44,14 @@ interface Feedback {
 
 const NONE: Feedback = { attempted: false, server: {}, general: null };
 
-/** erp-api's refusal of a save, by field: `sizing.max` is the form's `max`, `material_id` the material. Anything else is a sentence. */
-function feedbackOf(error: unknown): Feedback {
+/**
+ * erp-api's refusal of a save, by field: `sizing.max` is the form's `max`, `material_id` the material. A 409 `in_use` names the
+ * assemblies whose parts no longer fit the sizing. Anything else is a sentence.
+ */
+function feedbackOf(error: unknown, productName: string): Feedback {
   const server: FormProblems = {};
+  const assemblies = inUseAssembliesOf(error);
+  if (assemblies !== null) return { attempted: true, server, general: strandedPartsText(productName, assemblies.map((one) => one.name)) };
   const rest: string[] = [];
   if (isApiProblem(error) && error.errors?.length) {
     for (const item of error.errors) {
@@ -105,7 +110,7 @@ export function SizingMaterialSection({ product, canWrite }: { product: Product;
       await update.mutateAsync({ id: product.id, body });
       edit.close();
     } catch (error) {
-      setFeedback(feedbackOf(error));
+      setFeedback(feedbackOf(error, product.name));
     } finally {
       sending.current = false;
     }
@@ -132,7 +137,7 @@ export function SizingMaterialSection({ product, canWrite }: { product: Product;
 }
 
 const withMode = (mode: SizingDraft["mode"]): SizingDraft =>
-  mode === "none" ? { mode } : mode === "range" ? { mode, min: "", max: "" } : { mode, sizes: [{ key: "", scale: "1" }] };
+  mode === "none" ? { mode } : mode === "range" ? { mode, min: "", max: "" } : { mode, sizes: [{ key: "", name: "", scale: "1" }] };
 
 function SizingForm({
   product,
@@ -149,7 +154,7 @@ function SizingForm({
   const { sizing, material } = draft;
   const materialChoices = useMaterialChoices(product.material_id);
   const setSizing = (next: SizingDraft) => onChange((current) => ({ ...current, sizing: next }));
-  const setSize = (at: number, patch: Partial<{ key: string; scale: string }>) =>
+  const setSize = (at: number, patch: Partial<{ name: string; scale: string }>) =>
     onChange((current) =>
       current.sizing.mode === "named"
         ? { ...current, sizing: { mode: "named", sizes: current.sizing.sizes.map((size, index) => (index === at ? { ...size, ...patch } : size)) } }
@@ -187,8 +192,8 @@ function SizingForm({
             {sizing.sizes.map((size, index) => (
               // Rows have no id of their own and are only added and removed at the end or by position, so the position is their key.
               <li key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2">
-                <Field id={`${id}-key-${index}`} label="Size" error={problems[`sizes.${index}.key`]}>
-                  {(aria) => <Input {...aria} value={size.key} maxLength={32} autoComplete="off" placeholder="S" onChange={(event) => setSize(index, { key: event.target.value })} />}
+                <Field id={`${id}-name-${index}`} label="Size name" error={problems[`sizes.${index}.name`]}>
+                  {(aria) => <Input {...aria} value={size.name} autoComplete="off" placeholder="Small" onChange={(event) => setSize(index, { name: event.target.value })} />}
                 </Field>
                 <Field id={`${id}-scale-${index}`} label="Scale" error={problems[`sizes.${index}.scale`]}>
                   {(aria) => <Input {...aria} value={size.scale} inputMode="decimal" autoComplete="off" onChange={(event) => setSize(index, { scale: event.target.value })} />}
@@ -198,7 +203,7 @@ function SizingForm({
                   variant="ghost"
                   size="icon-sm"
                   className="mt-[26px]"
-                  aria-label={`Remove size ${size.key.trim() || index + 1}`}
+                  aria-label={`Remove size ${size.name.trim() || index + 1}`}
                   onClick={() => setSizing({ mode: "named", sizes: sizing.sizes.filter((_, at) => at !== index) })}
                 >
                   <X aria-hidden />
@@ -212,7 +217,7 @@ function SizingForm({
             variant="secondary"
             className="h-9 self-start px-3 pointer-coarse:h-11"
             disabled={sizing.sizes.length >= MAX_SIZES}
-            onClick={() => setSizing({ mode: "named", sizes: [...sizing.sizes, { key: "", scale: "1" }] })}
+            onClick={() => setSizing({ mode: "named", sizes: [...sizing.sizes, { key: "", name: "", scale: "1" }] })}
           >
             <Plus aria-hidden />
             Add size

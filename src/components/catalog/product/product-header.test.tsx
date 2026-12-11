@@ -4,7 +4,7 @@ import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { problemResponse, recordProductChanges, type SentChange } from "../../../../test/catalog-requests";
-import { CAST_CATEGORY_ID, CAST_RING_ID, DRAFT_PRODUCT_ID, GIFT_SET_ID, LUNA_LOGO_ID, NAMEPLATE_ID, OLD_BADGE_ID } from "../../../../test/fake-erp-api/catalog-items";
+import { CAST_CATEGORY_ID, CAST_RING_ID, DRAFT_PRODUCT_ID, GIFT_SET_ID, LUNA_LOGO_ID, NAMEPLATE_ID, OLD_BADGE_ID, PRINTED_CATEGORY_ID } from "../../../../test/fake-erp-api/catalog-items";
 import { CATALOG_EDITOR, FAKE_API_URL, LUNA_ID, STAFF } from "../../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../../test/fake-erp-api/state";
 import { setScreenWidth } from "../../../../test/media";
@@ -166,8 +166,33 @@ describe("Change category", () => {
     expect(dialog.getByText("Luna logo stand keeps its own workflow.")).toBeInTheDocument();
   });
 
-  it("says a model that lacks a measure in its own words, never erp-api's", async () => {
-    server.use(http.patch(`${FAKE_API_URL}/catalog/products/:id`, () => problemResponse(409, { detail: "The design file lacks bounding_box_z, required by cast_metal_parts" })));
+  it("names the measures a model lacks and the category, from the refusal's own members, never erp-api's message", async () => {
+    server.use(
+      http.patch(`${FAKE_API_URL}/catalog/products/:id`, () =>
+        problemResponse(409, {
+          code: "file_measure_missing",
+          detail: "The file version lacks the measures the category requires: bounding_box_z",
+          measures: ["bounding_box_z"],
+          category: { id: CAST_CATEGORY_ID, name: "Cast metal parts" },
+        }),
+      ),
+    );
+    renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
+    await heading("Nameplate");
+    await pick("Nameplate", "Change category");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change category" }));
+    await dialog.findByRole("option", { name: "Cast metal parts" });
+    await userEvent.selectOptions(dialog.getByLabelText("Category"), "Cast metal parts");
+    await userEvent.click(dialog.getByRole("button", { name: "Change category" }));
+    expect(await dialog.findByText("Nameplate's model can't move to Cast metal parts. It has no size across (z), which Cast metal parts needs.")).toBeInTheDocument();
+    expect(screen.queryByText(/bounding_box_z/)).not.toBeInTheDocument();
+    // The choice stays, and so does the product's category.
+    expect(dialog.getByLabelText("Category")).toHaveValue(CAST_CATEGORY_ID);
+    expect(screen.getByText("Our model · Printed parts · Shared")).toBeInTheDocument();
+  });
+
+  it("says a model lacks a measure without naming it when the refusal carries none", async () => {
+    server.use(http.patch(`${FAKE_API_URL}/catalog/products/:id`, () => problemResponse(409, { code: "file_measure_missing", detail: "The file version lacks the measures the category requires" })));
     renderAs(STAFF, <ProductPage id={NAMEPLATE_ID} />);
     await heading("Nameplate");
     await pick("Nameplate", "Change category");
@@ -176,10 +201,34 @@ describe("Change category", () => {
     await userEvent.selectOptions(dialog.getByLabelText("Category"), "Cast metal parts");
     await userEvent.click(dialog.getByRole("button", { name: "Change category" }));
     expect(await dialog.findByText("Nameplate's model doesn't have every measure Cast metal parts needs, so it can't move there.")).toBeInTheDocument();
-    expect(screen.queryByText(/bounding_box_z/)).not.toBeInTheDocument();
+  });
+
+  it("says a move that changes what customers are charged needs someone who can change prices, naming the steps", async () => {
+    // The refusal erp-api sends when Cast ring's move to Printed parts changes the priced steps and the person can't change prices.
+    server.use(http.patch(`${FAKE_API_URL}/catalog/products/:id`, () => problemResponse(403, { code: "pricing_permission_required", detail: "Changing what customers are charged needs pricing.write", steps: ["finish", "print"] })));
+    renderAs(STAFF, <ProductPage id={CAST_RING_ID} />);
+    await heading("Cast ring");
+    await pick("Cast ring", "Change category");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change category" }));
+    await dialog.findByRole("option", { name: "Printed parts" });
+    await userEvent.selectOptions(dialog.getByLabelText("Category"), "Printed parts");
+    await userEvent.click(dialog.getByRole("button", { name: "Change category" }));
+    expect(await dialog.findByText("Saving this changes what customers are charged for Finish and Print, which needs permission to edit pricing.")).toBeInTheDocument();
+    expect(screen.queryByText(/pricing\.write/)).not.toBeInTheDocument();
     // The choice stays, and so does the product's category.
-    expect(dialog.getByLabelText("Category")).toHaveValue(CAST_CATEGORY_ID);
-    expect(screen.getByText("Our model · Printed parts · Shared")).toBeInTheDocument();
+    expect(dialog.getByLabelText("Category")).toHaveValue(PRINTED_CATEGORY_ID);
+  });
+
+  it("is refused by the fake as erp-api refuses someone without pricing.write: the steps are named once the workflows can be read, else 'a priced step'", async () => {
+    renderAs(CATALOG_EDITOR, <ProductPage id={CAST_RING_ID} />);
+    await heading("Cast ring");
+    await pick("Cast ring", "Change category");
+    const dialog = within(await screen.findByRole("dialog", { name: "Change category" }));
+    await dialog.findByRole("option", { name: "Printed parts" });
+    await userEvent.selectOptions(dialog.getByLabelText("Category"), "Printed parts");
+    await userEvent.click(dialog.getByRole("button", { name: "Change category" }));
+    expect(await dialog.findByText(/Saving this changes what customers are charged for .*, which needs permission to edit pricing\./)).toBeInTheDocument();
+    expect(screen.getByText("Customer's model · Cast metal parts · Shared")).toBeInTheDocument();
   });
 
   it("says a retired category can't be picked, under the field", async () => {
@@ -208,7 +257,7 @@ describe("Change category", () => {
 
 /** Makes Cast ring Luna's own in the fake erp-api, before the page is shown. It has no design file of its own to stop that. */
 function makeCastRingLunas(): void {
-  const made = fakeState().catalogItems.updateProduct(CAST_RING_ID, { customer_id: LUNA_ID });
+  const made = fakeState().catalogItems.updateProduct(CAST_RING_ID, { customer_id: LUNA_ID }, []);
   if (!made.ok) throw new Error("Cast ring wasn't made Luna's");
 }
 
@@ -249,7 +298,7 @@ describe("Who sees it", () => {
   });
 
   it("says a model that is the customer's own must be changed first, without erp-api's sentence", async () => {
-    // The fake refuses as erp-api does: Luna's own design file stays on Luna's products, with a 409 that has no code.
+    // The fake refuses as erp-api does: Luna's own design file stays on Luna's products, with a 409 `file_other_customer`.
     renderAs(STAFF, <ProductPage id={LUNA_LOGO_ID} />);
     await heading("Luna logo stand");
     await pick("Luna logo stand", "Who sees it");
