@@ -1,4 +1,4 @@
-import type { SummaryLabel } from "@/lib/api/schema-types";
+import type { ProductKind, SummaryLabel } from "@/lib/api/schema-types";
 import { LOCALE } from "@/lib/format/money";
 import type { AddressField, PriceBlocker } from "@/lib/new-order/form";
 
@@ -86,7 +86,11 @@ export const COPY = {
     upload: "Upload a model",
     drop: "Drop the model here, or choose a file",
     waiting: "Uploads when you pick the customer.",
-    notUsed: "This product doesn't use a model.",
+    /** Said for a product that isn't custom, by what it is: a ready-made one has its own model, an assembly is its parts. */
+    notUsed: {
+      ready_made: "This product has its own model, so the file isn't used.",
+      assembly: "This product is made from its parts, so the file isn't used.",
+    } satisfies Record<Exclude<ProductKind, "custom">, string>,
     remove: "Remove",
     replace: "Replace file",
     measures: { volume: "Volume", size: "Size (W × D × H)", surface: "Surface" },
