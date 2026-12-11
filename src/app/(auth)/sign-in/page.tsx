@@ -6,6 +6,7 @@ import { SignIn } from "@/components/auth/sign-in-form";
 import { SIGNED_OUT_COOKIE } from "@/lib/auth/auth-note";
 import { homeForSession } from "@/lib/auth/destination";
 import { WORKSPACE_HINT_COOKIE } from "@/lib/routes";
+import { demoRoles } from "@/lib/session/demo-accounts";
 import { checkLimits } from "@/lib/session/limits";
 import { SESSION_COOKIE, openSession } from "@/lib/session/server-session";
 
@@ -28,5 +29,5 @@ export default async function SignInPage() {
     if (home) redirect(home);
   }
 
-  return <SignIn lastWorkspace={store.get(WORKSPACE_HINT_COOKIE)?.value ?? ""} />;
+  return <SignIn lastWorkspace={store.get(WORKSPACE_HINT_COOKIE)?.value ?? ""} demoRoles={demoRoles()} />;
 }
