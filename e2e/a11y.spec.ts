@@ -76,7 +76,7 @@ test("new order: accessible and fits the screen", async ({ page }) => {
 
   // Priced and shipping chosen: the price shown, with Place order's bar.
   await pickProduct(page, "Nameplate");
-  await page.getByRole("combobox", { name: "Size" }).selectOption({ label: "M" });
+  await page.getByRole("combobox", { name: "Size" }).selectOption({ label: "Medium" });
   await getPrice(page);
   await chooseCourier(page);
   await expectAccessibleAndFits(page);
@@ -783,7 +783,27 @@ test("a product page: accessible and fits the screen, at rest and while a sectio
   await page.getByRole("link", { name: "Nameplate", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Workflow", exact: true }).getByText("Standard production (from the category)")).toBeVisible();
+  // Try it has an answer, not the busy state, before axe looks.
+  await expect(page.getByRole("complementary", { name: "Try it", exact: true }).getByText("This works", { exact: true })).toBeVisible();
   await expectAccessibleAndFits(page);
+
+  // A refused answer with its reasons: Cast ring, once its model is measured, with Gold 18k and Raw. Nameplate has no pair to refuse.
+  await page.goto("/catalog");
+  await page.getByRole("link", { name: "Cast ring", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Cast ring", exact: true })).toBeVisible();
+  const tryIt = page.getByRole("complementary", { name: "Try it", exact: true });
+  await tryIt.getByLabel("Upload a model", { exact: true }).setInputFiles("e2e/fixtures/ring.stl");
+  // A real upload in the fake API: it measures the file after about a second.
+  await expect(tryIt.getByText("This works", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await tryIt.getByRole("combobox", { name: "Metal", exact: true }).selectOption({ label: "Gold 18k" });
+  await tryIt.getByRole("combobox", { name: "Finish", exact: true }).selectOption({ label: "Raw" });
+  await expect(tryIt.getByText("Gold 18k: only with Polished", { exact: true })).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // Back to Nameplate for the options form.
+  await page.goto("/catalog");
+  await page.getByRole("link", { name: "Nameplate", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
 
   // Options in its form: the groups, values and defaults as fields.
   await page.getByRole("button", { name: "Edit options", exact: true }).click();
