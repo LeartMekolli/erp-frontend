@@ -1,13 +1,14 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_COOKIE, openSession, sealSession, type ServerSession } from "@/lib/session/server-session";
-import { CUSTOMER, FAKE_API_URL, FAKE_PASSWORD, NO_ACCESS, PARTNER, STAFF, WORKSPACE } from "../../../test/fake-erp-api/seed";
+import { CUSTOMER, FAKE_API_URL, FAKE_PASSWORD, NORTHCAST_ID, NO_ACCESS, PARTNER, STAFF, WORKSPACE } from "../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../test/fake-erp-api/state";
 import { server } from "../../../test/msw";
 
+import { POST as demoPOST } from "./demo/route";
 import { POST as loginPOST } from "./login/route";
 import { POST as logoutPOST } from "./logout/route";
 import { POST as refreshPOST } from "./refresh/route";
@@ -133,6 +134,97 @@ describe("POST /session/login", () => {
     const res = await loginPOST(jsonRequest("/session/login", { email: STAFF.email }));
     expect(res.status).toBe(400);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("POST /session/demo", () => {
+  beforeEach(() => {
+    vi.stubEnv("DEMO_WORKSPACE", WORKSPACE);
+    vi.stubEnv("DEMO_PASSWORD", FAKE_PASSWORD);
+    vi.stubEnv("DEMO_STAFF_EMAIL", STAFF.email);
+    vi.stubEnv("DEMO_PARTNER_EMAIL", PARTNER.email);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("signs in as the staff demo account", async () => {
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ destination: { kind: "staff" }, accessToken: expect.any(String) });
+    expect(await openSession(cookieValue(sessionCookie(res)!))).toMatchObject({ workspace: WORKSPACE, kind: "staff" });
+  });
+
+  it("signs in as the partner demo account", async () => {
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "partner" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ destination: { kind: "partner", partnerId: NORTHCAST_ID } });
+    expect(await openSession(cookieValue(sessionCookie(res)!))).toMatchObject({ kind: "partner", partnerIds: [NORTHCAST_ID] });
+  });
+
+  it("answers 404 when demo mode is off", async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv("DEMO_WORKSPACE", "");
+    vi.stubEnv("DEMO_PASSWORD", "");
+    vi.stubEnv("DEMO_STAFF_EMAIL", "");
+    vi.stubEnv("DEMO_PARTNER_EMAIL", "");
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not_found" });
+    expect(calls).toEqual([]);
+  });
+
+  it("answers 404 to a bad body too when demo mode is off", async () => {
+    vi.stubEnv("DEMO_PASSWORD", "");
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "admin" }));
+    expect(res.status).toBe(404);
+  });
+
+  it("answers 404 for a role that is off", async () => {
+    vi.stubEnv("DEMO_PARTNER_EMAIL", "");
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "partner" }));
+    expect(res.status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it("answers 400 for an unknown role", async () => {
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "admin" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid" });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses another origin", async () => {
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "staff" }, { origin: "https://evil.example" }));
+    expect(res.status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  it("says the demo is unavailable when erp-api refuses the password", async () => {
+    vi.stubEnv("DEMO_PASSWORD", "wrong-password-1");
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "demo_unavailable" });
+    expect(sessionCookie(res)).toBeUndefined();
+  });
+
+  it("passes on erp-api's 429", async () => {
+    server.use(http.post(`${FAKE_API_URL}/auth/login`, () => HttpResponse.json({}, { status: 429 })));
+    const res = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "too_many_attempts" });
+  });
+
+  it("never puts the password in the response", async () => {
+    const ok = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(JSON.stringify(await ok.json())).not.toContain(FAKE_PASSWORD);
+
+    vi.stubEnv("DEMO_PASSWORD", "wrong-password-1");
+    const refused = await demoPOST(jsonRequest("/session/demo", { role: "staff" }));
+    expect(JSON.stringify(await refused.json())).not.toContain("wrong-password-1");
+  });
+
+  it("leaves /session/login's 401 as invalid_credentials", async () => {
+    const res = await loginPOST(jsonRequest("/session/login", { workspace: WORKSPACE, email: STAFF.email, password: "wrong-password" }));
+    expect(res.status).toBe(401);
   });
 });
 
