@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import { OFFLINE } from "@/components/auth/copy";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/error-message";
+import { isApiProblem } from "@/lib/api/problem";
 import type { CreateRuleBody, OptionGroup, OptionRule, OptionValue } from "@/lib/api/schema-types";
 import { retiredOf, ruleConflictOf } from "@/lib/catalog/conflicts";
 import { ruleSentence, ruleText } from "@/lib/catalog/words";
@@ -31,6 +32,16 @@ export interface AddRuleProps {
 
 /** Whether `ids` are exactly the targets of `rule`, in any order. */
 const sameTargets = (rule: OptionRule, ids: string[]) => rule.target_value_ids.length === ids.length && ids.every((id) => rule.target_value_ids.includes(id));
+
+/**
+ * Why a rule is refused as a contradiction: it would leave a value that could never be picked, because every value it needs is
+ * ruled out. The value is the existing rule's own when that rule is the one needing values (a "Only with" rule); otherwise it is
+ * the value the new rule is for. The existing rule is named when erp-api sends it.
+ */
+function neverPickedText(rule: OptionRule | null, valueName: string): string {
+  const stuck = rule !== null && rule.kind === "requires" ? rule.value.name : valueName;
+  return rule === null ? `With this rule, ${stuck} could never be picked.` : `With this rule, ${stuck} could never be picked: it conflicts with "${ruleText(rule)}".`;
+}
 
 /**
  * Add rule, in place: "Only with" (choosing the value needs one of the targets) or "Not with" (it rules them out), then the
@@ -78,13 +89,17 @@ export function AddRule({ value, groups, rules, onAdd }: AddRuleProps) {
   function refusalText(error: unknown, sentTargets: string[]): string {
     const conflict = ruleConflictOf(error);
     if (conflict?.code === "rule_exists") return "That rule already exists.";
-    if (conflict) return `This contradicts "${ruleText(conflict.rule)}".`;
+    if (conflict) return neverPickedText(conflict.rule, value.name);
     const retired = retiredOf(error);
     if (retired?.code === "option_value_retired") {
       const at = /^target_value_ids\.(\d+)$/.exec(retired.path)?.[1];
       const named = at === undefined ? value.id : sentTargets[Number(at)];
       const name = all.find((one) => one.id === named)?.name;
       return `${name ?? "A value"} was retired meanwhile. Pick the values again.`;
+    }
+    // erp-api's 400 for a target in the value's own group, which the picker never offers: a fixed sentence, not erp-api's own.
+    if (isApiProblem(error) && error.status === 400 && error.errors?.some((one) => one.path.startsWith("target_value_ids."))) {
+      return "A rule can't point at a value of the same group.";
     }
     return errorMessage(error);
   }

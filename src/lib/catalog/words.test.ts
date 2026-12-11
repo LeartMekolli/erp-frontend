@@ -10,9 +10,11 @@ import {
   DIMENSION_LABEL,
   factorLine,
   inUseGroups,
+  lacksMeasuresText,
   MODEL_TYPE,
   measureLines,
   measureWords,
+  missingMeasuresText,
   openTakenLabel,
   priceFrom,
   priceText,
@@ -21,8 +23,10 @@ import {
   ruleLine,
   ruleSentence,
   ruleText,
+  sizeLabel,
   sizingText,
   statusWords,
+  strandedPartsText,
   takenText,
   usageText,
 } from "./words";
@@ -196,12 +200,19 @@ describe("sizingText", () => {
       sizingText({
         mode: "named",
         sizes: [
-          { key: "S", scale: "0.8" },
-          { key: "M", scale: "1" },
-          { key: "L", scale: "1.25" },
+          { key: "S", name: "Small", scale: "0.8" },
+          { key: "M", name: "Medium", scale: "1" },
+          { key: "L", name: "Large", scale: "1.25" },
         ],
       }),
-    ).toBe("S 0.8× · M 1× · L 1.25×");
+    ).toBe("Small 0.8× · Medium 1× · Large 1.25×");
+  });
+});
+
+describe("sizeLabel", () => {
+  it("is the size's name, never its key", () => {
+    const size = { key: "xl-2", name: "Extra large", scale: "1.5" };
+    expect(sizeLabel(size)).toBe("Extra large");
   });
 });
 
@@ -211,10 +222,10 @@ describe("productOptionsText", () => {
     ["g2", "Finish"],
   ]);
   const option = (group_id: string) => ({ group_id, required: false, default_value_id: null, value_ids: [] });
-  const sizes = { mode: "named" as const, sizes: [{ key: "S", scale: "0.8" }, { key: "M", scale: "1" }, { key: "L", scale: "1.25" }] };
+  const sizes = { mode: "named" as const, sizes: [{ key: "S", name: "Small", scale: "0.8" }, { key: "M", name: "Medium", scale: "1" }, { key: "L", name: "Large", scale: "1.25" }] };
 
   it("names the groups in order, then the named sizes' labels", () => {
-    expect(productOptionsText({ options: [option("g1")], sizing: sizes }, names)).toBe("Material · S M L");
+    expect(productOptionsText({ options: [option("g1")], sizing: sizes }, names)).toBe("Material · Small Medium Large");
     expect(productOptionsText({ options: [option("g1"), option("g2")], sizing: { mode: "none" } }, names)).toBe("Material · Finish");
   });
 
@@ -314,6 +325,34 @@ describe("ruleLine, ruleSentence and bringBackBlockedText", () => {
 describe("factorLine", () => {
   it("says what one of the unit equals in its base unit", () => {
     expect(factorLine("Pennyweight", "1.55517384", gram)).toBe("1 pennyweight = 1.55517384 g");
+  });
+});
+
+describe("missingMeasuresText", () => {
+  it("names the measures in words, joined with or", () => {
+    expect(missingMeasuresText(["page_count"])).toBe("page count");
+    expect(missingMeasuresText(["volume", "surface_area"])).toBe("volume or surface area");
+  });
+});
+
+describe("lacksMeasuresText", () => {
+  it("names the missing measures and the category", () => {
+    expect(lacksMeasuresText(["page_count"], "Printed parts")).toBe("It has no page count, which Printed parts needs.");
+    expect(lacksMeasuresText(["surface_area", "bounding_box_x"], "Cast metal parts")).toBe("It has no surface area or size across (x), which Cast metal parts needs.");
+  });
+});
+
+describe("strandedPartsText", () => {
+  it("names one assembly and its parts", () => {
+    expect(strandedPartsText("Nameplate", ["Gift set"])).toBe("Gift set uses Nameplate at a size this sizing no longer has. Change Gift set's parts first.");
+  });
+
+  it("names several, once each", () => {
+    expect(strandedPartsText("Nameplate", ["Gift set", "Desk set", "Gift set"])).toBe("Gift set and Desk set use Nameplate at a size this sizing no longer has. Change their parts first.");
+  });
+
+  it("still says it when erp-api names none", () => {
+    expect(strandedPartsText("Nameplate", [])).toBe("An assembly still uses Nameplate at a size this sizing no longer has. Change its parts first.");
   });
 });
 

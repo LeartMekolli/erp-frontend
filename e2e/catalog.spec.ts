@@ -370,19 +370,19 @@ for (const size of [375, 768, 1280] as const) {
       const address = page.url();
       await expect(page.getByRole("switch", { name: "Published", exact: true })).not.toBeChecked();
 
-      // Sizing: named sizes S 0.8 and M 1.
+      // Sizing: named sizes Small 0.8 and Medium 1.
       const sizing = page.getByRole("region", { name: "Sizing and material", exact: true });
       await sizing.getByRole("button", { name: "Edit sizing and material", exact: true }).click();
       await sizing.getByRole("radio", { name: "Named sizes", exact: true }).check();
-      await sizing.getByLabel("Size", { exact: true }).first().fill("S");
+      await sizing.getByLabel("Size name", { exact: true }).first().fill("Small");
       await sizing.getByLabel("Scale", { exact: true }).first().fill("0.8");
       await sizing.getByRole("button", { name: "Add size", exact: true }).click();
-      await sizing.getByLabel("Size", { exact: true }).nth(1).fill("M");
+      await sizing.getByLabel("Size name", { exact: true }).nth(1).fill("Medium");
       await sizing.getByLabel("Scale", { exact: true }).nth(1).fill("1");
       await settled(page);
       await expectNoSideScroll(page);
       await sizing.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(sizing.getByText("S 0.8× · M 1×", { exact: true })).toBeVisible();
+      await expect(sizing.getByText("Small 0.8× · Medium 1×", { exact: true })).toBeVisible();
       await expect(page).toHaveURL(address);
 
       // Options: Finish, with Polished and Raw ticked and Raw the default.
@@ -464,6 +464,90 @@ for (const size of [375, 768, 1280] as const) {
       await expect(page).toHaveURL(address);
     });
 
+    test("Try it prices Nameplate, and picking PLA changes the total, saving nothing", async ({ page }) => {
+      await signedIn(page);
+      await openProducts(page);
+      await page.getByRole("link", { name: "Nameplate", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCT_ADDRESS);
+      const address = page.url();
+
+      // The sections above have fields with the same labels, so everything is read inside the ticket.
+      const tryIt = page.getByRole("complementary", { name: "Try it", exact: true });
+      const found = tryIt.getByRole("group", { name: "What Try it found", exact: true });
+      const total = tryIt.getByRole("list", { name: "Totals", exact: true }).getByRole("listitem").filter({ hasText: "Total" });
+      await expect(tryIt.getByText("This works", { exact: true })).toBeVisible();
+      await expect(total).toHaveText(/€13\.00/);
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      await tryIt.getByRole("combobox", { name: "Material", exact: true }).selectOption({ label: "PLA" });
+      await expect(total).toHaveText(/€11\.00/);
+      await expect(found).not.toHaveAttribute("aria-busy", "true");
+      await expect(tryIt.getByText("This works", { exact: true })).toBeVisible();
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      // Trying changes nothing: the address is the product's, and no section is open for editing.
+      await expect(page).toHaveURL(address);
+      await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    });
+
+    test("Try it waits for a customer's model, prices it once measured, and refuses a pair that can't be made", async ({ page }) => {
+      await signedIn(page);
+      await openProducts(page);
+      await page.getByRole("link", { name: "Cast ring", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Cast ring", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(PRODUCT_ADDRESS);
+      const address = page.url();
+
+      const tryIt = page.getByRole("complementary", { name: "Try it", exact: true });
+      const totals = tryIt.getByRole("list", { name: "Totals", exact: true });
+      await expect(tryIt.getByText("Upload a model to try this", { exact: true })).toBeVisible();
+      await expect(totals).toHaveCount(0);
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      await tryIt.getByLabel("Upload a model", { exact: true }).setInputFiles("e2e/fixtures/ring.stl");
+      // A real upload in the fake API: it measures the file after about a second and the page polls for it, as on the New order page.
+      await expect(tryIt.getByText("Ready", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(tryIt.getByText("This works", { exact: true })).toBeVisible();
+      await expect(totals.getByRole("listitem").filter({ hasText: "Total" })).toHaveText(/€/);
+      await settled(page);
+      await expectNoSideScroll(page);
+
+      await tryIt.getByRole("combobox", { name: "Metal", exact: true }).selectOption({ label: "Gold 18k" });
+      await tryIt.getByRole("combobox", { name: "Finish", exact: true }).selectOption({ label: "Raw" });
+      await expect(tryIt.getByText("This can't be made", { exact: true })).toBeVisible();
+      await expect(tryIt.getByText("Gold 18k: only with Polished", { exact: true })).toBeVisible();
+      await expect(tryIt.getByText("No price", { exact: true })).toBeVisible();
+      await expect(totals).toHaveCount(0);
+      await expect(page).toHaveURL(address);
+      await settled(page);
+      await expectNoSideScroll(page);
+    });
+
+    test("Try it sits after the sections on a phone and a tablet, and beside them from 1280 px", async ({ page }) => {
+      await signedIn(page);
+      await openProducts(page);
+      await page.getByRole("link", { name: "Nameplate", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Nameplate", exact: true })).toBeVisible();
+
+      const tryIt = page.getByRole("complementary", { name: "Try it", exact: true });
+      await expect(tryIt.getByText("This works", { exact: true })).toBeVisible();
+      await settled(page);
+      const details = await page.getByRole("region", { name: "Details", exact: true }).boundingBox();
+      const aside = await tryIt.boundingBox();
+      expect(details).not.toBeNull();
+      expect(aside).not.toBeNull();
+      if (size >= 1280) {
+        expect(aside!.x).toBeGreaterThanOrEqual(details!.x + details!.width);
+      } else {
+        expect(aside!.y).toBeGreaterThanOrEqual(details!.y + details!.height);
+      }
+      await expectNoSideScroll(page);
+    });
+
     test("a category's products open the list filtered to it", async ({ page }) => {
       await signedIn(page);
       await openCategories(page);
@@ -489,3 +573,31 @@ for (const size of [375, 768, 1280] as const) {
     });
   });
 }
+
+test.describe("at 1280 x 720 px", () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test("Try it's total can be reached without scrolling the page: a ticket taller than the window scrolls inside itself", async ({ page }) => {
+    await signedIn(page);
+    await openProducts(page);
+    await page.getByRole("link", { name: "Cast ring", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Cast ring", exact: true })).toBeVisible();
+
+    const tryIt = page.getByRole("complementary", { name: "Try it", exact: true });
+    await tryIt.getByLabel("Upload a model", { exact: true }).setInputFiles("e2e/fixtures/ring.stl");
+    // A real upload in the fake API: it measures the file after about a second and the page polls for it, as on the New order page.
+    await expect(tryIt.getByText("This works", { exact: true })).toBeVisible({ timeout: 15_000 });
+    const total = tryIt.getByRole("list", { name: "Totals", exact: true }).getByRole("listitem").filter({ hasText: "Total" });
+    await expect(total).toHaveText(/€/);
+
+    // Part-way down the page, not at its end, the ticket sticks to the top. It is never taller than the window, so its bottom isn't below the fold.
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const aside = await tryIt.boundingBox();
+    expect(aside).not.toBeNull();
+    expect(aside!.y + aside!.height).toBeLessThanOrEqual(720);
+    // Whatever of it is taller than that scrolls inside it, so the total can be reached from here.
+    await total.scrollIntoViewIfNeeded();
+    await expect(total).toBeInViewport({ ratio: 1 });
+    await expectNoSideScroll(page);
+  });
+});

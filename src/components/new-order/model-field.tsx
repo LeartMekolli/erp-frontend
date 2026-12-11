@@ -22,7 +22,8 @@ type Model = Pick<ReturnType<typeof useModel>, "held" | "upload" | "readyVersion
  * The Model panel: the 3D model of the order. A drop zone until a file is held (any product: the file is
  * taken before the product is picked), then a card with the file, where it is, the unit it is drawn in
  * and, once measured, what the server measured. Without `file.write` it says why there is no input.
- * A product that isn't custom says it doesn't use a model instead of the status and measures.
+ * A product that isn't custom says why its file isn't used (it has its own model, or it is made from its
+ * parts) instead of the status and measures.
  */
 export function ModelCard({ model, product, reasons = [] }: { model: Model; product?: Pick<CatalogProduct, "kind">; reasons?: readonly string[] }) {
   const { held, upload, canUpload, choose } = model;
@@ -32,7 +33,7 @@ export function ModelCard({ model, product, reasons = [] }: { model: Model; prod
   // erp-api's reasons for refusing the model are read with the file input, which is marked invalid.
   const refused = reasons.length > 0 ? { "aria-invalid": true, "aria-describedby": reasonsId } : {};
   const unit = register("declaredUnit");
-  const unused = product !== undefined && product.kind !== "custom";
+  const unused = product !== undefined && product.kind !== "custom" ? COPY.model.notUsed[product.kind] : null;
 
   const pick = (file: File | undefined) => {
     if (file) choose(file);
@@ -72,7 +73,7 @@ export function ModelCard({ model, product, reasons = [] }: { model: Model; prod
             }}
           />
         </label>
-        {unused && <p className="text-sm text-ink-2">{COPY.model.notUsed}</p>}
+        {unused && <p className="text-sm text-ink-2">{unused}</p>}
         <Reasons id={reasonsId} reasons={reasons} />
       </Panel>
     );
@@ -115,7 +116,7 @@ export function ModelCard({ model, product, reasons = [] }: { model: Model; prod
             <p className="text-sm text-ink-2 tabular-nums">{fileSize(held.size)}</p>
           </div>
           {unused ? (
-            <p className="text-sm text-ink-2">{COPY.model.notUsed}</p>
+            <p className="text-sm text-ink-2">{unused}</p>
           ) : model.waitingForCustomer ? (
             <p className="text-sm text-ink-2">{COPY.model.waiting}</p>
           ) : (

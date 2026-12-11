@@ -1,5 +1,5 @@
 import { isApiProblem, type ApiProblem } from "@/lib/api/problem";
-import type { OptionRule } from "@/lib/api/schema-types";
+import type { MeasureType, OptionRule } from "@/lib/api/schema-types";
 
 /**
  * Readers for erp-api's Catalog refusals. A refusal with a `code` carries what AMI needs as extension members
@@ -36,6 +36,16 @@ export function nameTakenOf<K extends string>(error: unknown, kind: K): { id: st
 export function inUseOf(error: unknown): Record<string, unknown> | null {
   const usedBy = conflictWith(error, 409, (code) => code === "in_use")?.used_by;
   return isRecord(usedBy) ? usedBy : null;
+}
+
+/**
+ * The assemblies a refusal names: the `used_by.assemblies` of a 409 `in_use`, each by id and name. It is what stops a product
+ * being retired, and what stops a new sizing that an assembly's part no longer fits. Null when the refusal is something else.
+ */
+export function inUseAssembliesOf(error: unknown): { id: string; name: string }[] | null {
+  const assemblies = inUseOf(error)?.assemblies;
+  if (!Array.isArray(assemblies)) return null;
+  return assemblies.flatMap((item: unknown) => (isRecord(item) && typeof item.id === "string" && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : []));
 }
 
 /**
@@ -78,14 +88,17 @@ function ruleOf(item: unknown): OptionRule | null {
 }
 
 /**
- * A rule that can't be made: a 409 `rule_exists` (the same rule is there) or `rule_conflict` (the value would both require and
- * exclude a target), each with the existing `rule` that stands in the way (`catalog/options.service.ts`, `createRule`).
+ * A rule that can't be made: a 409 `rule_exists` (the same rule is there) or `rule_conflict` (the rule would leave a value that
+ * could never be picked: a `requires` rule whose every live target is ruled out), each with the existing `rule` that stands in
+ * the way (`catalog/option-rules.ts`, `assertRuleIsNew`). A `rule_conflict` may come without it (`rule` is null); a `rule_exists`
+ * without it isn't read.
  */
-export function ruleConflictOf(error: unknown): { code: "rule_exists" | "rule_conflict"; rule: OptionRule } | null {
+export function ruleConflictOf(error: unknown): { code: "rule_exists"; rule: OptionRule } | { code: "rule_conflict"; rule: OptionRule | null } | null {
   const problem = conflictWith(error, 409, (code) => code === "rule_exists" || code === "rule_conflict");
-  const rule = ruleOf(problem?.rule);
-  if (!problem || !rule) return null;
-  return { code: problem.code === "rule_exists" ? "rule_exists" : "rule_conflict", rule };
+  if (!problem) return null;
+  const rule = ruleOf(problem.rule);
+  if (problem.code === "rule_exists") return rule ? { code: "rule_exists", rule } : null;
+  return { code: "rule_conflict", rule };
 }
 
 function rulesOfConflict(error: unknown, code: string): OptionRule[] | null {
@@ -111,6 +124,39 @@ export function blockingRulesOf(error: unknown): OptionRule[] | null {
  */
 export function brokenRulesOf(error: unknown): OptionRule[] | null {
   return rulesOfConflict(error, "rule_targets_retired");
+}
+
+/** Why a design file was refused for a product, by erp-api's `code` (`catalog/products.service.ts`, `checkVersion`). */
+export type FileRefusal = "file_not_design" | "file_not_measured" | "file_measure_missing" | "file_other_customer" | "product_not_ready_made";
+
+const FILE_REFUSALS: readonly FileRefusal[] = ["file_not_design", "file_not_measured", "file_measure_missing", "file_other_customer", "product_not_ready_made"];
+
+/**
+ * The code of a 409 that refuses a design file: pinning one (`PUT .../design-file`), moving a product with one to another category
+ * or changing the customer of a product that carries a customer's own. Null for any other refusal.
+ */
+export function fileRefusalOf(error: unknown): FileRefusal | null {
+  const problem = conflictWith(error, 409, (code) => FILE_REFUSALS.some((one) => one === code));
+  return FILE_REFUSALS.find((one) => one === problem?.code) ?? null;
+}
+
+/** How far measuring got on a file that was refused as not measured: a 409 `file_not_measured`'s `file_status`, or null. */
+export function fileStatusOf(error: unknown): string | null {
+  const status = conflictWith(error, 409, (code) => code === "file_not_measured")?.file_status;
+  return typeof status === "string" ? status : null;
+}
+
+/**
+ * The measures a model lacks and the category that asks for them: a 409 `file_measure_missing` with `measures` and `category`.
+ * Null when it is another refusal or either member is missing.
+ */
+export function fileMeasuresMissingOf(error: unknown): { measures: MeasureType[]; category: { id: string; name: string } } | null {
+  const problem = conflictWith(error, 409, (code) => code === "file_measure_missing");
+  const measures = problem?.measures;
+  const category = problem?.category;
+  if (!Array.isArray(measures) || !measures.every((one): one is string => typeof one === "string")) return null;
+  if (!isRecord(category) || typeof category.id !== "string" || typeof category.name !== "string") return null;
+  return { measures: measures as MeasureType[], category: { id: category.id, name: category.name } };
 }
 
 /**

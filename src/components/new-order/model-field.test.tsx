@@ -44,6 +44,7 @@ function stub(phase: UploadPhase): ModelUpload {
 const ring = () => new File(["solid ring"], "ring.stl", { type: "model/stl" });
 const CUSTOM = { kind: "custom" } satisfies Pick<CatalogProduct, "kind">;
 const NAMEPLATE = { kind: "ready_made" } satisfies Pick<CatalogProduct, "kind">;
+const ASSEMBLY = { kind: "assembly" } satisfies Pick<CatalogProduct, "kind">;
 
 type CardModel = Parameters<typeof ModelCard>[0]["model"];
 
@@ -136,10 +137,19 @@ describe("ModelCard", () => {
     expect(screen.queryByText("Volume")).not.toBeInTheDocument();
   });
 
-  it("says the product doesn't use a model", async () => {
+  it("says a ready-made product has its own model", async () => {
     renderAs(STAFF, <Harness model={modelIn("done")} product={NAMEPLATE} />);
     expect(await screen.findByText("ring.stl")).toBeInTheDocument();
-    expect(screen.getByText("This product doesn't use a model.")).toBeInTheDocument();
+    expect(screen.getByText("This product has its own model, so the file isn't used.")).toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    expect(screen.queryByText("Volume")).not.toBeInTheDocument();
+  });
+
+  it("says an assembly is made from its parts", async () => {
+    renderAs(STAFF, <Harness model={modelIn("done")} product={ASSEMBLY} />);
+    expect(await screen.findByText("ring.stl")).toBeInTheDocument();
+    expect(screen.getByText("This product is made from its parts, so the file isn't used.")).toBeInTheDocument();
+    expect(screen.queryByText("This product has its own model, so the file isn't used.")).not.toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
     expect(screen.queryByText("Volume")).not.toBeInTheDocument();
   });

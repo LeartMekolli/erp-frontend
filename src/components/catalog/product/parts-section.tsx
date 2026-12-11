@@ -25,7 +25,7 @@ const MAX_PARTS = 20;
 /** How a part is sized, in words: "as it is", a named size's label, or "at 1.5×". */
 function sizeWords(size: ProductPart["size"]): string {
   if (size === null) return "as it is";
-  return "named" in size ? sizeLabel({ key: size.named }) : `at ${size.scale}×`;
+  return "named" in size ? sizeLabel(size) : `at ${size.scale}×`;
 }
 
 /** What the last Save said: whether it was pressed (so the form's own checks show), erp-api's problems by field, and a sentence for the rest. */

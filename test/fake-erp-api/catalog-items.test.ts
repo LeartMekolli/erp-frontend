@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { Category, FeedMetal, FeedMetalHistory, Material, OptionGroup, OptionRule, OptionValue, Product, ProductWorkflow, Unit } from "../../src/lib/api/schema-types";
+import type { Category, CheckResult, FeedMetal, FeedMetalHistory, Material, OptionGroup, OptionRule, OptionValue, Product, ProductWorkflow, Unit } from "../../src/lib/api/schema-types";
 
 import {
   ASSEMBLY_CATEGORY_ID,
+  BRASS_ID,
   CAST_CATEGORY_ID,
   CAST_RING_ID,
   DRAFT_PRODUCT_ID,
@@ -23,10 +24,11 @@ import {
   SATIN_ID,
   SILVER_ID,
   createCatalogItems,
+  materialId,
 } from "./catalog-items";
 import type { Answer } from "./orders";
 import { UNSAVED_WORKFLOW_ID, WORKFLOW } from "./production";
-import { FAKE_API_URL, FAKE_PASSWORD, LUNA_ID, MIRA_ID, PRICING_READER, STAFF, WORKFLOW_EDITOR, WORKSPACE } from "./seed";
+import { CATALOG_EDITOR, FAKE_API_URL, FAKE_PASSWORD, LUNA_ID, MIRA_ID, NO_ACCESS, PRICING_READER, STAFF, WORKFLOW_EDITOR, WORKSPACE } from "./seed";
 import { fakeState } from "./state";
 
 const RETIRED = new URLSearchParams({ include_retired: "true" });
@@ -710,13 +712,14 @@ describe("fake erp-api option rules", () => {
 
   it("refuses a rule onto a retired value with 409 option_value_retired at that field", async () => {
     const call = await signedIn(STAFF.email);
-    const onTarget = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: RAW_ID, target_value_ids: [GOLD_ID, SATIN_ID] });
+    // Every target is in another group than the value: a target in its own group is a 400 before any retired check.
+    const onTarget = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: GOLD_ID, target_value_ids: [RAW_ID, SATIN_ID] });
     expect(onTarget.status).toBe(409);
     expect(await onTarget.json()).toMatchObject({ code: "option_value_retired", path: "target_value_ids.1" });
-    const alone = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: RAW_ID, target_value_ids: [SATIN_ID] });
+    const alone = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: GOLD_ID, target_value_ids: [SATIN_ID] });
     expect(await alone.json()).toMatchObject({ code: "option_value_retired", path: "target_value_ids.0" });
     // The value is named first, before any target.
-    const onValue = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: SATIN_ID, target_value_ids: [RAW_ID] });
+    const onValue = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: SATIN_ID, target_value_ids: [GOLD_ID] });
     expect(await onValue.json()).toMatchObject({ code: "option_value_retired", path: "value_id" });
     expect(await rulesOf(call)).toHaveLength(1);
   });
@@ -738,9 +741,60 @@ describe("fake erp-api option rules", () => {
     expect((await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: GOLD_ID, target_value_ids: [RAW_ID] })).status).toBe(201);
   });
 
+  it("refuses a target in the value's own group with a 400 at the first such target_value_ids.N", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: GOLD_ID, target_value_ids: [POLISHED_ID, SILVER_ID, BRASS_ID] });
+    expect(refused.status).toBe(400);
+    expect((await refusedWith(refused)).errors).toEqual([{ path: "target_value_ids.1", message: "must be a value of another group" }]);
+    // An unknown value is still a 404, before the group is looked at.
+    expect((await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: GOLD_ID, target_value_ids: [SILVER_ID, MISSING_ID] })).status).toBe(404);
+    expect(await rulesOf(call)).toHaveLength(1);
+  });
+
+  it("refuses a new requires rule whose every live target an existing excludes rule rules out, in both directions, with that excludes rule", async () => {
+    const call = await signedIn(STAFF.email);
+    const onValue = (await (await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: SILVER_ID, target_value_ids: [RAW_ID] })).json()) as OptionRule;
+    const fromValue = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: SILVER_ID, target_value_ids: [RAW_ID] });
+    expect(fromValue.status).toBe(409);
+    const first = await refusedWith(fromValue);
+    expect(first.code).toBe("rule_conflict");
+    expect(first.rule?.id).toBe(onValue.id);
+
+    // The excludes rule works both ways: Raw excluding Brass rules Raw out for Brass.
+    const towards = (await (await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: RAW_ID, target_value_ids: [BRASS_ID] })).json()) as OptionRule;
+    const reverse = await call("POST", "/catalog/option-rules", { kind: "requires", value_id: BRASS_ID, target_value_ids: [RAW_ID] });
+    expect(reverse.status).toBe(409);
+    const second = await refusedWith(reverse);
+    expect(second.code).toBe("rule_conflict");
+    expect(second.rule?.id).toBe(towards.id);
+    expect(await rulesOf(call)).toHaveLength(3);
+  });
+
+  it("refuses a new excludes rule that rules out every live target of an existing requires rule, with that requires rule", async () => {
+    const call = await signedIn(STAFF.email);
+    const refused = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: POLISHED_ID, target_value_ids: [GOLD_ID] });
+    expect(refused.status).toBe(409);
+    const body = await refusedWith(refused);
+    expect(body.code).toBe("rule_conflict");
+    expect(body.rule?.id).toBe(GOLD_NEEDS_POLISHED_RULE_ID);
+    expect(await rulesOf(call)).toHaveLength(1);
+  });
+
+  it("lets a value require A or B and exclude A while B is live", async () => {
+    const call = await signedIn(STAFF.email);
+    expect((await call("POST", "/catalog/option-rules", { kind: "requires", value_id: SILVER_ID, target_value_ids: [POLISHED_ID, RAW_ID] })).status).toBe(201);
+    expect((await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: SILVER_ID, target_value_ids: [POLISHED_ID] })).status).toBe(201);
+    // Now Raw is the only way: ruling it out too would leave Silver 925 unpickable.
+    const refused = await call("POST", "/catalog/option-rules", { kind: "excludes", value_id: SILVER_ID, target_value_ids: [RAW_ID] });
+    expect(refused.status).toBe(409);
+    expect((await refusedWith(refused)).code).toBe("rule_conflict");
+  });
+
   it("refuses retiring a value that is the last live target of a live value's requires rule, even when no product offers it", async () => {
     const call = await signedIn(STAFF.email);
-    const matte = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "Matte" })).json()) as OptionValue;
+    // A rule's target is a value of another group, so Matte sits in a group of its own.
+    const coating = (await (await call("POST", "/catalog/option-groups", { name: "Coating" })).json()) as OptionGroup;
+    const matte = (await (await call("POST", `/catalog/option-groups/${coating.id}/values`, { name: "Matte" })).json()) as OptionValue;
     const glossy = (await (await call("POST", `/catalog/option-groups/${FINISH_GROUP_ID}/values`, { name: "Glossy" })).json()) as OptionValue;
     const made = (await (await call("POST", "/catalog/option-rules", { kind: "requires", value_id: glossy.id, target_value_ids: [matte.id] })).json()) as OptionRule;
     const refused = await call("PATCH", `/catalog/option-values/${matte.id}`, { active: false });
@@ -763,13 +817,11 @@ describe("fake erp-api option rules", () => {
     expect((await call("PATCH", `/catalog/option-values/${glossy.id}`, { active: true })).status).toBe(200);
   });
 
-  it("lets a group's values leave together when the rule between them is inside the group, and refuses restoring one that needs a retired value", async () => {
+  it("lets a group with no rule towards it leave, and refuses retiring it while a rule from outside needs its value", async () => {
     const call = await signedIn(STAFF.email);
     const group = (await (await call("POST", "/catalog/option-groups", { name: "Stone setting" })).json()) as OptionGroup;
     const prong = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Prong" })).json()) as OptionValue;
-    const bezel = (await (await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Bezel" })).json()) as OptionValue;
-    await call("POST", "/catalog/option-rules", { kind: "requires", value_id: prong.id, target_value_ids: [bezel.id] });
-    // Prong's rule needs Bezel, and both leave with the group.
+    await call("POST", `/catalog/option-groups/${group.id}/values`, { name: "Bezel" });
     expect((await call("PATCH", `/catalog/option-groups/${group.id}`, { active: false })).status).toBe(200);
     expect((await call("PATCH", `/catalog/option-groups/${group.id}`, { active: true })).status).toBe(200);
 
@@ -1046,12 +1098,80 @@ describe("fake erp-api products: making and changing one", () => {
     expect(await errorPaths({ mode: "range", min: "3", max: "1" })).toEqual(["sizing.max"]);
     expect(await errorPaths({ mode: "range", min: "0", max: "101" })).toEqual(["sizing.min", "sizing.max"]);
     expect(await errorPaths({ mode: "range", min: "0.12345", max: "1" })).toEqual(["sizing.min"]);
-    expect(await errorPaths({ mode: "named", sizes: [{ key: "S", scale: "1" }, { key: "S", scale: "2" }] })).toEqual(["sizing.sizes"]);
+    expect(await errorPaths({ mode: "named", sizes: [{ key: "S", name: "Small", scale: "1" }, { key: "S", name: "Big", scale: "2" }] })).toEqual(["sizing.sizes"]);
     expect(await errorPaths({ mode: "named", sizes: [] })).toEqual(["sizing.sizes"]);
     expect(await errorPaths({ mode: "wide" })).toEqual(["sizing.mode"]);
-    const fine = await make({ mode: "named", sizes: [{ key: "S", scale: "0.8" }, { key: "XL", scale: "1.5" }] });
+    const fine = await make({ mode: "named", sizes: [{ key: "S", name: " Small ", scale: "0.8" }, { key: "XL", name: "Extra large", scale: "1.5" }] });
     expect(fine.status).toBe(201);
-    expect(((await fine.json()) as Product).sizing).toEqual({ mode: "named", sizes: [{ key: "S", scale: "0.8" }, { key: "XL", scale: "1.5" }] });
+    expect(((await fine.json()) as Product).sizing).toEqual({ mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }, { key: "XL", name: "Extra large", scale: "1.5" }] });
+  });
+
+  it("wants each named size to have a name of 1 to 40 characters, used once in any case", async () => {
+    const call = await signedIn(STAFF.email);
+    const errorsOf = async (sizes: unknown) => {
+      const refused = await call("POST", "/catalog/products", { name: "Pendant", category_id: CAST_CATEGORY_ID, kind: "custom", sizing: { mode: "named", sizes } });
+      expect(refused.status).toBe(400);
+      return (await refusedWith(refused)).errors?.map((one) => one.path);
+    };
+    expect(await errorsOf([{ key: "S", scale: "1" }])).toEqual(["sizing.sizes.0.name"]);
+    expect(await errorsOf([{ key: "S", name: "   ", scale: "1" }])).toEqual(["sizing.sizes.0.name"]);
+    expect(await errorsOf([{ key: "S", name: "x".repeat(41), scale: "1" }])).toEqual(["sizing.sizes.0.name"]);
+    const repeated = await call("POST", "/catalog/products", {
+      name: "Pendant",
+      category_id: CAST_CATEGORY_ID,
+      kind: "custom",
+      sizing: { mode: "named", sizes: [{ key: "S", name: "Small", scale: "1" }, { key: "T", name: "SMALL", scale: "2" }] },
+    });
+    expect(repeated.status).toBe(400);
+    expect((await refusedWith(repeated)).errors).toEqual([{ path: "sizing.sizes", message: "size names must not repeat, in any case" }]);
+  });
+
+  it("reads a part's size back with its name from the sizing as it is now, and with the key once the size is gone", async () => {
+    const call = await signedIn(STAFF.email);
+    const set = await call("PUT", `/catalog/products/${GIFT_SET_ID}/parts`, { parts: [{ product_id: NAMEPLATE_ID, quantity: 1, size: { named: "M" } }] });
+    expect(((await set.json()) as Product).parts[0]?.size).toEqual({ named: "M", name: "Medium" });
+    const renamed = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, {
+      sizing: { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }, { key: "M", name: "Mid", scale: "1" }] },
+    });
+    expect(renamed.status).toBe(200);
+    expect((await productOf(call, GIFT_SET_ID)).parts[0]?.size).toEqual({ named: "M", name: "Mid" });
+    // An active assembly stops the size going; a retired one doesn't.
+    const onlySmall = { sizing: { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] } };
+    expect((await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, onlySmall)).status).toBe(409);
+    expect((await call("PATCH", `/catalog/products/${GIFT_SET_ID}`, { active: false })).status).toBe(200);
+    const dropped = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, onlySmall);
+    expect(dropped.status).toBe(200);
+    expect((await productOf(call, GIFT_SET_ID)).parts[0]?.size).toEqual({ named: "M", name: "M" });
+  });
+
+  it("refuses new sizing that strands an active assembly's part with 409 in_use naming the assembly, and accepts sizing that keeps the size", async () => {
+    const call = await signedIn(STAFF.email);
+    const set = await call("PUT", `/catalog/products/${GIFT_SET_ID}/parts`, { parts: [{ product_id: NAMEPLATE_ID, quantity: 1, size: { named: "M" } }] });
+    expect(set.status).toBe(200);
+    const refused = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] } });
+    expect(refused.status).toBe(409);
+    const body = await refusedWith(refused);
+    expect(body.code).toBe("in_use");
+    expect(body.used_by).toEqual({ assemblies: [{ id: GIFT_SET_ID, name: "Gift set", active: true }] });
+    expect((await productOf(call, NAMEPLATE_ID)).sizing).toMatchObject({ mode: "named" });
+    expect(((await productOf(call, NAMEPLATE_ID)).sizing as { sizes: unknown[] }).sizes).toHaveLength(3);
+    // The size staying, whatever it is called or scaled to, is fine; so is changing nothing a part reads.
+    const kept = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "named", sizes: [{ key: "M", name: "Mid", scale: "1.1" }] } });
+    expect(kept.status).toBe(200);
+    // A named size is no scale: a range stranding it is refused too.
+    expect((await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "range", min: "2", max: "3" } })).status).toBe(409);
+  });
+
+  it("resolves a part with no size at scale 1: stranded only by a range that leaves 1 out", async () => {
+    const call = await signedIn(STAFF.email);
+    // Gift set takes Nameplate at no size.
+    const outside = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "range", min: "2", max: "3" } });
+    expect(outside.status).toBe(409);
+    expect((await refusedWith(outside)).used_by).toEqual({ assemblies: [{ id: GIFT_SET_ID, name: "Gift set", active: true }] });
+    expect((await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "range", min: "0.5", max: "3" } })).status).toBe(200);
+    expect((await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { sizing: { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] } })).status).toBe(200);
+    // Only a ready-made product is checked.
+    expect((await call("PATCH", `/catalog/products/${CAST_RING_ID}`, { sizing: { mode: "range", min: "1", max: "2" } })).status).toBe(200);
   });
 
   it("refuses an assembly with a sizing or a customer with a 400, and an unknown category, material or customer with a 404", async () => {
@@ -1079,14 +1199,13 @@ describe("fake erp-api products: making and changing one", () => {
     expect(material).toMatchObject({ code: "material_retired", path: "material_id" });
   });
 
-  it("refuses moving Nameplate to a category needing page_count with a 409 that has no code, and moves it to one its file covers", async () => {
+  it("refuses moving Nameplate to a category needing page_count with 409 file_measure_missing, naming the measure and the category, and moves it to one its file covers", async () => {
     const call = await signedIn(STAFF.email);
     const needy = await categoryMade(call, "Booklets", { required_measures: ["page_count"] });
     const refused = await call("PATCH", `/catalog/products/${NAMEPLATE_ID}`, { category_id: needy.id });
     expect(refused.status).toBe(409);
     const body = await refusedWith(refused);
-    expect(body.code).toBeUndefined();
-    expect(body.detail).toBe("The file version lacks the measures the category requires: page_count");
+    expect(body).toMatchObject({ code: "file_measure_missing", measures: ["page_count"], category: { id: needy.id, name: "Booklets" } });
     expect((await productOf(call, NAMEPLATE_ID)).category_id).toBe(PRINTED_CATEGORY_ID);
 
     const covered = await categoryMade(call, "Plates", { required_measures: ["volume"] });
@@ -1095,6 +1214,26 @@ describe("fake erp-api products: making and changing one", () => {
     expect(((await moved.json()) as Product).category).toEqual({ id: covered.id, name: "Plates" });
     // Cast ring has no file, so it moves anywhere.
     expect((await call("PATCH", `/catalog/products/${CAST_RING_ID}`, { category_id: needy.id })).status).toBe(200);
+  });
+
+  it("refuses a category move that changes the priced steps without pricing.write, naming them, unless the product has its own workflow", async () => {
+    const editor = await signedIn(CATALOG_EDITOR.email);
+    const refused = await editor("PATCH", `/catalog/products/${CAST_RING_ID}`, { category_id: PRINTED_CATEGORY_ID });
+    expect(refused.status).toBe(403);
+    expect(await refusedWith(refused)).toMatchObject({ code: "pricing_permission_required", steps: ["finish", "print"] });
+    expect((await productOf(editor, CAST_RING_ID)).category_id).toBe(CAST_CATEGORY_ID);
+    // Luna logo stand has a workflow of its own, so its category moves freely.
+    const own = await editor("PATCH", `/catalog/products/${LUNA_LOGO_ID}`, { category_id: CAST_CATEGORY_ID });
+    expect(own.status).toBe(200);
+    // Nothing else changes with the move: a product's other fields don't need pricing.write.
+    expect((await editor("PATCH", `/catalog/products/${CAST_RING_ID}`, { published: false })).status).toBe(200);
+  });
+
+  it("lets pricing.write move a category with other priced steps", async () => {
+    const staff = await signedIn(STAFF.email);
+    const moved = await staff("PATCH", `/catalog/products/${CAST_RING_ID}`, { category_id: PRINTED_CATEGORY_ID });
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as Product).category_id).toBe(PRINTED_CATEGORY_ID);
   });
 
   it("refuses retiring Nameplate while Gift set has it as a part, with erp-api's used_by.assemblies, then retires it", async () => {
@@ -1131,7 +1270,7 @@ describe("fake erp-api products: making and changing one", () => {
     expect(((await (await call("PATCH", `/catalog/products/${LUNA_LOGO_ID}`, { name: "Nameplate" })).json()) as Product).name).toBe("Nameplate");
     const away = await call("PATCH", `/catalog/products/${LUNA_LOGO_ID}`, { customer_id: null });
     expect(away.status).toBe(409);
-    expect((await refusedWith(away)).code).toBeUndefined();
+    expect((await refusedWith(away)).code).toBe("file_other_customer");
     // Cast ring, being shared, can go to Luna, where Luna has no Cast ring.
     expect(((await (await call("PATCH", `/catalog/products/${CAST_RING_ID}`, { customer_id: LUNA_ID, published: false })).json()) as Product).customer_id).toBe(LUNA_ID);
   });
@@ -1237,9 +1376,9 @@ describe("fake erp-api products: parts", () => {
       expect(refused.status).toBe(400);
       return (await refusedWith(refused)).errors;
     };
-    // Nameplate has named sizes S, M and L; Desk tidy has none.
-    expect(await refusal([{ product_id: NAMEPLATE_ID, quantity: 1, size: { named: "XL" } }])).toEqual([{ path: "parts.0.size", message: "Choose one of the sizes S, M, L" }]);
-    expect(await refusal([{ product_id: NAMEPLATE_ID, quantity: 1, size: { scale: "1.5" } }])).toEqual([{ path: "parts.0.size", message: "Choose one of the sizes S, M, L" }]);
+    // Nameplate has named sizes Small, Medium and Large; Desk tidy has none.
+    expect(await refusal([{ product_id: NAMEPLATE_ID, quantity: 1, size: { named: "XL" } }])).toEqual([{ path: "parts.0.size", message: "Choose one of the sizes Small, Medium, Large" }]);
+    expect(await refusal([{ product_id: NAMEPLATE_ID, quantity: 1, size: { scale: "1.5" } }])).toEqual([{ path: "parts.0.size", message: "Choose one of the sizes Small, Medium, Large" }]);
     expect(await refusal([{ product_id: DRAFT_PRODUCT_ID, quantity: 1, size: { scale: "1" } }])).toEqual([{ path: "parts.0.size", message: "This product comes in one size" }]);
     expect(await refusal([{ product_id: NAMEPLATE_ID, quantity: 101 }])).toEqual([{ path: "parts.0.quantity", message: "must be a whole number from 1 to 100" }]);
   });
@@ -1257,7 +1396,7 @@ describe("fake erp-api products: parts", () => {
     expect(done.status).toBe(200);
     expect(((await done.json()) as Product).parts).toEqual([
       { product: { id: DRAFT_PRODUCT_ID, name: "Desk tidy" }, quantity: 3, size: null },
-      { product: { id: NAMEPLATE_ID, name: "Nameplate" }, quantity: 1, size: { named: "M" } },
+      { product: { id: NAMEPLATE_ID, name: "Nameplate" }, quantity: 1, size: { named: "M", name: "Medium" } },
     ]);
     // Desk tidy is now a part, so retiring it is refused naming Gift set.
     const blocked = await refusedWith(await call("PATCH", `/catalog/products/${DRAFT_PRODUCT_ID}`, { active: false }));
@@ -1268,14 +1407,13 @@ describe("fake erp-api products: parts", () => {
 describe("fake erp-api products: the design file", () => {
   const pin = (call: Call, id: string, versionId: string) => call("PUT", `/catalog/products/${id}/design-file`, { file_version_id: versionId });
 
-  it("refuses a version that is still being measured with a 409 that has no code, and pins it once measured", async () => {
+  it("refuses a version that is still being measured with 409 file_not_measured and its file_status, and pins it once measured", async () => {
     const call = await signedIn(STAFF.email);
     const { fileId, versionId } = storedFile(1);
     const measuring = await pin(call, NAMEPLATE_ID, versionId);
     expect(measuring.status).toBe(409);
     const body = await refusedWith(measuring);
-    expect(body.code).toBeUndefined();
-    expect(body.detail).toBe("The file version is measuring, not measured yet");
+    expect(body).toMatchObject({ status: 409, code: "file_not_measured", file_status: "measuring" });
     expect((await productOf(call, NAMEPLATE_ID)).design_file?.version_id).not.toBe(versionId);
 
     // The files store moves it on; the catalog reads it as it is then.
@@ -1286,17 +1424,19 @@ describe("fake erp-api products: the design file", () => {
     expect((await productOf(call, NAMEPLATE_ID)).design_file).toEqual({ file_id: fileId, version_id: versionId });
   });
 
-  it("refuses a version only uploaded, a document, and a product that isn't ready-made, each a 409 without a code", async () => {
+  it("refuses a version only uploaded (file_not_measured), a document (file_not_design) and a product that isn't ready-made (product_not_ready_made), each a 409 with its code", async () => {
     const call = await signedIn(STAFF.email);
     const uploaded = await pin(call, NAMEPLATE_ID, storedFile(0).versionId);
     expect(uploaded.status).toBe(409);
-    expect((await refusedWith(uploaded)).detail).toBe("The file version is uploaded, not measured yet");
+    expect(await refusedWith(uploaded)).toMatchObject({ code: "file_not_measured", file_status: "uploaded" });
     const document = await pin(call, NAMEPLATE_ID, storedFile(2, "document").versionId);
     expect(document.status).toBe(409);
-    expect((await refusedWith(document)).detail).toBe("The file is not a design file");
+    const notDesign = await refusedWith(document);
+    expect(notDesign.code).toBe("file_not_design");
+    expect(notDesign).not.toHaveProperty("file_status");
     const custom = await pin(call, CAST_RING_ID, storedFile(2).versionId);
     expect(custom.status).toBe(409);
-    expect((await refusedWith(custom)).detail).toBe("Only a ready-made product carries its own design file");
+    expect((await refusedWith(custom)).code).toBe("product_not_ready_made");
   });
 
   it("refuses a version lacking a measure the category requires, and an unknown version with a 404", async () => {
@@ -1305,7 +1445,7 @@ describe("fake erp-api products: the design file", () => {
     const made = (await (await call("POST", "/catalog/products", { name: "Booklet", category_id: needy.id, kind: "ready_made" })).json()) as Product;
     const lacking = await pin(call, made.id, storedFile(2).versionId);
     expect(lacking.status).toBe(409);
-    expect((await refusedWith(lacking)).detail).toBe("The file version lacks the measures the category requires: page_count");
+    expect(await refusedWith(lacking)).toMatchObject({ code: "file_measure_missing", measures: ["page_count"], category: { id: needy.id, name: "Booklets" } });
     expect((await pin(call, made.id, MISSING_ID)).status).toBe(404);
     expect((await pin(call, MISSING_ID, storedFile(2).versionId)).status).toBe(404);
     expect((await call("PUT", `/catalog/products/${made.id}/design-file`, { file_version_id: "nope" })).status).toBe(400);
@@ -1316,9 +1456,10 @@ describe("fake erp-api products: the design file", () => {
     const miras = storedFile(2, "design", MIRA_ID).versionId;
     const shared = await pin(call, NAMEPLATE_ID, miras);
     expect(shared.status).toBe(409);
-    expect((await refusedWith(shared)).detail).toBe("A customer's design file can only be pinned on that customer's own product");
+    expect((await refusedWith(shared)).code).toBe("file_other_customer");
     const otherCustomer = await pin(call, LUNA_LOGO_ID, miras);
     expect(otherCustomer.status).toBe(409);
+    expect((await refusedWith(otherCustomer)).code).toBe("file_other_customer");
     const lunas = storedFile(2, "design", LUNA_ID);
     expect((await pin(call, LUNA_LOGO_ID, lunas.versionId)).status).toBe(200);
   });
@@ -1391,5 +1532,187 @@ describe("fake erp-api a product's workflow", () => {
     const reader = await signedIn(PRICING_READER.email);
     expect((await put(reader, CAST_RING_ID, WORKFLOW.id)).status).toBe(403);
     expect((await reader("DELETE", `/workflow/products/${CAST_RING_ID}/workflow`)).status).toBe(403);
+  });
+});
+
+describe("fake erp-api products: the configuration check", () => {
+  const check = (call: Call, id: string, body: unknown) => call("POST", `/catalog/products/${id}/check`, body);
+  const resultOf = async (response: Response) => {
+    expect(response.status).toBe(200);
+    return (await response.json()) as CheckResult;
+  };
+  const reasonsOf = async (response: Response) => {
+    const result = await resultOf(response);
+    if (result.accepted) throw new Error("The check should have refused");
+    return result.reasons;
+  };
+  const acceptedOf = async (response: Response) => {
+    const result = await resultOf(response);
+    if (!result.accepted) throw new Error(`The check refused: ${result.reasons.map((reason) => reason.code).join(", ")}`);
+    return result;
+  };
+
+  it("refuses Cast ring in Gold 18k left Raw with rule_requires and the rule's id, in erp-api's words", async () => {
+    const call = await signedIn(STAFF.email);
+    const reasons = await reasonsOf(await check(call, CAST_RING_ID, { options: { metal: "gold_18k", finish: "raw" }, file_version_id: storedFile(2).versionId }));
+    expect(reasons).toEqual([{ code: "rule_requires", message: "gold_18k requires polished", rule_id: GOLD_NEEDS_POLISHED_RULE_ID }]);
+  });
+
+  it("applies a rule to a default value too: Gold 18k with the Finish left to its default passes", async () => {
+    const call = await signedIn(STAFF.email);
+    const result = await acceptedOf(await check(call, CAST_RING_ID, { options: { metal: "gold_18k" }, file_version_id: storedFile(2).versionId }));
+    expect(result.options).toEqual({ metal: "gold_18k", finish: "polished" });
+  });
+
+  it("refuses a scale outside the range, bounds included", async () => {
+    const call = await signedIn(STAFF.email);
+    const file_version_id = storedFile(2).versionId;
+    expect(await reasonsOf(await check(call, CAST_RING_ID, { size: { scale: "4" }, file_version_id }))).toEqual([
+      { code: "size_out_of_range", message: "The scale must be from 0.5 to 3" },
+    ]);
+    expect((await acceptedOf(await check(call, CAST_RING_ID, { size: { scale: "3" }, file_version_id }))).scale).toBe("3");
+    expect((await acceptedOf(await check(call, CAST_RING_ID, { size: { scale: "0.5" }, file_version_id }))).scale).toBe("0.5");
+    expect((await reasonsOf(await check(call, CAST_RING_ID, { size: { scale: "0.4999" }, file_version_id }))).map((reason) => reason.code)).toEqual(["size_out_of_range"]);
+  });
+
+  it("refuses a custom product with no file, with file_required", async () => {
+    const call = await signedIn(STAFF.email);
+    expect(await reasonsOf(await check(call, CAST_RING_ID, {}))).toEqual([{ code: "file_required", message: "A measured design file is required" }]);
+  });
+
+  it("refuses a file that is not measured yet, with file_not_measured", async () => {
+    const call = await signedIn(STAFF.email);
+    const reasons = await reasonsOf(await check(call, CAST_RING_ID, { file_version_id: storedFile(1).versionId }));
+    expect(reasons).toEqual([{ code: "file_not_measured", message: "The design file is measuring, not measured yet", file_status: "measuring" }]);
+  });
+
+  it("names the group left empty on required_missing, and the measures a design lacks on measure_missing", async () => {
+    const call = await signedIn(STAFF.email);
+    // A product whose required group has no default: leaving it out is refused, naming the group.
+    const options = await call("PUT", `/catalog/products/${DRAFT_PRODUCT_ID}/options`, { groups: [{ group_id: FINISH_GROUP_ID, required: true, value_ids: [RAW_ID, POLISHED_ID] }] });
+    expect(options.status).toBe(200);
+    const empty = await reasonsOf(await check(call, DRAFT_PRODUCT_ID, {}));
+    expect(empty).toContainEqual(expect.objectContaining({ code: "required_missing", group_id: FINISH_GROUP_ID }));
+
+    // A category asking for a measure the design lacks, once the product sits in it.
+    const needy = await categoryMade(call, "Booklets", { required_measures: ["page_count"] });
+    expect((await call("PATCH", `/catalog/products/${CAST_RING_ID}`, { category_id: needy.id })).status).toBe(200);
+    const lacking = await reasonsOf(await check(call, CAST_RING_ID, { file_version_id: storedFile(2).versionId }));
+    expect(lacking).toEqual([expect.objectContaining({ code: "measure_missing", measures: ["page_count"] })]);
+  });
+
+  it("reports every reason together: Gold 18k left Raw, with no file, and an unknown group and value", async () => {
+    const call = await signedIn(STAFF.email);
+    const reasons = await reasonsOf(await check(call, CAST_RING_ID, { options: { metal: "gold_18k", finish: "raw" } }));
+    expect(reasons.map((reason) => reason.code)).toEqual(["rule_requires", "file_required"]);
+
+    const wrong = await reasonsOf(await check(call, CAST_RING_ID, { options: { nope: "x", metal: "platinum", finish: "satin" } }));
+    expect(wrong).toEqual([
+      { code: "unknown_group", message: "This product offers no option group nope" },
+      { code: "unknown_value", message: "Option group metal has no value platinum" },
+      { code: "value_not_offered", message: "This product does not offer satin for finish" },
+      { code: "file_required", message: "A measured design file is required" },
+      { code: "no_material", message: "The configuration selects no material" },
+    ]);
+  });
+
+  it("refuses a size on a product that has none, and a named size on a ranged one", async () => {
+    const call = await signedIn(STAFF.email);
+    const file_version_id = storedFile(2).versionId;
+    expect(await reasonsOf(await check(call, LUNA_LOGO_ID, { size: { scale: "1" } }))).toEqual([{ code: "not_sizeable", message: "This product comes in one size" }]);
+    expect((await reasonsOf(await check(call, CAST_RING_ID, { size: { named: "M" }, file_version_id }))).map((reason) => reason.code)).toEqual(["unknown_size"]);
+    expect(await reasonsOf(await check(call, NAMEPLATE_ID, { size: { named: "XL" } }))).toEqual([{ code: "unknown_size", message: "Choose one of the sizes Small, Medium, Large" }]);
+  });
+
+  it("accepts Nameplate in size M with its measures and the material's price", async () => {
+    const call = await signedIn(STAFF.email);
+    const result = await acceptedOf(await check(call, NAMEPLATE_ID, { options: { print_material: "resin_standard" }, size: { named: "M" } }));
+    expect(result.options).toEqual({ print_material: "resin_standard" });
+    expect(result.scale).toBe("1");
+    expect(result.measures).toEqual([
+      { type: "volume", value: "1240.000000", unit: "mm3" },
+      { type: "surface_area", value: "1860.000000", unit: "mm2" },
+      { type: "bounding_box_x", value: "22.000000", unit: "mm" },
+      { type: "bounding_box_y", value: "18.000000", unit: "mm" },
+      { type: "bounding_box_z", value: "4.000000", unit: "mm" },
+    ]);
+    expect(result.material).toEqual({
+      id: materialId(4),
+      key: "resin_standard",
+      name: "Standard resin",
+      price: { unit_price: "0.05", currency: "EUR", per_unit: "g", source: "manual", as_of: null, stale: false },
+    });
+  });
+
+  it("scales the measures: a side once, an area twice and a volume three times, rounded to 6 places", async () => {
+    const call = await signedIn(STAFF.email);
+    const small = await acceptedOf(await check(call, NAMEPLATE_ID, { size: { named: "S" } }));
+    expect(small.scale).toBe("0.8");
+    expect(small.measures.map((measure) => measure.value)).toEqual(["634.880000", "1190.400000", "17.600000", "14.400000", "3.200000"]);
+    const large = await acceptedOf(await check(call, NAMEPLATE_ID, { size: { named: "L" } }));
+    expect(large.scale).toBe("1.25");
+    expect(large.measures.map((measure) => measure.value)).toEqual(["2421.875000", "2906.250000", "27.500000", "22.500000", "5.000000"]);
+    // Scale 1.0001 on 1240 mm3: 1240 × 1.00030003 = 1240.372037, rounded half up.
+    const ring = await acceptedOf(await check(call, CAST_RING_ID, { size: { scale: "1.0001" }, file_version_id: storedFile(2).versionId }));
+    expect(ring.scale).toBe("1.0001");
+    expect(ring.measures[0]?.value).toBe("1240.372037");
+  });
+
+  it("fills the defaults in the product's group order, and prices the material the metal selects", async () => {
+    const call = await signedIn(STAFF.email);
+    const result = await acceptedOf(await check(call, CAST_RING_ID, { options: { finish: "raw" }, file_version_id: storedFile(2).versionId }));
+    expect(Object.entries(result.options)).toEqual([
+      ["metal", "silver_925"],
+      ["finish", "raw"],
+    ]);
+    expect(result.material).toMatchObject({ id: materialId(1), key: "silver_925", price: { unit_price: "0.95", source: "override" } });
+  });
+
+  it("prices a product's own material, and refuses a configuration that selects none", async () => {
+    const call = await signedIn(STAFF.email);
+    // Gift set carries Brass of its own, so it is priced in Brass.
+    expect((await acceptedOf(await check(call, GIFT_SET_ID, {}))).material).toMatchObject({ key: "brass" });
+    // Nothing selects a material on a product that has none and offers no choice.
+    expect(await reasonsOf(await check(call, OLD_BADGE_ID, {}))).toEqual([{ code: "no_material", message: "The configuration selects no material" }]);
+  });
+
+  it("answers a ready-made product or an assembly sent a file version with a 400, an unknown or non-design version with 404 and 400", async () => {
+    const call = await signedIn(STAFF.email);
+    const file_version_id = storedFile(2).versionId;
+    const ready = await check(call, NAMEPLATE_ID, { file_version_id });
+    expect(ready.status).toBe(400);
+    expect((await refusedWith(ready)).detail).toBe("A ready-made product is checked with its own design file; omit file_version_id");
+    const assembly = await check(call, GIFT_SET_ID, { file_version_id });
+    expect(assembly.status).toBe(400);
+    expect((await refusedWith(assembly)).detail).toBe("An assembly has no design file of its own; omit file_version_id");
+    expect((await check(call, CAST_RING_ID, { file_version_id: MISSING_ID })).status).toBe(404);
+    const document = await check(call, CAST_RING_ID, { file_version_id: storedFile(2, "document").versionId });
+    expect(document.status).toBe(400);
+    expect((await refusedWith(document)).detail).toBe("file_version_id must be a version of a design file");
+  });
+
+  it("keeps a customer's model out of reach with a 404, as the price preview does, while the person's own upload is checked", async () => {
+    const call = await signedIn(STAFF.email);
+    const lunas = storedFile(2, "design", LUNA_ID).versionId;
+    expect((await check(call, CAST_RING_ID, { options: { metal: "silver_925" }, file_version_id: lunas })).status).toBe(404);
+    expect((await check(call, CAST_RING_ID, { options: { metal: "silver_925" }, file_version_id: storedFile(2).versionId })).status).toBe(200);
+  });
+
+  it("answers 404 for an unknown product, 400 for a bad id or a malformed body, and 403 without catalog.read", async () => {
+    const call = await signedIn(STAFF.email);
+    expect((await check(call, MISSING_ID, {})).status).toBe(404);
+    expect((await check(call, "nope", {})).status).toBe(400);
+    expect((await check(call, CAST_RING_ID, { size: { scale: "abc" } })).status).toBe(400);
+    expect((await check(call, CAST_RING_ID, { size: { scale: "1", named: "M" } })).status).toBe(400);
+    expect((await check(call, CAST_RING_ID, { options: { metal: 1 } })).status).toBe(400);
+    expect((await check(call, CAST_RING_ID, { file_version_id: "nope" })).status).toBe(400);
+    const nothing = await signedIn(NO_ACCESS.email);
+    expect((await check(nothing, CAST_RING_ID, {})).status).toBe(403);
+  });
+
+  it("stores nothing: the same check answers the same again", async () => {
+    const call = await signedIn(STAFF.email);
+    const first = await (await check(call, NAMEPLATE_ID, { size: { named: "S" } })).json();
+    expect(await (await check(call, NAMEPLATE_ID, { size: { named: "S" } })).json()).toEqual(first);
   });
 });

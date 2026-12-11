@@ -48,7 +48,7 @@ async function startEditing() {
 
 /** Gives Desk tidy (a shared ready-made product) a range of scales. */
 function sizeDeskTidyAsRange() {
-  const changed = fakeState().catalogItems.updateProduct(DRAFT_PRODUCT_ID, { sizing: { mode: "range", min: "0.5", max: "2" } });
+  const changed = fakeState().catalogItems.updateProduct(DRAFT_PRODUCT_ID, { sizing: { mode: "range", min: "0.5", max: "2" } }, []);
   if (!changed.ok) throw new Error("Desk tidy wasn't given a range");
 }
 
@@ -78,7 +78,7 @@ describe("Parts at rest", () => {
       ],
     });
     await open(GIFT_SET_ID);
-    expect(await parts().findByText("1 × Nameplate, L")).toBeInTheDocument();
+    expect(await parts().findByText("1 × Nameplate, Large")).toBeInTheDocument();
     expect(parts().getByText("4 × Desk tidy, at 1.5×")).toBeInTheDocument();
   });
 
@@ -97,7 +97,7 @@ describe("Parts edit", () => {
     expect(within(picker).getAllByRole("option").map((one) => one.textContent)).toEqual(["Pick a product", "Desk tidy", "Nameplate"]);
     // Nameplate has named sizes.
     const size = part(1).getByLabelText("Size");
-    expect(within(size).getAllByRole("option").map((one) => one.textContent)).toEqual(["As it is", "S", "M", "L"]);
+    expect(within(size).getAllByRole("option").map((one) => one.textContent)).toEqual(["As it is", "Small", "Medium", "Large"]);
     expect(part(1).getByLabelText("Quantity")).toHaveValue("2");
   });
 
@@ -118,11 +118,11 @@ describe("Parts edit", () => {
   it("sends a named size as { named }", async () => {
     await open(GIFT_SET_ID);
     await startEditing();
-    await userEvent.selectOptions(part(1).getByLabelText("Size"), "M");
+    await userEvent.selectOptions(part(1).getByLabelText("Size"), "Medium");
     await userEvent.click(parts().getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toEqual({ parts: [{ product_id: NAMEPLATE_ID, quantity: 2, size: { named: "M" } }] });
-    expect(await parts().findByText("2 × Nameplate, M")).toBeInTheDocument();
+    expect(await parts().findByText("2 × Nameplate, Medium")).toBeInTheDocument();
   });
 
   it("adds a part, leaves out a product another row has, and sends both rows", async () => {

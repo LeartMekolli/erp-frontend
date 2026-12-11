@@ -212,14 +212,14 @@ describe("NewOrderPage", () => {
     renderAs(STAFF, <NewOrderPage />);
     // The model comes first: the drop zone is there before a customer or product.
     expect(await screen.findByLabelText("Upload a model")).toBeInTheDocument();
-    expect(screen.queryByText("This product doesn't use a model.")).not.toBeInTheDocument();
+    expect(screen.queryByText("This product has its own model, so the file isn't used.")).not.toBeInTheDocument();
     await pickCustomer("Luna", "Luna Jewels");
     await chooseProduct("Nameplate");
-    expect(await screen.findByText("This product doesn't use a model.")).toBeInTheDocument();
+    expect(await screen.findByText("This product has its own model, so the file isn't used.")).toBeInTheDocument();
     expect(screen.getByLabelText("Upload a model")).toBeInTheDocument();
 
     await chooseProduct("Cast ring");
-    await waitFor(() => expect(screen.queryByText("This product doesn't use a model.")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("This product has its own model, so the file isn't used.")).not.toBeInTheDocument());
     expect(screen.getByLabelText("Upload a model")).toBeInTheDocument();
   });
 

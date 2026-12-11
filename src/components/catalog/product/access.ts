@@ -15,6 +15,12 @@ export interface ProductAccess {
   fileRead: boolean;
   /** `file.write` with `catalog.write`: Upload a new model and Use this file. */
   fileWrite: boolean;
+  /** `quote.create`: Try it asks for a price. Without it the ticket only says whether the configuration works. */
+  quoteCreate: boolean;
+  /** `pricing.read`: Try it shows the price step by step, not only the summary's lines. */
+  pricingRead: boolean;
+  /** `file.write`: Try it takes a model of its own. It is not a catalog change, so `catalog.write` isn't needed. */
+  tryUpload: boolean;
 }
 
 export function productAccessOf(me: MeResponse | undefined): ProductAccess {
@@ -26,5 +32,8 @@ export function productAccessOf(me: MeResponse | undefined): ProductAccess {
     workflowWrite: can(me, "workflow.read") && can(me, "workflow.write"),
     fileRead: can(me, "file.read"),
     fileWrite: write && can(me, "file.write"),
+    quoteCreate: can(me, "quote.create"),
+    pricingRead: can(me, "pricing.read"),
+    tryUpload: can(me, "file.write"),
   };
 }

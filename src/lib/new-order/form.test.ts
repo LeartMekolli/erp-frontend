@@ -93,7 +93,7 @@ describe("new order form", () => {
   });
 
   it("builds a named size", () => {
-    const named = product({ sizing: { mode: "named", sizes: [{ key: "small", scale: "0.8" }, { key: "large", scale: "1.2" }] } });
+    const named = product({ sizing: { mode: "named", sizes: [{ key: "small", name: "Small", scale: "0.8" }, { key: "large", name: "Large", scale: "1.2" }] } });
     expect(quoteBody({ ...values, size: "large", speed: "express" }, named, undefined)?.size).toEqual({ named: "large" });
     expect(quoteBody({ ...values, size: "large", speed: "express" }, named, undefined)?.delivery_speed).toBe("express");
     expect(quoteBody({ ...values, size: "huge" }, named, undefined)).toBeNull();
@@ -174,8 +174,8 @@ describe("new order form", () => {
     expect(sizeError(sizing, "0.5")).toBeNull();
     expect(sizeError(sizing, "3")).toBeNull();
     expect(sizeError(sizing, "1.2345")).toBeNull();
-    expect(sizeError({ mode: "named", sizes: [{ key: "small", scale: "0.8" }] }, "")).toBe("Pick a size.");
-    expect(sizeError({ mode: "named", sizes: [{ key: "small", scale: "0.8" }] }, "small")).toBeNull();
+    expect(sizeError({ mode: "named", sizes: [{ key: "small", name: "Small", scale: "0.8" }] }, "")).toBe("Pick a size.");
+    expect(sizeError({ mode: "named", sizes: [{ key: "small", name: "Small", scale: "0.8" }] }, "small")).toBeNull();
     expect(sizeError({ mode: "none" }, "")).toBeNull();
   });
 
@@ -268,7 +268,7 @@ describe("priceBlocker", () => {
   });
 
   it("is size for an empty named or range size", () => {
-    const named = product({ sizing: { mode: "named", sizes: [{ key: "small", scale: "0.8" }] } });
+    const named = product({ sizing: { mode: "named", sizes: [{ key: "small", name: "Small", scale: "0.8" }] } });
     const ranged = product({ kind: "custom", sizing: { mode: "range", min: "0.5", max: "3" } });
     expect(priceBlocker(filled, named, noModel)).toBe("size");
     expect(priceBlocker({ ...filled, size: "  " }, ranged, ready)).toBe("size");

@@ -94,7 +94,7 @@ describe("ProductsPage", () => {
   it("reads a product's Options as its group names, then its named sizes", async () => {
     renderAs(STAFF, <ProductsPage />);
     const nameplate = await rowOf("Nameplate");
-    await waitFor(() => expect(cellsOf(nameplate)[3]).toBe("Material · S M L"));
+    await waitFor(() => expect(cellsOf(nameplate)[3]).toBe("Material · Small Medium Large"));
     expect(cellsOf(nameplate)[1]).toBe("Our model");
     expect(cellsOf(await rowOf("Cast ring"))[3]).toBe("Metal · Finish");
   });
@@ -106,7 +106,7 @@ describe("ProductsPage", () => {
   });
 
   it("says in words that a private product isn't published, not by the dot's colour", async () => {
-    const unpublished = fakeState().catalogItems.updateProduct(LUNA_LOGO_ID, { published: false });
+    const unpublished = fakeState().catalogItems.updateProduct(LUNA_LOGO_ID, { published: false }, []);
     if (!unpublished.ok) throw new Error("Luna logo stand wasn't unpublished");
     renderAs(STAFF, <ProductsPage />);
     const row = await rowOf("Luna logo stand");

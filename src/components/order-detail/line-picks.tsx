@@ -8,7 +8,7 @@ import { isApiProblem } from "@/lib/api/problem";
 import type { OrderPart } from "@/lib/api/schema-types";
 import { openFile } from "@/lib/files/download";
 
-const sizeText = (size: NonNullable<OrderPart["size"]>) => ("scale" in size ? `Scale ${size.scale}` : size.named);
+const sizeText = (size: NonNullable<OrderPart["size"]>) => ("scale" in size ? `Scale ${size.scale}` : size.name);
 
 /** What a line or part was made with: its options, its size and its design file. */
 export function LinePicks({ line }: { line: Pick<OrderPart, "options" | "size" | "design_file"> }) {

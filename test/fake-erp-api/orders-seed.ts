@@ -112,7 +112,7 @@ const LINE_STATE: Record<OrderState, Order["lines"][number]["state"]> = {
 function picks(product: string, n: number): Pick<OrderLine, "options" | "size" | "design_file"> {
   return {
     options: [{ group: { key: "material", name: "Material" }, value: { key: "brass", name: "Brass" } }],
-    size: { named: "52" },
+    size: { named: "52", name: "Ring 52" },
     design_file: { file_id: uuid("66666666", n), file_version_id: uuid("77777777", n), name: `${product}.stl` },
   };
 }

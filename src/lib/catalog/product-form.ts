@@ -7,16 +7,19 @@ export type FormProblems = Record<string, string>;
 
 /**
  * How a product is sized as the form holds it, all as the text typed: a scale stays a string from erp-api to the field
- * and back. A named size's `key` is its label today; the label stays read from one place (`sizingText`).
+ * and back. A named size has a `name` people read and a `key` the orders refer to. The key is never typed: a size that
+ * comes from erp-api keeps its own, and a new size has "" until `sizingBody` makes one from its name.
  */
 export type SizingDraft =
   | { mode: "none" }
   | { mode: "range"; min: string; max: string }
-  | { mode: "named"; sizes: { key: string; scale: string }[] };
+  | { mode: "named"; sizes: { key: string; name: string; scale: string }[] };
 
-const SIZE_KEY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
-const KEY_FORMAT = "Letters, digits, _ and -, such as S or XL.";
-const KEY_REPEATED = "Each size needs its own name.";
+const KEY_MAX = 32;
+const NAME_MAX = 40;
+const NAME_MISSING = "Give this size a name.";
+const NAME_TOO_LONG = `Use at most ${NAME_MAX} characters.`;
+const NAME_REPEATED = "Another size already has this name.";
 const MAX_SIZES = 20;
 const MAX_GROUPS = 50;
 const MAX_VALUES = 200;
@@ -30,14 +33,34 @@ export function sizingDraftOf(sizing: ProductSizing): SizingDraft {
     case "range":
       return { mode: "range", min: sizing.min, max: sizing.max };
     case "named":
-      return { mode: "named", sizes: sizing.sizes.map((size) => ({ key: size.key, scale: size.scale })) };
+      return { mode: "named", sizes: sizing.sizes.map((size) => ({ key: size.key, name: size.name, scale: size.scale })) };
+  }
+}
+
+/**
+ * The key for a new size, made from its name: lowercase letters and digits with `-` between, at most 32 characters, and not
+ * one of `taken` (`-2`, `-3`... is added when it is). A name with no letter or digit makes "size".
+ */
+export function keyFromName(name: string, taken: ReadonlySet<string>): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, KEY_MAX)
+    .replace(/-+$/, "");
+  const base = slug === "" ? "size" : slug;
+  if (!taken.has(base)) return base;
+  for (let count = 2; ; count += 1) {
+    const suffix = `-${count}`;
+    const key = base.slice(0, KEY_MAX - suffix.length).replace(/-+$/, "") + suffix;
+    if (!taken.has(key)) return key;
   }
 }
 
 /**
  * Why the sizing can't be sent, checked as erp-api checks it, by field. A range's smallest scale must be below its largest
- * (the problem is on `max`, as erp-api puts it). Named sizes are 1 to 20, each with a name of letters, digits, `_` and `-`,
- * no name twice (`sizes` holds the count and repeat problems).
+ * (the problem is on `max`, as erp-api puts it). Named sizes are 1 to 20, each with a name of 1 to 40 characters that no
+ * other size has, in any case (`sizes.N.name`); `sizes` holds the count problems.
  */
 export function sizingProblems(draft: SizingDraft): FormProblems {
   const problems: FormProblems = {};
@@ -54,14 +77,18 @@ export function sizingProblems(draft: SizingDraft): FormProblems {
     return problems;
   }
 
+  const seen = new Set<string>();
   draft.sizes.forEach((size, index) => {
-    if (!SIZE_KEY.test(size.key.trim())) problems[`sizes.${index}.key`] = KEY_FORMAT;
+    const name = size.name.trim();
+    if (name === "") problems[`sizes.${index}.name`] = NAME_MISSING;
+    else if (name.length > NAME_MAX) problems[`sizes.${index}.name`] = NAME_TOO_LONG;
+    else if (seen.has(name.toLowerCase())) problems[`sizes.${index}.name`] = NAME_REPEATED;
+    seen.add(name.toLowerCase());
     const scaleProblem = decimalProblem("scale", size.scale.trim());
     if (scaleProblem) problems[`sizes.${index}.scale`] = scaleProblem;
   });
   if (draft.sizes.length < 1) problems.sizes = "Add at least one size.";
   else if (draft.sizes.length > MAX_SIZES) problems.sizes = `A product has at most ${MAX_SIZES} sizes.`;
-  else if (new Set(draft.sizes.map((size) => size.key.trim())).size !== draft.sizes.length) problems.sizes = KEY_REPEATED;
   return problems;
 }
 
@@ -72,8 +99,19 @@ export function sizingBody(draft: SizingDraft): ProductSizing {
       return { mode: "none" };
     case "range":
       return { mode: "range", min: draft.min.trim(), max: draft.max.trim() };
-    case "named":
-      return { mode: "named", sizes: draft.sizes.map((size) => ({ key: size.key.trim(), scale: size.scale.trim() })) };
+    case "named": {
+      // A size that has a key keeps it; a new one gets a key made from its name, different from every other size's.
+      const taken = new Set(draft.sizes.map((size) => size.key.trim()).filter((key) => key !== ""));
+      return {
+        mode: "named",
+        sizes: draft.sizes.map((size) => {
+          const kept = size.key.trim();
+          const key = kept !== "" ? kept : keyFromName(size.name.trim(), taken);
+          taken.add(key);
+          return { key, name: size.name.trim(), scale: size.scale.trim() };
+        }),
+      };
+    }
   }
 }
 
@@ -126,7 +164,7 @@ export function optionsBody(rows: readonly OptionRow[]): ProductOptionsBody {
 }
 
 /**
- * One part of an assembly as the form holds it. `size` is a named size's name, or a scale as typed, by what the part's own
+ * One part of an assembly as the form holds it. `size` is a named size's key (shown by its name), or a scale as typed, by what the part's own
  * sizing offers; null leaves the size out (the part's natural size).
  */
 export interface PartRow {
@@ -152,7 +190,7 @@ const isQuantity = (text: string) => QUANTITY.test(text) && Number(text) <= 100;
 /**
  * Why the part rows can't be sent, by `parts.N.quantity` and `parts.N.size`; `parts` holds the count and repeat problems.
  * A size, when set, must be one the part offers: a named size it has, or a scale inside its range. A part with no sizing
- * takes none. `products` are the products the rows point at, which tell what each offers.
+ * takes none (a named size is told apart by its key). `products` are the products the rows point at, which tell what each offers.
  */
 export function partProblems(rows: readonly PartRow[], products: readonly Product[]): FormProblems {
   const problems: FormProblems = {};
@@ -165,7 +203,7 @@ export function partProblems(rows: readonly PartRow[], products: readonly Produc
     if (sizing.mode === "none") {
       if (size !== null) problems[at] = "This product comes in one size.";
     } else if (sizing.mode === "named") {
-      if (size !== null && !sizing.sizes.some((one) => one.key === size)) problems[at] = `Pick one of ${sizing.sizes.map((one) => one.key).join(", ")}.`;
+      if (size !== null && !sizing.sizes.some((one) => one.key === size)) problems[at] = `Pick one of ${sizing.sizes.map((one) => one.name).join(", ")}.`;
     } else {
       const range = `a scale from ${sizing.min} to ${sizing.max}`;
       if (size === null) {

@@ -137,12 +137,12 @@ export function inUseGroups(usedBy: Record<string, unknown>): { title: string; n
   return groups;
 }
 
-/** A named size's label. Today erp-api names a size by its `key`; when it sends a `name`, this is the one place to change. */
-export function sizeLabel(size: { key: string }): string {
-  return size.key;
+/** A named size's label: its name. The `key` is the code orders and checks refer to, and is never shown. */
+export function sizeLabel(size: { name: string }): string {
+  return size.name;
 }
 
-/** How a product is sized: "Not sized", "From 0.5× to 2×", "S 0.8× · M 1× · L 1.25×". Scales are shown as erp-api sent them. */
+/** How a product is sized: "Not sized", "From 0.5× to 2×", "Small 0.8× · Medium 1× · Large 1.25×". Scales are shown as erp-api sent them. */
 export function sizingText(sizing: Product["sizing"]): string {
   switch (sizing.mode) {
     case "none":
@@ -156,7 +156,7 @@ export function sizingText(sizing: Product["sizing"]): string {
 
 /**
  * What a product offers, for the Products list: the names of its option groups in order, then its named sizes' labels:
- * "Material · S M L". `groupNames` maps a group's id to its name; a group not in it (the groups haven't come) is left out
+ * "Material · Small Medium Large". `groupNames` maps a group's id to its name; a group not in it (the groups haven't come) is left out
  * rather than shown by id. Empty when it offers nothing.
  */
 export function productOptionsText(product: Pick<Product, "options" | "sizing">, groupNames: ReadonlyMap<string, string>): string {
@@ -196,7 +196,7 @@ export function openTakenLabel(taken: TakenItem): string {
 }
 
 /** "A", "A and B", "A, B and C". */
-function andList(items: string[]): string {
+export function andList(items: string[]): string {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
@@ -242,9 +242,25 @@ export function measureLines(measures: readonly FileMeasure[]): string[] {
   return lines;
 }
 
-/** The measures a category needs that a file lacks, in words ("page count", "size across (x)"), in the order the category lists them. */
-export function missingMeasureWords(required: readonly MeasureType[], measured: readonly { type: string }[]): string[] {
-  return required.filter((type) => !measured.some((one) => one.type === type)).map((type) => measureWords(type).toLowerCase());
+/** The measures a model lacks, in words, joined with "or": "page count", "width or height". */
+export function missingMeasuresText(measures: readonly MeasureType[]): string {
+  return orList(measures.map((type) => measureWords(type).toLowerCase()));
+}
+
+/** What a model lacks for a category, from the 409's own `measures` and `category`: "It has no page count, which Printed parts needs." */
+export function lacksMeasuresText(measures: readonly MeasureType[], categoryName: string): string {
+  return `It has no ${missingMeasuresText(measures)}, which ${categoryName} needs.`;
+}
+
+/**
+ * Why a new sizing is refused: assemblies still make `productName` at a size it no longer has. Names the assemblies, once each, and
+ * says what to change.
+ */
+export function strandedPartsText(productName: string, assemblyNames: string[]): string {
+  const names = [...new Set(assemblyNames)];
+  if (names.length === 0) return `An assembly still uses ${productName} at a size this sizing no longer has. Change its parts first.`;
+  const one = names.length === 1;
+  return `${andList(names)} ${one ? "uses" : "use"} ${productName} at a size this sizing no longer has. Change ${one ? `${names[0]}'s` : "their"} parts first.`;
 }
 
 /** What a workspace's own unit stands for: "1 pennyweight = 1.55517384 g". The factor is shown as sent. */

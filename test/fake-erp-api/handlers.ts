@@ -1039,7 +1039,7 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
     http.patch("/catalog/products/{id}", async ({ request, params, response }) => {
       const caller = staffWith(request, "catalog.write");
       if (caller instanceof Response) return response.untyped(caller);
-      const answer = fakeState().catalogItems.updateProduct(params.id, await request.json());
+      const answer = fakeState().catalogItems.updateProduct(params.id, await request.json(), caller.permissions);
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -1054,6 +1054,14 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const caller = staffWith(request, "catalog.write");
       if (caller instanceof Response) return response.untyped(caller);
       const answer = fakeState().catalogItems.setParts(params.id, await request.json());
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
+    }),
+
+    // The configuration check (`check.controller.ts:18-39`): `catalog.read`, always a 200 for a real product.
+    http.post("/catalog/products/{id}/check", async ({ request, params, response }) => {
+      const caller = staffWith(request, "catalog.read");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().catalogItems.check(params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
@@ -1286,6 +1294,14 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const answer = fakeState().quotes.quote(await request.json(), request.headers.get("idempotency-key"));
       if (!answer.ok) return response.untyped(refusal(answer));
       return answer.body.accepted ? response(201).json(answer.body) : response(200).json(answer.body);
+    }),
+
+    // Pricing a configuration without saving it (`quotes.controller.ts:75-102`): `quote.create`, always a 200; the breakdown is only for `pricing.read`.
+    http.post("/pricing/quotes/preview", async ({ request, response }) => {
+      const caller = staffWith(request, "quote.create");
+      if (caller instanceof Response) return response.untyped(caller);
+      const answer = fakeState().quotes.preview(await request.json(), caller.permissions.includes("pricing.read"));
+      return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
 
     http.post("/orders/shipping-rates", async ({ request, response }) => {

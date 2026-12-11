@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ApiProblem } from "@/lib/api/problem";
 
-import { blockingRulesOf, brokenRulesOf, inUseOf, measureMissingOf, nameTakenOf, retiredOf, ruleConflictOf } from "./conflicts";
+import { blockingRulesOf, brokenRulesOf, fileMeasuresMissingOf, fileRefusalOf, fileStatusOf, inUseAssembliesOf, inUseOf, measureMissingOf, nameTakenOf, retiredOf, ruleConflictOf } from "./conflicts";
 
 const ID = "a3a3a3a3-0000-4000-8000-000000000003";
 
@@ -81,6 +81,11 @@ describe("ruleConflictOf", () => {
     expect(ruleConflictOf(conflict("rule_conflict", { rule: RULE }))).toEqual({ code: "rule_conflict", rule: RULE });
   });
 
+  it("reads a rule_conflict that names no rule, or one that isn't a rule, as a conflict with none", () => {
+    expect(ruleConflictOf(conflict("rule_conflict"))).toEqual({ code: "rule_conflict", rule: null });
+    expect(ruleConflictOf(conflict("rule_conflict", { rule: { id: RULE.id } }))).toEqual({ code: "rule_conflict", rule: null });
+  });
+
   it("is null without a rule that has its value and targets, for another refusal or another status", () => {
     expect(ruleConflictOf(conflict("rule_exists"))).toBeNull();
     expect(ruleConflictOf(conflict("rule_exists", { rule: { id: RULE.id, kind: "requires" } }))).toBeNull();
@@ -112,6 +117,58 @@ describe("brokenRulesOf", () => {
   it("is null for another refusal", () => {
     expect(brokenRulesOf(conflict("in_use", { rules: [RULE] }))).toBeNull();
     expect(brokenRulesOf(conflict("rule_targets_retired"))).toBeNull();
+  });
+});
+
+describe("fileRefusalOf", () => {
+  it("reads the code of a refused design file", () => {
+    for (const code of ["file_not_design", "file_not_measured", "file_measure_missing", "file_other_customer", "product_not_ready_made"]) {
+      expect(fileRefusalOf(conflict(code))).toBe(code);
+    }
+  });
+
+  it("is null for another code, a 409 with none, another status or something that isn't a problem", () => {
+    expect(fileRefusalOf(conflict("in_use"))).toBeNull();
+    expect(fileRefusalOf({ type: "about:blank", title: "Conflict", status: 409 })).toBeNull();
+    expect(fileRefusalOf({ ...conflict("file_not_design"), status: 400 })).toBeNull();
+    expect(fileRefusalOf(new TypeError("Failed to fetch"))).toBeNull();
+  });
+});
+
+describe("fileStatusOf", () => {
+  it("reads how far measuring got", () => {
+    expect(fileStatusOf(conflict("file_not_measured", { file_status: "failed" }))).toBe("failed");
+  });
+
+  it("is null without it, or for another refusal", () => {
+    expect(fileStatusOf(conflict("file_not_measured"))).toBeNull();
+    expect(fileStatusOf(conflict("file_not_design", { file_status: "failed" }))).toBeNull();
+  });
+});
+
+describe("fileMeasuresMissingOf", () => {
+  it("reads the missing measures and the category", () => {
+    const error = conflict("file_measure_missing", { measures: ["page_count"], category: { id: ID, name: "Printed parts" } });
+    expect(fileMeasuresMissingOf(error)).toEqual({ measures: ["page_count"], category: { id: ID, name: "Printed parts" } });
+  });
+
+  it("is null for another refusal or when a member is missing", () => {
+    expect(fileMeasuresMissingOf(conflict("file_not_design", { measures: ["page_count"], category: { id: ID, name: "x" } }))).toBeNull();
+    expect(fileMeasuresMissingOf(conflict("file_measure_missing", { category: { id: ID, name: "x" } }))).toBeNull();
+    expect(fileMeasuresMissingOf(conflict("file_measure_missing", { measures: ["page_count"] }))).toBeNull();
+    expect(fileMeasuresMissingOf(conflict("file_measure_missing", { measures: [1], category: { id: ID, name: "x" } }))).toBeNull();
+  });
+});
+
+describe("inUseAssembliesOf", () => {
+  it("reads the assemblies that use the product", () => {
+    const error = conflict("in_use", { used_by: { assemblies: [{ id: ID, name: "Gift set", active: true }] } });
+    expect(inUseAssembliesOf(error)).toEqual([{ id: ID, name: "Gift set" }]);
+  });
+
+  it("is null without assemblies or for another refusal", () => {
+    expect(inUseAssembliesOf(conflict("in_use", { used_by: { products: 2 } }))).toBeNull();
+    expect(inUseAssembliesOf(conflict("name_taken"))).toBeNull();
   });
 });
 

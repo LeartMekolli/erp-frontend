@@ -20,6 +20,7 @@ import { PartsSection } from "./parts-section";
 import { ProductHeader } from "./product-header";
 import { SectionsProvider } from "./section";
 import { SizingMaterialSection } from "./sizing-material-section";
+import { TryItTicket } from "./try-it-ticket";
 import { WorkflowSection } from "./workflow-section";
 
 /**
@@ -89,18 +90,26 @@ function ProductView({ id, access }: { id: string; access: ProductAccess }) {
  * or Parts (assemblies) beside it, Options across both columns, Workflow and Details. Every section is a `Section` from
  * `./section`, so they edit one at a time. The Model's upload is not an edit: it works beside the pinned file.
  *
- * Task 21 adds the "Try it" ticket as a 380px column on the right from 1280px
- * (`xl:grid-cols-[minmax(0,1fr)_380px]` on a wrapper around this grid). Until it has something to show, nothing is reserved for it.
+ * Beside them, the "Try it" ticket: a 380px column on the right from 1280px, and the last thing on the page below that. It always has
+ * its heading and its two fixed lines, so it is there for anyone who reaches the page. `minmax(0, 1fr)` lets the sections shrink
+ * to what is left. The sections are two columns from 768px, one column from 1280px while the ticket takes the right (about 600px
+ * each, so the Parts editor keeps its room), and two again from 1536px.
  */
 function ProductBody({ product, access }: { product: Product; access: ProductAccess }) {
   return (
-    <div className="grid min-w-0 items-start gap-3.5 md:grid-cols-2">
-      {product.kind !== "assembly" && <SizingMaterialSection product={product} canWrite={access.write} />}
-      {product.kind === "ready_made" && <ModelSection product={product} access={access} />}
-      {product.kind === "assembly" && <PartsSection product={product} canWrite={access.write} />}
-      <OptionsSection product={product} canWrite={access.write} />
-      {access.workflowRead && <WorkflowSection product={product} canWrite={access.workflowWrite} />}
-      <DetailsSection product={product} />
+    <div className="grid min-w-0 items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid min-w-0 items-start gap-3.5 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+        {product.kind !== "assembly" && <SizingMaterialSection product={product} canWrite={access.write} />}
+        {product.kind === "ready_made" && <ModelSection product={product} access={access} />}
+        {product.kind === "assembly" && <PartsSection product={product} canWrite={access.write} />}
+        <OptionsSection product={product} canWrite={access.write} />
+        {access.workflowRead && <WorkflowSection product={product} canWrite={access.workflowWrite} />}
+        <DetailsSection product={product} />
+      </div>
+      {/* Sticky, and never taller than the window: a ticket taller than it scrolls inside itself, so its total can always be reached. */}
+      <aside aria-label="Try it" className="min-w-0 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto">
+        <TryItTicket key={product.id} product={product} access={access} />
+      </aside>
     </div>
   );
 }

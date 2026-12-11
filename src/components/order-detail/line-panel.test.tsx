@@ -42,7 +42,7 @@ describe("LinePanel", () => {
     renderLine(1048);
     const panel = await screen.findByRole("region", { name: "12 × Ring band" });
     expect(within(panel).getByText("Brass")).toBeInTheDocument();
-    expect(within(panel).getByText("52")).toBeInTheDocument();
+    expect(within(panel).getByText("Ring 52")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Ring band.stl" })).toBeInTheDocument();
   });
 

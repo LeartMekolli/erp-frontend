@@ -3,23 +3,21 @@
 import { Download } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Field } from "@/components/auth/field";
 import { LoadFailure } from "@/components/data/load-failure";
 import { UploadStatus } from "@/components/data/upload-status";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { errorMessage } from "@/lib/api/error-message";
 import { isApiProblem } from "@/lib/api/problem";
-import type { MeasureType, Product } from "@/lib/api/schema-types";
-import { useCategories, useDesignFile, useSetDesignFile } from "@/lib/catalog/queries";
-import { measureLines, missingMeasureWords } from "@/lib/catalog/words";
+import type { Product } from "@/lib/api/schema-types";
+import { fileMeasuresMissingOf, fileRefusalOf, fileStatusOf } from "@/lib/catalog/conflicts";
+import { useDesignFile, useSetDesignFile } from "@/lib/catalog/queries";
+import { lacksMeasuresText, measureLines } from "@/lib/catalog/words";
 import { openFile } from "@/lib/files/download";
-import { DECLARED_UNITS, type DeclaredUnit, type FileMeasure } from "@/lib/upload/upload";
+import type { DeclaredUnit, FileMeasure } from "@/lib/upload/upload";
 import { useUpload } from "@/lib/upload/use-upload";
-import { orList } from "@/lib/workflows/words";
 
 import type { ProductAccess } from "./access";
+import { ModelUploadFields } from "./model-upload-fields";
 import { Section, useSectionEdit } from "./section";
 
 /** The lines of what was measured on a file, worded as the new order page words them; a measure AMI has no words for is left out. */
@@ -97,14 +95,28 @@ function PinnedModel({ product, canRead }: { product: Product; canRead: boolean 
 }
 
 /**
- * Why a model was turned down. erp-api's 409 has no code today, so AMI says it in its own words, and names what it knows from
- * the file it measured: the measures the category needs that the file lacks.
+ * Why a model was turned down, in AMI's own words by erp-api's `code`: the file isn't measured yet (or couldn't be), isn't a design,
+ * lacks a measure the category needs (named from the refusal's own `measures`), is another customer's, or the product isn't made from
+ * a model of its own. Any other 409 gets the general sentence.
  */
-function refusalOf(error: unknown, product: Product, required: readonly MeasureType[] | undefined, measured: readonly { type: string }[]): string {
+function refusalOf(error: unknown, product: Product): string {
   if (!isApiProblem(error) || error.status !== 409) return errorMessage(error);
-  const missing = required === undefined ? [] : missingMeasureWords(required, measured);
-  const why = missing.length > 0 ? ` It has no ${orList(missing)}, which ${product.category.name} needs.` : "";
-  return `This model can't be used for ${product.name}.${why}`;
+  switch (fileRefusalOf(error)) {
+    case "file_measure_missing": {
+      const lacking = fileMeasuresMissingOf(error);
+      return lacking ? `This model can't be used for ${product.name}. ${lacksMeasuresText(lacking.measures, lacking.category.name)}` : `This model can't be used for ${product.name}.`;
+    }
+    case "file_not_measured":
+      return fileStatusOf(error) === "failed" ? "This model couldn't be measured, so it can't be used. Upload it again." : "This model isn't measured yet. Wait until it is, then use it.";
+    case "file_not_design":
+      return "That file isn't a design file, so it can't be used as a model.";
+    case "file_other_customer":
+      return `This model belongs to a customer, so it can only be used on that customer's own products, not on ${product.name}.`;
+    case "product_not_ready_made":
+      return `${product.name} isn't made from a model of its own, so it takes no model.`;
+    default:
+      return `This model can't be used for ${product.name}.`;
+  }
 }
 
 /** Upload a new model, wait for the server to measure it, then use it. Cancel drops it from the screen; the file stays the person's own upload. */
@@ -113,10 +125,8 @@ function NewModel({ product }: { product: Product }) {
   const [unit, setUnit] = useState<DeclaredUnit>("mm");
   const upload = useUpload({ area: "staff", kind: "design", declaredUnit: unit });
   const setDesign = useSetDesignFile();
-  const categories = useCategories(true);
   const sending = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const required = categories.data?.find((category) => category.id === product.category_id)?.required_measures;
 
   // Model isn't an edit of the page's one-at-a-time kind, but a file on its way or measured and not yet used is unsaved:
   // leaving the page (a link, the tab) asks first, as it does for a section's form.
@@ -135,7 +145,7 @@ function NewModel({ product }: { product: Product }) {
       await setDesign.mutateAsync({ id: product.id, fileVersionId: upload.versionId });
       upload.reset();
     } catch (error) {
-      setRefusal(refusalOf(error, product, required, upload.measures));
+      setRefusal(refusalOf(error, product));
     } finally {
       sending.current = false;
     }
@@ -144,33 +154,7 @@ function NewModel({ product }: { product: Product }) {
   return (
     <div className="mt-3 flex min-w-0 flex-col gap-3 border-t border-line pt-3">
       {upload.phase === "idle" ? (
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,8rem)]">
-          <Field id={`${id}-file`} label="Upload a new model">
-            {(aria) => (
-              <Input
-                {...aria}
-                type="file"
-                className="h-auto py-2 pointer-coarse:min-h-11"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) upload.upload(file);
-                }}
-              />
-            )}
-          </Field>
-          <Field id={`${id}-unit`} label="Drawn in">
-            {(aria) => (
-              <NativeSelect {...aria} className="pointer-coarse:h-11" value={unit} onChange={(event) => setUnit(event.target.value as DeclaredUnit)}>
-                {DECLARED_UNITS.map((one) => (
-                  <option key={one} value={one}>
-                    {one}
-                  </option>
-                ))}
-              </NativeSelect>
-            )}
-          </Field>
-        </div>
+        <ModelUploadFields id={id} fileLabel="Upload a new model" unit={unit} onUnit={setUnit} onFile={upload.upload} />
       ) : (
         <div className="flex min-w-0 flex-col items-start gap-2">
           <p className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{upload.file?.name}</p>

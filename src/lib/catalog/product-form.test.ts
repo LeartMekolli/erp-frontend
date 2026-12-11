@@ -9,6 +9,7 @@ import {
   partProblems,
   partRowsOf,
   partsBody,
+  keyFromName,
   sizingBody,
   sizingDraftOf,
   sizingProblems,
@@ -48,24 +49,56 @@ const products = [
   productWith(NAMED_ID, {
     mode: "named",
     sizes: [
-      { key: "S", scale: "0.8" },
-      { key: "L", scale: "1.25" },
+      { key: "S", name: "Small", scale: "0.8" },
+      { key: "L", name: "Large", scale: "1.25" },
     ],
   }),
 ];
 
 describe("a product's sizing as form state", () => {
   it("copies each kind of sizing into a draft and back", () => {
-    for (const sizing of [{ mode: "none" }, { mode: "range", min: "0.5", max: "3" }, { mode: "named", sizes: [{ key: "S", scale: "0.8" }] }] satisfies ProductSizing[]) {
+    for (const sizing of [{ mode: "none" }, { mode: "range", min: "0.5", max: "3" }, { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] }] satisfies ProductSizing[]) {
       expect(sizingBody(sizingDraftOf(sizing))).toEqual(sizing);
     }
   });
 
   it("does not share the named sizes with the product", () => {
-    const sizing: ProductSizing = { mode: "named", sizes: [{ key: "S", scale: "0.8" }] };
+    const sizing: ProductSizing = { mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] };
     const draft = sizingDraftOf(sizing);
     if (draft.mode === "named") draft.sizes[0]!.scale = "9";
-    expect(sizing).toEqual({ mode: "named", sizes: [{ key: "S", scale: "0.8" }] });
+    expect(sizing).toEqual({ mode: "named", sizes: [{ key: "S", name: "Small", scale: "0.8" }] });
+  });
+
+  it("sends a size's name trimmed and keeps the key of a size that has one", () => {
+    expect(sizingBody({ mode: "named", sizes: [{ key: "S", name: "  Extra small ", scale: " 0.8 " }] })).toEqual({
+      mode: "named",
+      sizes: [{ key: "S", name: "Extra small", scale: "0.8" }],
+    });
+  });
+
+  it("makes a new size's key from its name, apart from every other key", () => {
+    const body = sizingBody({
+      mode: "named",
+      sizes: [
+        { key: "small", name: "Small", scale: "0.8" },
+        { key: "", name: "Small!", scale: "0.9" },
+        { key: "", name: "Extra  Large (XL)", scale: "1.5" },
+        { key: "", name: "!!!", scale: "2" },
+      ],
+    });
+    if (body.mode !== "named") throw new Error("expected named sizes");
+    expect(body.sizes.map((size) => size.key)).toEqual(["small", "small-2", "extra-large-xl", "size"]);
+  });
+
+  it("makes keys of at most 32 characters that start with a letter or digit", () => {
+    const taken = new Set<string>();
+    const long = keyFromName("A".repeat(50), taken);
+    expect(long).toBe("a".repeat(32));
+    taken.add(long);
+    const next = keyFromName("A".repeat(50), taken);
+    expect(next).toHaveLength(32);
+    expect(next.endsWith("-2")).toBe(true);
+    expect(keyFromName("-- Big --", new Set())).toBe("big");
   });
 
   it("puts a range whose smallest scale is not below its largest on max", () => {
@@ -85,33 +118,45 @@ describe("a product's sizing as form state", () => {
     expect(sizingProblems({ mode: "range", min: "1.2345", max: "1.2346" })).toEqual({});
   });
 
-  it("refuses the same size name twice", () => {
+  it("refuses a size name another size has, in any case, on the later row", () => {
     const problems = sizingProblems({
       mode: "named",
       sizes: [
-        { key: "S", scale: "1" },
-        { key: "S", scale: "2" },
+        { key: "S", name: "Small", scale: "1" },
+        { key: "", name: " small ", scale: "2" },
       ],
     });
-    expect(problems).toEqual({ sizes: "Each size needs its own name." });
+    expect(problems).toEqual({ "sizes.1.name": "Another size already has this name." });
   });
 
-  it("puts a bad size name and a bad scale on their own row", () => {
+  it("wants a name of 1 to 40 characters on every size", () => {
     const problems = sizingProblems({
       mode: "named",
       sizes: [
-        { key: "S", scale: "1" },
-        { key: "-x", scale: "0" },
+        { key: "S", name: "Small", scale: "1" },
+        { key: "M", name: "   ", scale: "1" },
+        { key: "L", name: "x".repeat(41), scale: "1" },
+        { key: "XL", name: "x".repeat(40), scale: "1" },
       ],
     });
-    expect(problems["sizes.1.key"]).toBe("Letters, digits, _ and -, such as S or XL.");
+    expect(problems).toEqual({ "sizes.1.name": "Give this size a name.", "sizes.2.name": "Use at most 40 characters." });
+  });
+
+  it("puts a bad scale on its own row", () => {
+    const problems = sizingProblems({
+      mode: "named",
+      sizes: [
+        { key: "S", name: "Small", scale: "1" },
+        { key: "", name: "Big", scale: "0" },
+      ],
+    });
     expect(problems["sizes.1.scale"]).toEqual(expect.any(String));
-    expect(problems["sizes.0.key"]).toBeUndefined();
+    expect(problems["sizes.0.scale"]).toBeUndefined();
   });
 
   it("wants 1 to 20 named sizes", () => {
     expect(sizingProblems({ mode: "named", sizes: [] }).sizes).toEqual(expect.any(String));
-    const twentyOne = Array.from({ length: 21 }, (_, index) => ({ key: `S${index}`, scale: "1" }));
+    const twentyOne = Array.from({ length: 21 }, (_, index) => ({ key: `S${index}`, name: `Size ${index}`, scale: "1" }));
     expect(sizingProblems({ mode: "named", sizes: twentyOne }).sizes).toEqual(expect.any(String));
     expect(sizingProblems({ mode: "named", sizes: twentyOne.slice(0, 20) })).toEqual({});
   });
@@ -182,7 +227,7 @@ describe("an assembly's parts as form state", () => {
   it("makes rows from an assembly's parts", () => {
     const assembly = productWith("assembly", { mode: "none" });
     assembly.parts = [
-      { product: { id: NAMED_ID, name: "Nameplate" }, quantity: 2, size: { named: "S" } },
+      { product: { id: NAMED_ID, name: "Nameplate" }, quantity: 2, size: { named: "S", name: "Small" } },
       { product: { id: RANGE_ID, name: "Stand" }, quantity: 1, size: { scale: "1.5" } },
       { product: { id: NONE_ID, name: "Box" }, quantity: 4, size: null },
     ];

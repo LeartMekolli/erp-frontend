@@ -251,7 +251,7 @@ export function createFakeState(now: () => number = Date.now) {
     for (const file of files.values()) {
       const version = file.versions.find((v) => v.view.id === versionId);
       if (version) {
-        return { fileId: file.view.id, kind: file.view.kind, owner: file.view.owner, status: version.view.status, measures: version.measures.map((measure) => measure.type) };
+        return { fileId: file.view.id, kind: file.view.kind, owner: file.view.owner, status: version.view.status, measures: version.measures.map((measure) => measure.type), measureValues: version.measures.map(({ type, value, unit }) => ({ type, value, unit })) };
       }
     }
     return null;

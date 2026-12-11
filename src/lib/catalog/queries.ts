@@ -8,6 +8,8 @@ import { idempotencyHeader } from "@/lib/api/idempotency";
 import { problemFrom } from "@/lib/api/problem";
 import type {
   Category,
+  CheckBody,
+  CheckResult,
   CreateCategoryBody,
   CreateGroupBody,
   CreateMaterialBody,
@@ -22,6 +24,8 @@ import type {
   OptionRule,
   OptionValue,
   PriceOverrideBody,
+  PricePreview,
+  PreviewBody,
   Product,
   ProductKind,
   ProductOptionsBody,
@@ -71,6 +75,8 @@ export const catalogKeys = {
   productWorkflow: (id: string) => ["catalog", "product-workflow", id] as const,
   everyReadyMade: ["catalog", "every-ready-made"] as const,
   designFile: (fileId: string) => ["catalog", "design-file", fileId] as const,
+  /** Try it's answers; `key` is `bodyKey` of the body that was sent, so each configuration of each product has its own. */
+  tryIt: (kind: "check" | "preview", key: string) => ["catalog", "try", kind, key] as const,
 };
 
 /** A Catalog change shows on every Catalog screen, and on Pricing, which reads materials and units too. */
@@ -164,7 +170,7 @@ export function useCreateProduct() {
 
 /**
  * Changes a product (name, category, sizing, material, customer, published, retired); only what's sent changes. Needs
- * `catalog.write`. Rejects with the problem: 409 `name_taken`, `in_use` (an assembly still uses it) and the like.
+ * `catalog.write`. Rejects with the problem: 409 `name_taken`, `in_use` (an assembly still uses it, or a new sizing no longer offers the size an assembly makes it at), `file_measure_missing`, `file_other_customer`, and a 403 `pricing_permission_required` for a category move that changes the priced steps without `pricing.write`.
  */
 export function useUpdateProduct() {
   const client = useQueryClient();
@@ -213,7 +219,46 @@ export function useSetParts() {
   );
 }
 
-/** Pins a measured design file version on a ready-made product. Needs `catalog.write`. Rejects with the problem: 409 when the version isn't measured, lacks a measure the category needs, or isn't a design. */
+/**
+ * Whether a configuration of a product works (`POST /catalog/products/{id}/check`): accepted with its scaled measures and
+ * material, or refused with every reason. Needs `catalog.read`. A POST that stores nothing, so it has no `Idempotency-Key` and
+ * changes no cache. `key` is `bodyKey(productId, body)`; nothing is asked while `body` is null, and the last answer stays on
+ * screen (`isPlaceholderData`) until the next one comes.
+ */
+export function useCheck(productId: string, body: CheckBody | null, key: string) {
+  return useQuery({
+    queryKey: catalogKeys.tryIt("check", key),
+    queryFn: async (): Promise<CheckResult> => {
+      if (body === null) throw new Error("There is nothing to check yet.");
+      const { data, error, response } = await api.POST("/catalog/products/{id}/check", { params: { path: { id: productId } }, body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    enabled: body !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * What a configuration would cost (`POST /pricing/quotes/preview`), or every reason it can't be priced. Needs `quote.create`;
+ * the step by step breakdown comes only with `pricing.read`. Saves no quote. `enabled` is false without `quote.create`, or
+ * while a model is awaited; nothing is asked while `body` is null either.
+ */
+export function usePreview(body: PreviewBody | null, key: string, enabled: boolean) {
+  return useQuery({
+    queryKey: catalogKeys.tryIt("preview", key),
+    queryFn: async (): Promise<PricePreview> => {
+      if (body === null) throw new Error("There is nothing to price yet.");
+      const { data, error, response } = await api.POST("/pricing/quotes/preview", { body });
+      if (!data) throw problemFrom(error, response);
+      return data;
+    },
+    enabled: enabled && body !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Pins a measured design file version on a ready-made product. Needs `catalog.write`. Rejects with the problem: 409 `product_not_ready_made`, `file_not_design`, `file_not_measured` (with `file_status`), `file_measure_missing` (with `measures` and `category`) or `file_other_customer`. */
 export function useSetDesignFile() {
   const client = useQueryClient();
   return useApiMutation<{ id: string; fileVersionId: string }, Product>(
@@ -610,7 +655,7 @@ export function useOptionRules() {
 
 /**
  * Makes a rule. Needs `catalog.write`. Rejects with the problem: 409 `option_value_retired` (with its `path`),
- * `rule_exists` or `rule_conflict` (both with the existing `rule`), 404 for an unknown value.
+ * `rule_exists` or `rule_conflict` (with the existing `rule` involved), 400 for a target in the value's own group, 404 for an unknown value.
  */
 export function useCreateRule() {
   const client = useQueryClient();

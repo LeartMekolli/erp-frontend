@@ -44,7 +44,7 @@ export async function priceNameplate(page: Page) {
   await openNewOrder(page);
   await pickCustomer(page, "Luna Jewels");
   await pickProduct(page, "Nameplate");
-  await page.getByRole("combobox", { name: "Size" }).selectOption({ label: "M" });
+  await page.getByRole("combobox", { name: "Size" }).selectOption({ label: "Medium" });
   await getPrice(page);
 }
 

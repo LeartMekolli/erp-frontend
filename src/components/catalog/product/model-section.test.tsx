@@ -211,22 +211,24 @@ describe("Upload a new model", () => {
   });
 
   it(
-    "says the model can't be used, and names a measure the category needs that it lacks, never erp-api's message",
+    "says the model can't be used, and names the measures the refusal lists and the category, never erp-api's message",
     async () => {
-      // The measuring finds no surface area; Printed parts needs it. erp-api's 409 carries no code.
+      // erp-api's 409 file_measure_missing carries the missing measures and the category; AMI words them.
       server.use(
-        http.get(`${FAKE_API_URL}/files/:id`, ({ params }) => {
-          const file = fakeState().getFile(String(params.id));
-          if (!("id" in file)) return problemResponse(404, { title: "Not found" });
-          return HttpResponse.json({ ...file, versions: file.versions.map((version) => ({ ...version, measures: version.measures.filter((measure) => measure.type !== "surface_area") })) });
-        }),
-        http.put(`${FAKE_API_URL}/catalog/products/:id/design-file`, () => problemResponse(409, { detail: "The file version lacks the measures the category requires: surface_area" })),
+        http.put(`${FAKE_API_URL}/catalog/products/:id/design-file`, () =>
+          problemResponse(409, {
+            code: "file_measure_missing",
+            detail: "The file version lacks the measures the category requires: surface_area, page_count",
+            measures: ["surface_area", "page_count"],
+            category: { id: "3c111111-0000-4000-8000-000000000002", name: "Printed parts" },
+          }),
+        ),
       );
       await open(DRAFT_PRODUCT_ID);
       await uploadRing();
       await userEvent.click(model().getByRole("button", { name: "Use this file" }));
-      expect(await model().findByText("This model can't be used for Desk tidy. It has no surface area, which Printed parts needs.")).toBeInTheDocument();
-      expect(screen.queryByText(/surface_area/)).not.toBeInTheDocument();
+      expect(await model().findByText("This model can't be used for Desk tidy. It has no surface area or page count, which Printed parts needs.")).toBeInTheDocument();
+      expect(screen.queryByText(/surface_area|page_count|requires/)).not.toBeInTheDocument();
       // The upload stays, so it can be cancelled or tried again.
       expect(model().getByRole("button", { name: "Use this file" })).toBeEnabled();
       expect(model().getByText("desk-tidy.stl")).toBeInTheDocument();
@@ -234,15 +236,34 @@ describe("Upload a new model", () => {
     REAL_UPLOAD_TEST_MS,
   );
 
+  it.each<[string, Record<string, unknown>, string]>([
+    ["file_not_measured", { file_status: "measuring" }, "This model isn't measured yet. Wait until it is, then use it."],
+    ["file_not_measured", { file_status: "failed" }, "This model couldn't be measured, so it can't be used. Upload it again."],
+    ["file_not_design", {}, "That file isn't a design file, so it can't be used as a model."],
+    ["file_other_customer", {}, "This model belongs to a customer, so it can only be used on that customer's own products, not on Desk tidy."],
+    ["product_not_ready_made", {}, "Desk tidy isn't made from a model of its own, so it takes no model."],
+  ])(
+    "words a %s refusal in its own sentence, never erp-api's message",
+    async (code, extra, sentence) => {
+      server.use(http.put(`${FAKE_API_URL}/catalog/products/:id/design-file`, () => problemResponse(409, { code, detail: "erp-api's own English", ...extra })));
+      await open(DRAFT_PRODUCT_ID);
+      await uploadRing();
+      await userEvent.click(model().getByRole("button", { name: "Use this file" }));
+      expect(await model().findByText(sentence)).toBeInTheDocument();
+      expect(screen.queryByText("erp-api's own English")).not.toBeInTheDocument();
+    },
+    REAL_UPLOAD_TEST_MS,
+  );
+
   it(
-    "says only that the model can't be used when AMI doesn't know why",
+    "says only that the model can't be used for a 409 with a code AMI doesn't know",
     async () => {
-      server.use(http.put(`${FAKE_API_URL}/catalog/products/:id/design-file`, () => problemResponse(409, { detail: "The file is not a design file" })));
+      server.use(http.put(`${FAKE_API_URL}/catalog/products/:id/design-file`, () => problemResponse(409, { code: "something_new", detail: "The file is odd" })));
       await open(DRAFT_PRODUCT_ID);
       await uploadRing();
       await userEvent.click(model().getByRole("button", { name: "Use this file" }));
       expect(await model().findByText("This model can't be used for Desk tidy.")).toBeInTheDocument();
-      expect(screen.queryByText("The file is not a design file")).not.toBeInTheDocument();
+      expect(screen.queryByText("The file is odd")).not.toBeInTheDocument();
     },
     REAL_UPLOAD_TEST_MS,
   );

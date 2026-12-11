@@ -1,6 +1,5 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { LoadFailure } from "@/components/data/load-failure";
@@ -8,13 +7,12 @@ import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/error-message";
 import { isApiProblem } from "@/lib/api/problem";
 import type { Product } from "@/lib/api/schema-types";
-import { workflowRefusalText } from "@/lib/catalog/categories";
 import { useCategories, useClearProductWorkflow, useProductWorkflow, useSetProductWorkflow } from "@/lib/catalog/queries";
 import { useOnline } from "@/lib/query/use-online";
-import { useWorkflow } from "@/lib/workflows/queries";
 
 import { WorkflowChange } from "../categories/workflow-change";
 
+import { PricingRefusal, pricingStepsOf } from "./pricing-refusal";
 import { Section } from "./section";
 
 /**
@@ -67,8 +65,9 @@ function UseCategoryWorkflow({ product, ownId }: { product: Product; ownId: stri
     try {
       await clear.mutateAsync(product.id);
     } catch (error) {
-      if (isApiProblem(error) && error.status === 403 && error.code === "pricing_permission_required") {
-        setPriced(Array.isArray(error.steps) ? error.steps.filter((one): one is string => typeof one === "string") : []);
+      const steps = isApiProblem(error) ? pricingStepsOf(error) : null;
+      if (steps !== null) {
+        setPriced(steps);
       } else {
         setProblem(errorMessage(error));
       }
@@ -85,23 +84,15 @@ function UseCategoryWorkflow({ product, ownId }: { product: Product; ownId: stri
           {problem}
         </p>
       )}
-      {priced !== null && <PricingRefusal keys={priced} ownId={ownId} categoryId={product.category_id} />}
+      {priced !== null && <CategoryPricingRefusal keys={priced} ownId={ownId} categoryId={product.category_id} />}
     </>
   );
 }
 
-/** The pricing sentence for a refused Use the category's, with the steps' names once the two workflows have been read. */
-function PricingRefusal({ keys, ownId, categoryId }: { keys: string[]; ownId: string; categoryId: string }) {
+/** The pricing sentence for a refused Use the category's: the product's own workflow against its category's. */
+function CategoryPricingRefusal({ keys, ownId, categoryId }: { keys: string[]; ownId: string; categoryId: string }) {
   const categories = useCategories(true);
+  if (categories.isPending) return null;
   const categoryWorkflowId = categories.data?.find((category) => category.id === categoryId)?.workflow?.id ?? "";
-  const own = useWorkflow(ownId);
-  const theirs = useWorkflow(categoryWorkflowId, categoryWorkflowId !== "");
-  if (categories.isPending || own.isPending || (categoryWorkflowId !== "" && theirs.isPending)) return null;
-  const steps = [...(own.data?.current_version?.steps ?? []), ...(theirs.data?.current_version?.steps ?? [])];
-  return (
-    <p role="alert" className="flex basis-full items-start gap-2 rounded-xl bg-late/10 px-3.5 py-3 text-sm text-late-ink [overflow-wrap:anywhere]">
-      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      {workflowRefusalText(keys, steps)}
-    </p>
-  );
+  return <PricingRefusal keys={keys} fromWorkflowId={ownId} toWorkflowId={categoryWorkflowId} />;
 }
