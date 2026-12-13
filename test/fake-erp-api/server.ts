@@ -5,6 +5,7 @@ import { getResponse } from "msw";
 import { APP_URL } from "../../e2e/urls";
 import type { InvitationEmailStatus, PayoutAccountState } from "../../src/lib/api/schema-types";
 
+import { attachChatSockets } from "./chat-socket";
 import { createHandlers } from "./handlers";
 import { fakeState, resetFakeState } from "./state";
 
@@ -30,6 +31,15 @@ import { fakeState, resetFakeState } from "./state";
  *   invitation emails (`queued`, `no_customer_site` or `failed`).
  * - `POST /__expire-quotes` runs out the hold of every saved quote: placing
  *   one next answers 409 `price_changed` with a new quote at the total × 1.1.
+ * - `POST /__chat/send-as/<userId>/<conversationId>` with `{ body }` has that
+ *   person write a message in the conversation, so everyone reading it gets
+ *   `message.created` and new unread counts over the chat socket.
+ * - `POST /__chat/drop` has the server drop every chat socket, as a restart
+ *   would; the clients reconnect on their own.
+ * - `POST /__chat/end-job/<groupId>` ends the job behind a partner's order
+ *   conversation: it turns read-only (`job_ended`) for that partner.
+ * - The chat socket itself is Socket.IO on this server, namespace `/chat`
+ *   (`chat-socket.ts`); `/__reset` closes its connections.
  * - `GET /fake-provider/onboarding?partner=<partnerId>` stands in for the
  *   payment provider's setup page: the payout account turns ready and the
  *   browser goes back to AMI's `/payout-account?onboarding=done`.
@@ -65,7 +75,7 @@ async function send(res: ServerResponse, response: Response): Promise<void> {
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
-createServer(async (req, res) => {
+const httpServer = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
 
   // erp-api lists AMI's origin in CORS_ORIGINS; the fake allows any origin.
@@ -80,6 +90,28 @@ createServer(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/__reset") {
     resetFakeState();
+    chatSockets.reset();
+    res.writeHead(204).end();
+    return;
+  }
+
+  const sendAs = /^\/__chat\/send-as\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+  if (req.method === "POST" && sendAs) {
+    const { body } = (await (await toRequest(req, url)).json()) as { body?: string };
+    const sent = fakeState().chat.sendAs(decodeURIComponent(sendAs[1]!), decodeURIComponent(sendAs[2]!), { body: body ?? "" });
+    res.writeHead(sent.ok ? 204 : 422).end();
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/__chat/drop") {
+    chatSockets.drop();
+    res.writeHead(204).end();
+    return;
+  }
+
+  const endJob = /^\/__chat\/end-job\/([^/]+)$/.exec(url.pathname);
+  if (req.method === "POST" && endJob) {
+    fakeState().chat.endJob(decodeURIComponent(endJob[1]!));
     res.writeHead(204).end();
     return;
   }
@@ -163,6 +195,9 @@ createServer(async (req, res) => {
     console.error(error);
     res.writeHead(500).end();
   }
-}).listen(port, () => {
+});
+const chatSockets = attachChatSockets(httpServer);
+
+httpServer.listen(port, () => {
   console.log(`Fake erp-api on http://localhost:${port}`);
 });

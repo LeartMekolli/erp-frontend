@@ -6,7 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/app/partner-portal/**", "src/components/partner/**", "src/lib/partner-jobs/**", "src/lib/partner-earnings/**"],
+    files: ["src/app/partner-portal/**", "src/components/partner/**", "src/lib/partner-jobs/**", "src/lib/partner-earnings/**", "src/lib/chat-api/partner.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -39,6 +39,29 @@ const eslintConfig = defineConfig([
             {
               name: "@/lib/auth/permissions",
               message: "Shared production views take what a person may do as props: staff permissions don't apply to partners.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Shared by staff and partners: each area builds its own ChatApi and passes it in.
+    files: ["src/lib/chat/**", "src/components/chat/**"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/lib/api/client",
+              importNames: ["api", "partnerApi"],
+              message: "Shared chat views take a ChatApi: each area builds its own.",
+            },
+            {
+              name: "@/lib/auth/permissions",
+              message: "Shared chat views take a ChatApi: each area builds its own.",
             },
           ],
         },
