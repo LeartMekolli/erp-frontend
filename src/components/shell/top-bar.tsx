@@ -3,6 +3,7 @@
 import { Menu, Plus } from "lucide-react";
 import Link from "next/link";
 
+import { ChatEntry } from "@/components/chat/chat-button";
 import { useMe } from "@/components/session/session-gate";
 import { useCanPlaceOrders } from "@/lib/auth/permissions";
 
@@ -32,6 +33,8 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
           <span className="sr-only">New order</span>
         </Link>
       )}
+      {/* The chat button waits for /me too: until then the provider has no one to connect. */}
+      {me && <ChatEntry />}
       {/* The bell has always waited for /me. */}
       {me && <Bell hrefFor={(entry) => subjectHref(entry, me)} />}
       <UserMenu />

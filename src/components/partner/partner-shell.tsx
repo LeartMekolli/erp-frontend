@@ -4,6 +4,8 @@ import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/shell/app-shell";
+import { ChatProvider } from "@/lib/chat/provider";
+import { usePartnerChatApi } from "@/lib/chat-api/partner";
 
 import { PartnerNoticeLine, PartnerNoticeProvider } from "./notice";
 import { PartnerSidebar } from "./partner-sidebar";
@@ -36,15 +38,20 @@ function Banner() {
 
 /** The partner frame: the shared shell with the partner's sidebar and top bar. */
 export function PartnerShell({ children }: { children: ReactNode }) {
+  const { partnerId } = useWorkshop();
+  const chatApi = usePartnerChatApi(partnerId);
   return (
     <PartnerNoticeProvider>
-      <AppShell
-        sidebar={(props) => <PartnerSidebar {...props} />}
-        topBar={(onOpenMenu) => <PartnerTopBar onOpenMenu={onOpenMenu} />}
-        banner={<Banner />}
-      >
-        {children}
-      </AppShell>
+      {/* Keyed by workshop: switching closes the old socket and opens one for the new, with its own cache scope. */}
+      <ChatProvider key={partnerId} api={chatApi}>
+        <AppShell
+          sidebar={(props) => <PartnerSidebar {...props} />}
+          topBar={(onOpenMenu) => <PartnerTopBar onOpenMenu={onOpenMenu} />}
+          banner={<Banner />}
+        >
+          {children}
+        </AppShell>
+      </ChatProvider>
     </PartnerNoticeProvider>
   );
 }
