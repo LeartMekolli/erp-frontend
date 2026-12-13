@@ -31,6 +31,7 @@ export const APP_ROUTES: readonly string[] = [
   "reports",
   "settings",
   "help",
+  "chat",
   "_next",
   "favicon.ico",
 ];
@@ -43,8 +44,9 @@ export const WORKSPACE_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
  * (`modules/notifications/web-links.ts`: `webLink` builds `/accept-invitation`
  * and `/reset-password`, `partnerPortalLink` builds `/partner-portal/:id/...`).
  * Order and billing links in emails go to the customer site, never to AMI.
+ * Chat notices link to `/chat/:id` for staff (`web-links.ts` `chatLink`), so `/demo/chat/:id` is a destination.
  */
-export const EMAIL_DESTINATIONS: readonly string[] = ["accept-invitation", "reset-password", "partner-portal"];
+export const EMAIL_DESTINATIONS: readonly string[] = ["accept-invitation", "reset-password", "partner-portal", "chat"];
 
 /**
  * erp-api builds links as `<WEB_URL>/{tenant}/...` when there are no
