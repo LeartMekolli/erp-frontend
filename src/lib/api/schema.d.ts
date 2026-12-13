@@ -7476,6 +7476,1914 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's conversations, most recently active first, a page at a time.
+         * @description Staff list their direct conversations, their groups and the order conversations they follow; partner and customer people list every conversation they may read. `kind=order` is any of the three order kinds. `archived` defaults to `false`: archived conversations are left out. `unanswered=true` is the inbox of customer and partner conversations waiting for staff, followed or not, and needs `chat.inbox` (else 403). `need_you=true` keeps the conversations with an unread mention of the caller and, for staff, the unanswered customer and partner ones in the list. `unread=true` keeps those whose last main timeline holds a message of somebody else's after what the caller has read (`unread_count` above 0). `q` searches titles and people, and for staff customer names and order numbers, for partners and customers product names.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ConversationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One conversation as the caller sees it.
+         * @description A partner's view has `order: null` and never an order number; `jobs` says what the conversation is about. A group the caller left is still readable, with `read_only_reason: left_group`. A conversation the caller may not read is a 404.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ConversationsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people the caller may start a direct conversation with, a page at a time.
+         * @description Staff may write to every active staff member and partner person. A partner person may write to the staff who have written in a conversation of theirs. Customer people have none.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ConversationsController_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the direct conversation with a person, or get the one that exists.
+         * @description There is one per pair, whoever asks first: an existing one is a 200, a new one a 201. A person who is not in `GET /chat/people` is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_direct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a group of staff, with a title.
+         * @description The caller is a member and the creator. `member_ids` are other active staff members, 1 to 100; anyone else is a 400. Writes the `group_created` line.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_createGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a group.
+         * @description Any current member. Writes a `renamed` line with the old and the new title.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        patch: operations["ConversationsController_rename"];
+        trace?: never;
+    };
+    "/chat/groups/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add staff to a group.
+         * @description Any current member. Writes a `member_added` line per person who was not in the group; people already in it are skipped. Someone who left, or was removed, may be added again.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_addMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/groups/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from a group.
+         * @description The group's creator, or anyone holding `chat.moderate`; another member is a 403. The removed person loses the group altogether: it is a 404 for them afterwards. Writes a `member_removed` line.
+         *
+         *     Access: any signed-in user.
+         */
+        delete: operations["ConversationsController_removeMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/groups/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a group.
+         * @description Writes a `member_left` line. The caller keeps reading the group up to now, read-only. The last member to leave closes the group.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Follow an order conversation, so it shows in the caller's list.
+         * @description Staff only, on order conversations; any other conversation is a 400.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_follow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/unfollow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop following an order conversation.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_unfollow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute a conversation until a time, or unmute it with `until: null`.
+         * @description Only the caller is affected. For a mute with no end, send a date far ahead.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_mute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a conversation for the caller.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived conversation back to the caller's list.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ConversationsController_unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An order's conversations as the caller sees them: team first, then customer, then the partners by name.
+         * @description Every conversation of the order, followed or not. `following` says which the caller follows.
+         *
+         *     Access: permission `order.read`.
+         */
+        get: operations["OrderConversationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the messages the caller can read.
+         * @description Words in `q` (1 to 200 characters) must all appear in the text of a message, matched whole and without regard to case. Newest first, a page at a time. Deleted messages and system lines are never found, and neither is anything in a conversation the caller may not read or, for a group they left, said after they left. Narrow with `conversation_id`, `author_id`, `order_id` (the order of an order conversation; a partner has no order id, so their result is empty), `from` and `to` (inclusive date-times) and `has` (`file`, `mention` or `pin`, as in history). Each hit has the message, its conversation, and a `snippet` with the matches between `<<` and `>>`. A partner's hits carry `<#order>` for an order token and no references, in the snippet too.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessagesController_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of a conversation's messages, newest first unless `after` or `around` is given.
+         * @description The main timeline only: thread replies are read through the thread route. By default and with `before` (a message id) the page runs newest first and `next_cursor` goes further back; `after` runs oldest first from that id and `next_cursor` goes forward; `around` returns `limit / 2` messages either side of that one, itself included, oldest first, with no `next_cursor` and no `cursor` (a 404 when it is not in the main timeline of this conversation, a 400 with a cursor). At most one of `before`, `after` and `around`. `has` keeps messages with files, mentioning the caller or `@everyone`, or pinned. A deleted message stays as a placeholder with `deleted_at`. Someone who left a group reads only what was said before they left. `first_unread_message_id` is the first message after the caller's read pointer that is not theirs (null when all is read), whatever the page. A partner's messages carry `<#order>` for an order token and no references. A conversation the caller may not read is a 404.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessagesController_history"];
+        put?: never;
+        /**
+         * Send a message to a conversation.
+         * @description The body is 1 to 4000 characters after trimming, or empty with at least one attachment (at most 10 uploaded file versions, a missing or not yet uploaded one is a 404 on `attachments.N`). Tokens in the body: `<@user-uuid>` (the person must be able to read the conversation), `<!everyone>` (not in a direct conversation) and `<#order:order-uuid>` (an order the author can read); a bad token is a 400 on `body` naming it. `thread_root_id` makes a thread reply: the root must be a main-timeline message, so a reply to a reply is a 400. `reply_to_message_id` quotes a message of the same conversation, and inside a thread one of that thread. With `client_message_id`, a second send by the same author returns the first message with a 200 and sends nothing again. A new message is a 201. More than 30 messages in 10 seconds is a 429. A conversation the caller may read but not write is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["MessagesController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread: its root message and the replies, oldest first, a page at a time.
+         * @description The first page starts with the root, then up to `limit` replies; later pages hold replies only. A message that is not a main-timeline message is a 404, like one the caller may not read.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessagesController_thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message.
+         * @description The author, or staff holding `chat.moderate` in a group or an order conversation (in a direct conversation anyone else is a 403). The row stays as a placeholder with `deleted_at`: its text, files, mentions, reactions, pin and saves are removed. Deleting a deleted message is a 204 too.
+         *
+         *     Access: any signed-in user.
+         */
+        delete: operations["MessagesController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a message's text.
+         * @description The author only (another reader is a 403), while the message is not deleted (409 `message_deleted`). Files cannot change. Mentions follow the new text; only a mention the old text did not have is notified. Sets `edited_at`. The same text is a no-op that changes nothing.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        patch: operations["MessagesController_edit"];
+        trace?: never;
+    };
+    "/chat/messages/{id}/attachments/{fileVersionId}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived download link for a message's attachment.
+         * @description Access: any signed-in user.
+         */
+        get: operations["MessagesController_url"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description The path holds the emoji, URL-encoded: one grapheme (a flag or a family counts as one) of at most 16 bytes, anything else is a 400. The same person and emoji twice is one reaction, and the repeat sends nothing. Everyone who reads the conversation gets `reaction.changed` with every group and all its `user_ids`. Reacting is a write: a conversation the caller may read but not write is a 409 `conversation_read_only`. A deleted message is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        put: operations["MessageExtrasController_react"];
+        post?: never;
+        /**
+         * Take back the own reaction with an emoji.
+         * @description A no-op when the caller has no such reaction. Sends `reaction.changed` when one was removed. Like reacting, it is a write.
+         *
+         *     Access: any signed-in user.
+         */
+        delete: operations["MessageExtrasController_unreact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who reacted to a message, by emoji.
+         * @description Every reacting person, where the message itself lists at most 10 `user_ids` per emoji. Emoji come in the order they first appeared.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessageExtrasController_reactors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin a message to its conversation.
+         * @description For people who may write in the conversation: a read-only one is a 409 `conversation_read_only`. A conversation holds at most 50 pins, and the 51st is a 409 `pin_limit`. Pinning a pinned message is a no-op. Everyone who reads the conversation gets `pin.changed`. A deleted message is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["MessageExtrasController_pin"];
+        /**
+         * Unpin a message.
+         * @description For people who may write in the conversation. A no-op when the message is not pinned. Sends `pin.changed` when it was.
+         *
+         *     Access: any signed-in user.
+         */
+        delete: operations["MessageExtrasController_unpin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation's pinned messages, newest pin first.
+         * @description Someone who left a group sees only pins of messages from before they left. A conversation the caller may not read is a 404.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessageExtrasController_pins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a message for later.
+         * @description Private to the caller, and a read is enough. Saving a saved message is a no-op. A deleted message is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        put: operations["MessageExtrasController_save"];
+        post?: never;
+        /**
+         * Remove a message from the saved ones.
+         * @description A no-op when it is not saved.
+         *
+         *     Access: any signed-in user.
+         */
+        delete: operations["MessageExtrasController_unsave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's saved messages, newest save first.
+         * @description Only messages the caller can still read: one from a conversation they lost access to, from after they left a group, or one that was deleted is not listed (it comes back if access does).
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["MessageExtrasController_saved"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation read up to a message.
+         * @description Moves the caller's read pointer forward to `message_id`, a main-timeline message of the conversation (a thread reply or a message of another conversation is a 404). The same or an older message is a no-op that sends nothing. Everyone who reads the conversation gets `read.updated`, and the caller gets `unread.changed`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ReadStateController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/conversations/{id}/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation unread from a message.
+         * @description Puts the caller's read pointer on the main-timeline message just before `message_id` (or on nothing when it is the first), so that message and everything after it counts as unread again. The caller gets `unread.changed`, and the readers get `read.updated` when the pointer lands on a message.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ReadStateController_unread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/thread/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a thread read up to a reply.
+         * @description Moves the caller's pointer in the thread forward to `message_id`, a reply of this thread. The same or an older reply is a no-op. Reading does not make the caller follow the thread. Only the caller gets `unread.changed`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: any signed-in user.
+         */
+        post: operations["ReadStateController_threadRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/messages/{id}/seen-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has seen a message.
+         * @description The people who read this conversation (this thread, for a reply) and whose pointer is at or past the message, the author left out, by name. A deleted message has none. A message the caller cannot read is a 404.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ReadStateController_seenBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's unread totals.
+         * @description Over the conversations the caller lists. `conversations` and `messages` count the unread main-timeline messages of others, and `threads` the unread replies in followed threads, skipping muted and archived conversations. `mentions` counts unread mentions (direct or `@everyone`) in main timelines and threads, muted conversations included. `unanswered` is the inbox of customer and partner rooms waiting for staff (0 without `chat.inbox`) and `waiting` the ones the caller follows (staff only). The same numbers arrive as `unread.changed`.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ReadStateController_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads the caller follows, the newest reply first.
+         * @description A thread is followed by whoever started it, wrote in it or was mentioned in it, in the conversations the caller lists. Each item has the root, its conversation, the two latest replies (oldest first) and the caller's unread replies. `unread=true` keeps the threads with unread replies.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ReadStateController_threads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages that mention the caller, newest first.
+         * @description Messages that name the caller or `@everyone` in the conversations the caller lists, thread replies included. `unread` is whether the message is after the caller's pointer for its timeline (the conversation, or its thread); `unread=true` keeps those.
+         *
+         *     Access: any signed-in user.
+         */
+        get: operations["ReadStateController_mentions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The partner person's conversations, most recently active first, a page at a time.
+         * @description The `order_partner` conversation of every job the partner holds or held, and the direct conversations with staff. `kind=order` keeps the job conversations. `archived` defaults to `false`. `need_you=true` keeps the conversations with an unread mention of the caller. A partner never receives an order number or id: an order token in a text reads `<#order>`, `references` is empty, and a conversation has `order: null` and `jobs` instead.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One conversation as the partner person sees it.
+         * @description A conversation the caller may not read is a 404. A partner never receives an order number or id: an order token in a text reads `<#order>`, `references` is empty, and a conversation has `order: null` and `jobs` instead.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The staff the partner person may start a direct conversation with, a page at a time.
+         * @description Staff who have written in a conversation of the partner.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/direct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the direct conversation with a staff member, or get the one that exists.
+         * @description An existing one is a 200, a new one a 201. A person who is not in `GET .../chat/people` is a 404.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_direct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute a conversation until a time, or unmute it with `until: null`.
+         * @description Only the caller is affected.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_mute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a conversation for the caller.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived conversation back to the caller's list.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the messages the partner person can read.
+         * @description As `GET /chat/search`. A partner has no order id, so `order_id` gives an empty result, and hits carry `<#order>` and no references.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of a conversation's messages, newest first unless `after` or `around` is given.
+         * @description The same query and page as `GET /chat/conversations/:id/messages`. A partner never receives an order number or id: an order token in a text reads `<#order>`, `references` is empty, and a conversation has `order: null` and `jobs` instead. A conversation the caller may not read is a 404.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_history"];
+        put?: never;
+        /**
+         * Send a message to a conversation.
+         * @description As `POST /chat/conversations/:id/messages`. Attachments are file versions uploaded through the partner files routes. A job conversation the partner no longer holds as accepted is read-only (409 `conversation_read_only`).
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread: its root message and the replies, oldest first, a page at a time.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an own message.
+         * @description The row stays as a placeholder with `deleted_at`. Deleting a deleted message is a 204 too. Another person's message is a 403.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        delete: operations["PartnerChatController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a message's text.
+         * @description The author only, while the message is not deleted.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        patch: operations["PartnerChatController_edit"];
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/attachments/{fileVersionId}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived download link for a message's attachment.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_url"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation read up to a message.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation unread from a message.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_unread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/thread/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a thread read up to a reply.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_threadRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/seen-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has seen a message.
+         * @description The people who read this conversation and whose pointer is at or past the message, the author left out, by name.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_seenBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's unread totals.
+         * @description `unanswered` and `waiting` are always 0 for a partner person.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads the caller follows, the newest reply first.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_threads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages that mention the caller, newest first.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_mentions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description One grapheme of at most 16 bytes, URL-encoded in the path. A read-only conversation is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        put: operations["PartnerChatController_react"];
+        post?: never;
+        /**
+         * Take back the own reaction with an emoji.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        delete: operations["PartnerChatController_unreact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who reacted to a message, by emoji.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_reactors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin a message to its conversation.
+         * @description At most 50 pins per conversation (409 `pin_limit`); a read-only conversation is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        post: operations["PartnerChatController_pin"];
+        /**
+         * Unpin a message.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        delete: operations["PartnerChatController_unpin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/conversations/{id}/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation's pinned messages, newest pin first.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_pins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/messages/{id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a message for later.
+         * @description Private to the caller.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        put: operations["PartnerChatController_save"];
+        post?: never;
+        /**
+         * Remove a message from the saved ones.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        delete: operations["PartnerChatController_unsave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/chat/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's saved messages, newest save first.
+         * @description Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerChatController_saved"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-portal/partners/{partnerId}/jobs/{groupId}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The conversation about a job's order with the workspace.
+         * @description The `order_partner` conversation of the order the job belongs to. A job the partner was only offered, never accepted, has none: a 404, like a job that is not the partner's. A partner never receives an order number or id: an order token in a text reads `<#order>`, `references` is empty, and a conversation has `order: null` and `jobs` instead.
+         *
+         *     Access: a person acting for the partner, at least `member`, also while the partner is suspended.
+         */
+        get: operations["PartnerJobConversationController_conversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The customer person's conversations, most recently active first, a page at a time.
+         * @description The `order_customer` conversation of each of the customer's orders. `archived` defaults to `false`. `need_you=true` keeps the conversations with an unread mention of the caller. A conversation has `order: { id, number }` and no partner.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One conversation as the customer person sees it.
+         * @description A conversation the caller may not read is a 404.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute a conversation until a time, or unmute it with `until: null`.
+         * @description Only the caller is affected.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_mute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a conversation for the caller.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived conversation back to the caller's list.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the messages the customer person can read.
+         * @description As `GET /chat/search`.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of a conversation's messages, newest first unless `after` or `around` is given.
+         * @description The same query and page as `GET /chat/conversations/:id/messages`. A conversation the caller may not read is a 404.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_history"];
+        put?: never;
+        /**
+         * Send a message to a conversation.
+         * @description As `POST /chat/conversations/:id/messages`. Attachments are file versions uploaded through the customer files routes. A conversation the caller may read but not write is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `buyer`.
+         */
+        post: operations["PortalChatController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread: its root message and the replies, oldest first, a page at a time.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an own message.
+         * @description The row stays as a placeholder with `deleted_at`. Deleting a deleted message is a 204 too. Another person's message is a 403.
+         *
+         *     Access: a person acting for the customer, at least `buyer`.
+         */
+        delete: operations["PortalChatController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a message's text.
+         * @description The author only, while the message is not deleted.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `buyer`.
+         */
+        patch: operations["PortalChatController_edit"];
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/attachments/{fileVersionId}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A short-lived download link for a message's attachment.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_url"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation read up to a message.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a conversation unread from a message.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_unread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/thread/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a thread read up to a reply.
+         * @description Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        post: operations["PortalChatController_threadRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/seen-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has seen a message.
+         * @description The people who read this conversation and whose pointer is at or past the message, the author left out, by name.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_seenBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's unread totals.
+         * @description `unanswered` and `waiting` are always 0 for a customer person.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_totals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads the caller follows, the newest reply first.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_threads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/mentions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The messages that mention the caller, newest first.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_mentions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * React to a message with an emoji.
+         * @description One grapheme of at most 16 bytes, URL-encoded in the path. A read-only conversation is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `buyer`.
+         */
+        put: operations["PortalChatController_react"];
+        post?: never;
+        /**
+         * Take back the own reaction with an emoji.
+         * @description Access: a person acting for the customer, at least `buyer`.
+         */
+        delete: operations["PortalChatController_unreact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who reacted to a message, by emoji.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_reactors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin a message to its conversation.
+         * @description At most 50 pins per conversation (409 `pin_limit`); a read-only conversation is a 409 `conversation_read_only`.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `buyer`.
+         */
+        post: operations["PortalChatController_pin"];
+        /**
+         * Unpin a message.
+         * @description Access: a person acting for the customer, at least `buyer`.
+         */
+        delete: operations["PortalChatController_unpin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/conversations/{id}/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A conversation's pinned messages, newest pin first.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_pins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/messages/{id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a message for later.
+         * @description Private to the caller.
+         *
+         *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
+         *
+         *     Access: a person acting for the customer, at least `viewer`.
+         */
+        put: operations["PortalChatController_save"];
+        post?: never;
+        /**
+         * Remove a message from the saved ones.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        delete: operations["PortalChatController_unsave"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/customers/{customerId}/chat/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's saved messages, newest save first.
+         * @description Access: a person acting for the customer, at least `viewer`.
+         */
+        get: operations["PortalChatController_saved"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7501,6 +9409,1011 @@ export interface components {
             code?: string;
         } & {
             [key: string]: unknown;
+        };
+        ChatEvent: {
+            /** @enum {string} */
+            type: "message.created";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "message.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "message.deleted";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "reaction.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                message_id: string;
+                reactions: {
+                    emoji: string;
+                    count: number;
+                    user_ids: string[];
+                }[];
+            };
+        } | {
+            /** @enum {string} */
+            type: "pin.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                message_id: string;
+                pinned: boolean;
+            };
+        } | {
+            /** @enum {string} */
+            type: "read.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                /** Format: uuid */
+                last_read_message_id: string;
+            };
+        } | {
+            /** @enum {string} */
+            type: "conversation.created";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                conversation: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                    title: string | null;
+                    order: {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                    } | null;
+                    partner: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    customer: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    jobs: {
+                        /** Format: uuid */
+                        group_id: string;
+                        product: {
+                            name: string;
+                        } | null;
+                        quantity: number;
+                    }[] | null;
+                    participants: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    other_person: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    members: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    last_message: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                        has_attachments: boolean;
+                        created_at: string;
+                    } | null;
+                    unread_count: number;
+                    mention_count: number;
+                    following: boolean | null;
+                    muted_until: string | null;
+                    archived: boolean;
+                    read_only: boolean;
+                    /** @enum {string|null} */
+                    read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    unanswered: boolean;
+                    last_activity_at: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "conversation.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                conversation: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                    title: string | null;
+                    order: {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                    } | null;
+                    partner: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    customer: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    jobs: {
+                        /** Format: uuid */
+                        group_id: string;
+                        product: {
+                            name: string;
+                        } | null;
+                        quantity: number;
+                    }[] | null;
+                    participants: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    other_person: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    members: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    last_message: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                        has_attachments: boolean;
+                        created_at: string;
+                    } | null;
+                    unread_count: number;
+                    mention_count: number;
+                    following: boolean | null;
+                    muted_until: string | null;
+                    archived: boolean;
+                    read_only: boolean;
+                    /** @enum {string|null} */
+                    read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    unanswered: boolean;
+                    last_activity_at: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "conversation.removed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: Record<string, never>;
+        } | {
+            /** @enum {string} */
+            type: "unread.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                totals: {
+                    conversations: number;
+                    messages: number;
+                    mentions: number;
+                    threads: number;
+                    unanswered: number;
+                    waiting: number;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            type: "typing";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                name: string;
+                expires_in_ms: number;
+            };
+        } | {
+            /** @enum {string} */
+            type: "presence";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                online: boolean;
+                last_seen_at: string | null;
+            };
+        };
+        ChatMessageCreatedEvent: {
+            /** @enum {string} */
+            type: "message.created";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        };
+        ChatMessageUpdatedEvent: {
+            /** @enum {string} */
+            type: "message.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        };
+        ChatMessageDeletedEvent: {
+            /** @enum {string} */
+            type: "message.deleted";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                message: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    conversation_id: string;
+                    /** @enum {string} */
+                    kind: "user" | "system";
+                    author: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    body: string;
+                    mentions: {
+                        /** Format: uuid */
+                        user_id: string;
+                        name: string;
+                    }[];
+                    mentions_everyone: boolean;
+                    references: {
+                        /** @enum {string} */
+                        type: "order";
+                        /** Format: uuid */
+                        id: string;
+                        number: number | null;
+                    }[];
+                    attachments: {
+                        /** Format: uuid */
+                        file_version_id: string;
+                        name: string;
+                        content_type: string;
+                        size: number;
+                    }[];
+                    reply_to: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                    } | null;
+                    /** Format: uuid */
+                    thread_root_id: string | null;
+                    thread: {
+                        reply_count: number;
+                        last_reply_at: string | null;
+                        participant_ids: string[];
+                        unread_count: number;
+                    } | null;
+                    reactions: {
+                        emoji: string;
+                        count: number;
+                        mine: boolean;
+                        user_ids: string[];
+                    }[];
+                    pinned: boolean;
+                    saved: boolean;
+                    seen_count: number;
+                    system: {
+                        /** @enum {string} */
+                        event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                        actor_name: string | null;
+                        subject_name: string | null;
+                        old_title: string | null;
+                        new_title: string | null;
+                    } | null;
+                    client_message_id: string | null;
+                    edited_at: string | null;
+                    deleted_at: string | null;
+                    created_at: string;
+                };
+            };
+        };
+        ChatReactionChangedEvent: {
+            /** @enum {string} */
+            type: "reaction.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                message_id: string;
+                reactions: {
+                    emoji: string;
+                    count: number;
+                    user_ids: string[];
+                }[];
+            };
+        };
+        ChatPinChangedEvent: {
+            /** @enum {string} */
+            type: "pin.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                message_id: string;
+                pinned: boolean;
+            };
+        };
+        ChatReadUpdatedEvent: {
+            /** @enum {string} */
+            type: "read.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                /** Format: uuid */
+                last_read_message_id: string;
+            };
+        };
+        ChatConversationCreatedEvent: {
+            /** @enum {string} */
+            type: "conversation.created";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                conversation: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                    title: string | null;
+                    order: {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                    } | null;
+                    partner: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    customer: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    jobs: {
+                        /** Format: uuid */
+                        group_id: string;
+                        product: {
+                            name: string;
+                        } | null;
+                        quantity: number;
+                    }[] | null;
+                    participants: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    other_person: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    members: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    last_message: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                        has_attachments: boolean;
+                        created_at: string;
+                    } | null;
+                    unread_count: number;
+                    mention_count: number;
+                    following: boolean | null;
+                    muted_until: string | null;
+                    archived: boolean;
+                    read_only: boolean;
+                    /** @enum {string|null} */
+                    read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    unanswered: boolean;
+                    last_activity_at: string;
+                };
+            };
+        };
+        ChatConversationUpdatedEvent: {
+            /** @enum {string} */
+            type: "conversation.updated";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                conversation: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                    title: string | null;
+                    order: {
+                        /** Format: uuid */
+                        id: string;
+                        number: number;
+                    } | null;
+                    partner: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    customer: {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    } | null;
+                    jobs: {
+                        /** Format: uuid */
+                        group_id: string;
+                        product: {
+                            name: string;
+                        } | null;
+                        quantity: number;
+                    }[] | null;
+                    participants: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    other_person: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    } | null;
+                    members: {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                    last_message: {
+                        /** Format: uuid */
+                        id: string;
+                        author_name: string | null;
+                        preview: string;
+                        deleted: boolean;
+                        has_attachments: boolean;
+                        created_at: string;
+                    } | null;
+                    unread_count: number;
+                    mention_count: number;
+                    following: boolean | null;
+                    muted_until: string | null;
+                    archived: boolean;
+                    read_only: boolean;
+                    /** @enum {string|null} */
+                    read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    unanswered: boolean;
+                    last_activity_at: string;
+                };
+            };
+        };
+        ChatConversationRemovedEvent: {
+            /** @enum {string} */
+            type: "conversation.removed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: Record<string, never>;
+        };
+        ChatUnreadChangedEvent: {
+            /** @enum {string} */
+            type: "unread.changed";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                totals: {
+                    conversations: number;
+                    messages: number;
+                    mentions: number;
+                    threads: number;
+                    unanswered: number;
+                    waiting: number;
+                };
+            };
+        };
+        ChatTypingEvent: {
+            /** @enum {string} */
+            type: "typing";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                name: string;
+                expires_in_ms: number;
+            };
+        };
+        ChatPresenceEvent: {
+            /** @enum {string} */
+            type: "presence";
+            /** Format: uuid */
+            conversation_id: string | null;
+            data: {
+                /** Format: uuid */
+                user_id: string;
+                online: boolean;
+                last_seen_at: string | null;
+            };
         };
     };
     responses: never;
@@ -8260,6 +11173,12 @@ export interface operations {
                                 id: string;
                                 /** Format: uuid */
                                 partner_id: string;
+                            } | null;
+                            chat: {
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** Format: uuid */
+                                message_id: string;
                             } | null;
                             title: string;
                             body: string;
@@ -36209,7 +39128,7 @@ export interface operations {
                             is_system: boolean;
                         }[];
                         is_owner: boolean;
-                        permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
+                        permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write" | "chat.moderate" | "chat.inbox")[];
                         memberships: {
                             organisation_type: string;
                             organisation_id: string;
@@ -36289,7 +39208,7 @@ export interface operations {
                             is_system: boolean;
                         }[];
                         is_owner: boolean;
-                        permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
+                        permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write" | "chat.moderate" | "chat.inbox")[];
                         memberships: {
                             organisation_type: string;
                             organisation_id: string;
@@ -36651,7 +39570,7 @@ export interface operations {
             content: {
                 "application/json": {
                     name: string;
-                    permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
+                    permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write" | "chat.moderate" | "chat.inbox")[];
                 };
             };
         };
@@ -36725,7 +39644,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write")[];
+                    permissions: ("settings.read" | "settings.write" | "user.read" | "user.invite" | "user.deactivate" | "role.read" | "role.write" | "role.assign" | "template.read" | "template.write" | "file.read" | "file.write" | "catalog.read" | "catalog.write" | "material.price.override" | "pricing.read" | "pricing.write" | "quote.create" | "customer.read" | "customer.write" | "workflow.read" | "workflow.write" | "workflow.move" | "partner.read" | "partner.write" | "partner.assign" | "order.read" | "order.write" | "order.ship" | "payment.read" | "payment.setup" | "payment.write" | "payment.refund" | "payment.payout" | "plan.write" | "credit.grant" | "report.read" | "report.export" | "ai.use" | "knowledge.write" | "chat.moderate" | "chat.inbox")[];
                 };
             };
         };
@@ -46649,6 +49568,12107 @@ export interface operations {
             };
             /** @description Conflict with the current state */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                kind?: "direct" | "group" | "order";
+                order_id?: string;
+                unread?: "true" | "false";
+                archived?: "true" | "false";
+                unanswered?: "true" | "false";
+                need_you?: "true" | "false";
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                            title: string | null;
+                            order: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                            } | null;
+                            partner: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            jobs: {
+                                /** Format: uuid */
+                                group_id: string;
+                                product: {
+                                    name: string;
+                                } | null;
+                                quantity: number;
+                            }[] | null;
+                            participants: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            other_person: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            members: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            last_message: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                                has_attachments: boolean;
+                                created_at: string;
+                            } | null;
+                            unread_count: number;
+                            mention_count: number;
+                            following: boolean | null;
+                            muted_until: string | null;
+                            archived: boolean;
+                            read_only: boolean;
+                            /** @enum {string|null} */
+                            read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                            unanswered: boolean;
+                            last_activity_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_people: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_direct: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_createGroup: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                    member_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_rename: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_addMembers: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    user_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_leave: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_follow: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_unfollow: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_mute: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ConversationsController_unarchive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    OrderConversationsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_find: {
+        parameters: {
+            query: {
+                limit?: number;
+                cursor?: string;
+                q: string;
+                conversation_id?: string;
+                author_id?: string;
+                order_id?: string;
+                from?: string;
+                to?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            snippet: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_history: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                before?: string;
+                after?: string;
+                around?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                        /** Format: uuid */
+                        first_unread_message_id: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_send: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    attachments?: string[];
+                    /** Format: uuid */
+                    reply_to_message_id?: string;
+                    /** Format: uuid */
+                    thread_root_id?: string;
+                    /** Format: uuid */
+                    client_message_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_thread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_edit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessagesController_url: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileVersionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expires_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_react: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_unreact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_reactors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        emoji: string;
+                        people: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_pin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_unpin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_pins: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_unsave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    MessageExtrasController_saved: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_read: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_unread: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_threadRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_seenBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_totals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: number;
+                        messages: number;
+                        mentions: number;
+                        threads: number;
+                        unanswered: number;
+                        waiting: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_threads: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            root: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            latest_replies: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            }[];
+                            unread_count: number;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ReadStateController_mentions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            unread: boolean;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                kind?: "direct" | "group" | "order";
+                unread?: "true" | "false";
+                archived?: "true" | "false";
+                need_you?: "true" | "false";
+                q?: string;
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                            title: string | null;
+                            order: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                            } | null;
+                            partner: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            jobs: {
+                                /** Format: uuid */
+                                group_id: string;
+                                product: {
+                                    name: string;
+                                } | null;
+                                quantity: number;
+                            }[] | null;
+                            participants: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            other_person: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            members: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            last_message: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                                has_attachments: boolean;
+                                created_at: string;
+                            } | null;
+                            unread_count: number;
+                            mention_count: number;
+                            following: boolean | null;
+                            muted_until: string | null;
+                            archived: boolean;
+                            read_only: boolean;
+                            /** @enum {string|null} */
+                            read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                            unanswered: boolean;
+                            last_activity_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_people: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_direct: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_mute: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_unarchive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_find: {
+        parameters: {
+            query: {
+                limit?: number;
+                cursor?: string;
+                q: string;
+                conversation_id?: string;
+                author_id?: string;
+                order_id?: string;
+                from?: string;
+                to?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            snippet: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_history: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                before?: string;
+                after?: string;
+                around?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                        /** Format: uuid */
+                        first_unread_message_id: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_send: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    attachments?: string[];
+                    /** Format: uuid */
+                    reply_to_message_id?: string;
+                    /** Format: uuid */
+                    thread_root_id?: string;
+                    /** Format: uuid */
+                    client_message_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_thread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_edit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_url: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileVersionId: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expires_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_read: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_unread: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_threadRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_seenBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_totals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: number;
+                        messages: number;
+                        mentions: number;
+                        threads: number;
+                        unanswered: number;
+                        waiting: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_threads: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            root: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            latest_replies: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            }[];
+                            unread_count: number;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_mentions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            unread: boolean;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_react: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                emoji: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_unreact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                emoji: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_reactors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        emoji: string;
+                        people: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_pin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_unpin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_pins: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_unsave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerChatController_saved: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PartnerJobConversationController_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: string;
+                partnerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                kind?: "direct" | "group" | "order";
+                order_id?: string;
+                unread?: "true" | "false";
+                archived?: "true" | "false";
+                need_you?: "true" | "false";
+                q?: string;
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                            title: string | null;
+                            order: {
+                                /** Format: uuid */
+                                id: string;
+                                number: number;
+                            } | null;
+                            partner: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            customer: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                            } | null;
+                            jobs: {
+                                /** Format: uuid */
+                                group_id: string;
+                                product: {
+                                    name: string;
+                                } | null;
+                                quantity: number;
+                            }[] | null;
+                            participants: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            other_person: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            members: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            }[];
+                            last_message: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                                has_attachments: boolean;
+                                created_at: string;
+                            } | null;
+                            unread_count: number;
+                            mention_count: number;
+                            following: boolean | null;
+                            muted_until: string | null;
+                            archived: boolean;
+                            read_only: boolean;
+                            /** @enum {string|null} */
+                            read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                            unanswered: boolean;
+                            last_activity_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_mute: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_archive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_unarchive: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                        title: string | null;
+                        order: {
+                            /** Format: uuid */
+                            id: string;
+                            number: number;
+                        } | null;
+                        partner: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        customer: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                        } | null;
+                        jobs: {
+                            /** Format: uuid */
+                            group_id: string;
+                            product: {
+                                name: string;
+                            } | null;
+                            quantity: number;
+                        }[] | null;
+                        participants: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        other_person: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        members: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                        last_message: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                            has_attachments: boolean;
+                            created_at: string;
+                        } | null;
+                        unread_count: number;
+                        mention_count: number;
+                        following: boolean | null;
+                        muted_until: string | null;
+                        archived: boolean;
+                        read_only: boolean;
+                        /** @enum {string|null} */
+                        read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                        unanswered: boolean;
+                        last_activity_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_find: {
+        parameters: {
+            query: {
+                limit?: number;
+                cursor?: string;
+                q: string;
+                conversation_id?: string;
+                author_id?: string;
+                order_id?: string;
+                from?: string;
+                to?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            snippet: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_history: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                before?: string;
+                after?: string;
+                around?: string;
+                has?: "file" | "mention" | "pin";
+            };
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                        /** Format: uuid */
+                        first_unread_message_id: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_send: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                    attachments?: string[];
+                    /** Format: uuid */
+                    reply_to_message_id?: string;
+                    /** Format: uuid */
+                    thread_root_id?: string;
+                    /** Format: uuid */
+                    client_message_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_thread: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_edit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        conversation_id: string;
+                        /** @enum {string} */
+                        kind: "user" | "system";
+                        author: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        } | null;
+                        body: string;
+                        mentions: {
+                            /** Format: uuid */
+                            user_id: string;
+                            name: string;
+                        }[];
+                        mentions_everyone: boolean;
+                        references: {
+                            /** @enum {string} */
+                            type: "order";
+                            /** Format: uuid */
+                            id: string;
+                            number: number | null;
+                        }[];
+                        attachments: {
+                            /** Format: uuid */
+                            file_version_id: string;
+                            name: string;
+                            content_type: string;
+                            size: number;
+                        }[];
+                        reply_to: {
+                            /** Format: uuid */
+                            id: string;
+                            author_name: string | null;
+                            preview: string;
+                            deleted: boolean;
+                        } | null;
+                        /** Format: uuid */
+                        thread_root_id: string | null;
+                        thread: {
+                            reply_count: number;
+                            last_reply_at: string | null;
+                            participant_ids: string[];
+                            unread_count: number;
+                        } | null;
+                        reactions: {
+                            emoji: string;
+                            count: number;
+                            mine: boolean;
+                            user_ids: string[];
+                        }[];
+                        pinned: boolean;
+                        saved: boolean;
+                        seen_count: number;
+                        system: {
+                            /** @enum {string} */
+                            event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                            actor_name: string | null;
+                            subject_name: string | null;
+                            old_title: string | null;
+                            new_title: string | null;
+                        } | null;
+                        client_message_id: string | null;
+                        edited_at: string | null;
+                        deleted_at: string | null;
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_url: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileVersionId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expires_at: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_read: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_unread: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_threadRead: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    message_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_seenBy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        kind: "staff" | "partner" | "customer";
+                        name: string;
+                        active: boolean;
+                        online: boolean;
+                        last_seen_at: string | null;
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_totals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: number;
+                        messages: number;
+                        mentions: number;
+                        threads: number;
+                        unanswered: number;
+                        waiting: number;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_threads: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            root: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            latest_replies: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            }[];
+                            unread_count: number;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_mentions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                unread?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            message: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                conversation_id: string;
+                                /** @enum {string} */
+                                kind: "user" | "system";
+                                author: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                body: string;
+                                mentions: {
+                                    /** Format: uuid */
+                                    user_id: string;
+                                    name: string;
+                                }[];
+                                mentions_everyone: boolean;
+                                references: {
+                                    /** @enum {string} */
+                                    type: "order";
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number | null;
+                                }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    file_version_id: string;
+                                    name: string;
+                                    content_type: string;
+                                    size: number;
+                                }[];
+                                reply_to: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                } | null;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                thread: {
+                                    reply_count: number;
+                                    last_reply_at: string | null;
+                                    participant_ids: string[];
+                                    unread_count: number;
+                                } | null;
+                                reactions: {
+                                    emoji: string;
+                                    count: number;
+                                    mine: boolean;
+                                    user_ids: string[];
+                                }[];
+                                pinned: boolean;
+                                saved: boolean;
+                                seen_count: number;
+                                system: {
+                                    /** @enum {string} */
+                                    event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                    actor_name: string | null;
+                                    subject_name: string | null;
+                                    old_title: string | null;
+                                    new_title: string | null;
+                                } | null;
+                                client_message_id: string | null;
+                                edited_at: string | null;
+                                deleted_at: string | null;
+                                created_at: string;
+                            };
+                            conversation: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "direct" | "group" | "order_team" | "order_partner" | "order_customer";
+                                title: string | null;
+                                order: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    number: number;
+                                } | null;
+                                partner: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                customer: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                jobs: {
+                                    /** Format: uuid */
+                                    group_id: string;
+                                    product: {
+                                        name: string;
+                                    } | null;
+                                    quantity: number;
+                                }[] | null;
+                                participants: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                other_person: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                } | null;
+                                members: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @enum {string} */
+                                    kind: "staff" | "partner" | "customer";
+                                    name: string;
+                                    active: boolean;
+                                    online: boolean;
+                                    last_seen_at: string | null;
+                                }[];
+                                last_message: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    author_name: string | null;
+                                    preview: string;
+                                    deleted: boolean;
+                                    has_attachments: boolean;
+                                    created_at: string;
+                                } | null;
+                                unread_count: number;
+                                mention_count: number;
+                                following: boolean | null;
+                                muted_until: string | null;
+                                archived: boolean;
+                                read_only: boolean;
+                                /** @enum {string|null} */
+                                read_only_reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                                unanswered: boolean;
+                                last_activity_at: string;
+                            };
+                            unread: boolean;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_react: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                emoji: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_unreact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                emoji: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        /** @enum {number} */
+                        status: 409;
+                        detail: string;
+                        /** @enum {string} */
+                        code: "conversation_read_only";
+                        /** @enum {string|null} */
+                        reason: "job_ended" | "left_group" | "group_closed" | "person_inactive" | null;
+                    } | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_reactors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        emoji: string;
+                        people: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            kind: "staff" | "partner" | "customer";
+                            name: string;
+                            active: boolean;
+                            online: boolean;
+                            last_seen_at: string | null;
+                        }[];
+                    }[];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_pin: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_unpin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_pins: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_save: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_unsave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    PortalChatController_saved: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            conversation_id: string;
+                            /** @enum {string} */
+                            kind: "user" | "system";
+                            author: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                kind: "staff" | "partner" | "customer";
+                                name: string;
+                                active: boolean;
+                                online: boolean;
+                                last_seen_at: string | null;
+                            } | null;
+                            body: string;
+                            mentions: {
+                                /** Format: uuid */
+                                user_id: string;
+                                name: string;
+                            }[];
+                            mentions_everyone: boolean;
+                            references: {
+                                /** @enum {string} */
+                                type: "order";
+                                /** Format: uuid */
+                                id: string;
+                                number: number | null;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                file_version_id: string;
+                                name: string;
+                                content_type: string;
+                                size: number;
+                            }[];
+                            reply_to: {
+                                /** Format: uuid */
+                                id: string;
+                                author_name: string | null;
+                                preview: string;
+                                deleted: boolean;
+                            } | null;
+                            /** Format: uuid */
+                            thread_root_id: string | null;
+                            thread: {
+                                reply_count: number;
+                                last_reply_at: string | null;
+                                participant_ids: string[];
+                                unread_count: number;
+                            } | null;
+                            reactions: {
+                                emoji: string;
+                                count: number;
+                                mine: boolean;
+                                user_ids: string[];
+                            }[];
+                            pinned: boolean;
+                            saved: boolean;
+                            seen_count: number;
+                            system: {
+                                /** @enum {string} */
+                                event: "group_created" | "renamed" | "member_added" | "member_removed" | "member_left";
+                                actor_name: string | null;
+                                subject_name: string | null;
+                                old_title: string | null;
+                                new_title: string | null;
+                            } | null;
+                            client_message_id: string | null;
+                            edited_at: string | null;
+                            deleted_at: string | null;
+                            created_at: string;
+                        }[];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
