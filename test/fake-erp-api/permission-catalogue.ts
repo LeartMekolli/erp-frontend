@@ -2,6 +2,8 @@
  * A copy of what erp-api's `GET /permissions` answers: `permissionList()` in
  * `src/modules/identity/permission-catalogue.ts` at commit 96ac5100 (PR #42, branch `settings/people`),
  * 40 tenant permissions in display order across 12 areas. Update it from there when erp-api changes.
+ * The Chat area and its two permissions (`chat.moderate`, `chat.inbox`) follow erp-api's branch `chat/backend`,
+ * same file: 42 permissions across 13 areas, Chat between Orders and Payments.
  */
 
 import type { PermissionInfo } from "../../src/lib/api/schema-types";
@@ -16,6 +18,7 @@ const AREAS = {
   production: { key: "production", name: "Production" },
   partners: { key: "partners", name: "Partners" },
   orders: { key: "orders", name: "Orders" },
+  chat: { key: "chat", name: "Chat" },
   payments: { key: "payments", name: "Payments" },
   reports: { key: "reports", name: "Reports" },
   ai: { key: "ai", name: "AI and knowledge" },
@@ -111,6 +114,15 @@ export const PERMISSION_CATALOGUE: PermissionInfo[] = [
   entry("order.read", "orders", "View orders", "Lets someone see orders and their progress.", false, []),
   entry("order.write", "orders", "Place and cancel orders", "Lets someone place and cancel orders.", false, ["order.read"]),
   entry("order.ship", "orders", "Ship orders", "Lets someone mark orders as shipped.", false, ["order.read"]),
+  entry("chat.moderate", "chat", "Moderate chat", "Lets someone delete other people's messages and remove people from groups.", false, []),
+  entry(
+    "chat.inbox",
+    "chat",
+    "Answer partners and customers",
+    "Tells someone when a partner or customer writes in an order chat that no one on staff follows.",
+    false,
+    ["order.read"],
+  ),
   entry("payment.read", "payments", "View payments", "Lets someone see the ledger and the payment state of orders.", false, []),
   entry("payment.setup", "payments", "Set up payments", "Lets someone set the workspace's Stripe keys.", true, ["payment.read"]),
   entry(

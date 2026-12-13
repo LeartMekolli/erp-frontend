@@ -56,14 +56,14 @@ for (const width of [375, 768, 1280] as const) {
       const fresh = panelFor(page, "New role");
       await expect(fresh.getByRole("heading", { name: "New role" })).toBeVisible();
       await expect(fresh.getByLabel("Start from")).toHaveValue(MEMBER_ROLE_ID);
-      await expect(fresh.getByText("15 of 40 permissions")).toBeVisible();
+      await expect(fresh.getByText("15 of 42 permissions")).toBeVisible();
       await fresh.getByLabel("Name", { exact: true }).fill("QC inspector");
       await fresh.getByRole("button", { name: "Create role" }).click();
 
       // The same panel is now the new role.
       const made = panelFor(page, "QC inspector");
       await expect(made.getByRole("heading", { name: "QC inspector" })).toBeVisible();
-      await expect(made.getByText("15 of 40 permissions")).toBeVisible();
+      await expect(made.getByText("15 of 42 permissions")).toBeVisible();
       await expect(page).toHaveURL(/\/settings$/);
 
       // Tick two, untick one: one more than Member has. Edit pricing needs View pricing, and says so until it has it.
@@ -74,7 +74,7 @@ for (const width of [375, 768, 1280] as const) {
       await permission(made, "View pricing").check();
       await expect(made.getByText("Needs View pricing")).toHaveCount(0);
       await permission(made, "Edit pricing").uncheck();
-      await expect(made.getByText("16 of 40 permissions")).toBeVisible();
+      await expect(made.getByText("16 of 42 permissions")).toBeVisible();
       await made.getByRole("button", { name: "Save role" }).click();
       await expect(made.getByRole("button", { name: "Save role" })).toBeDisabled();
 
@@ -118,12 +118,12 @@ for (const width of [375, 768, 1280] as const) {
       await openRoles(page);
       await newRoleButton(page).click();
       const fresh = panelFor(page, "New role");
-      await expect(fresh.getByText("0 of 40 permissions")).toBeVisible();
+      await expect(fresh.getByText("0 of 42 permissions")).toBeVisible();
       await expect(fresh.getByText("Nobody holds it until you give it to someone.")).toBeVisible();
       await expect(fresh.getByLabel("Start from")).toHaveValue("");
 
       await fresh.getByLabel("Start from").selectOption({ label: "Member" });
-      await expect(fresh.getByText("15 of 40 permissions")).toBeVisible();
+      await expect(fresh.getByText("15 of 42 permissions")).toBeVisible();
       await showArea(fresh, width, "Orders");
       await expect(permission(fresh, "View orders")).toBeChecked();
 
@@ -174,7 +174,7 @@ for (const width of [375, 768, 1280] as const) {
       if (width < 768) {
         // One area open at a time, and no area row.
         await expect(jump).toHaveCount(0);
-        await expect(folds).toHaveCount(12);
+        await expect(folds).toHaveCount(13);
         await expect(panel.locator('section[data-area] h3 button[aria-expanded="true"]')).toHaveCount(1);
         await expect(panel.getByRole("button", { name: /^Settings/ })).toHaveAttribute("aria-expanded", "true");
         await expect(permission(panel, "View settings")).toBeVisible();
@@ -190,9 +190,9 @@ for (const width of [375, 768, 1280] as const) {
         await panel.getByRole("button", { name: /^Payments/ }).click();
         await expect(panel.locator('section[data-area] h3 button[aria-expanded="true"]')).toHaveCount(0);
       } else {
-        // Every area is open, and the row names all twelve.
+        // Every area is open, and the row names all thirteen.
         await expect(folds).toHaveCount(0);
-        await expect(jump.getByRole("button")).toHaveCount(12);
+        await expect(jump.getByRole("button")).toHaveCount(13);
         await expect(jump.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-current", "true");
 
         // Picking an area scrolls to it and marks it, with the real IntersectionObserver.

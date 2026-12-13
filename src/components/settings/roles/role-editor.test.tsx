@@ -83,7 +83,7 @@ describe("Editing a custom role", () => {
   it("ticks Edit pricing, says what it needs, counts it, and saves the whole list", async () => {
     await renderRoles();
     const panel = await openRole("Production lead");
-    expect(panel).toHaveTextContent("1 person and 1 invitation · 16 of 40 permissions");
+    expect(panel).toHaveTextContent("1 person and 1 invitation · 16 of 42 permissions");
     expect(within(panel).getByText("Changes apply on their next click.")).toBeInTheDocument();
     const save = within(panel).getByRole("button", { name: "Save role" });
     expect(save).toBeDisabled();
@@ -96,7 +96,7 @@ describe("Editing a custom role", () => {
     expect(within(editPricing.closest("li")!).getByText("Needs View pricing")).toBeInTheDocument();
     expect(editPricing).toHaveAccessibleDescription(/Needs View pricing$/);
     expect(within(panel).getByRole("checkbox", { name: "View pricing" })).not.toBeChecked();
-    expect(panel).toHaveTextContent("17 of 40 permissions");
+    expect(panel).toHaveTextContent("17 of 42 permissions");
 
     await userEvent.click(save);
     expect(await screen.findByText("Production lead saved. Changes apply on their next click.")).toBeInTheDocument();
@@ -194,7 +194,7 @@ describe("New role", () => {
   it("starts from Member's ticks, creates it with an Idempotency-Key, and opens it", async () => {
     await renderRoles();
     const panel = await openNewRole();
-    expect(panel).toHaveTextContent("0 of 40 permissions");
+    expect(panel).toHaveTextContent("0 of 42 permissions");
     expect(within(panel).getByText("Nobody holds it until you give it to someone.")).toBeInTheDocument();
     const startFrom = within(panel).getByRole("combobox", { name: "Start from (optional)" });
     expect(startFrom).toHaveDisplayValue("Nothing ticked");
@@ -203,7 +203,7 @@ describe("New role", () => {
     await userEvent.selectOptions(startFrom, "Member");
     expect(within(panel).getByRole("checkbox", { name: "View orders" })).toBeChecked();
     expect(within(panel).getByRole("checkbox", { name: "Edit pricing" })).not.toBeChecked();
-    expect(panel).toHaveTextContent("15 of 40 permissions");
+    expect(panel).toHaveTextContent("15 of 42 permissions");
 
     await userEvent.click(within(panel).getByRole("button", { name: "Create role" }));
     const made = await screen.findByRole("dialog", { name: "QC inspector" });
@@ -251,7 +251,7 @@ describe("New role", () => {
     expect(within(panel).getByRole("combobox", { name: "Start from (optional)" })).toHaveDisplayValue("Member");
     expect(await within(panel).findByRole("checkbox", { name: "View orders" })).toBeChecked();
     expect(within(panel).getByRole("checkbox", { name: "Edit pricing" })).not.toBeChecked();
-    expect(panel).toHaveTextContent("15 of 40 permissions");
+    expect(panel).toHaveTextContent("15 of 42 permissions");
   });
 });
 

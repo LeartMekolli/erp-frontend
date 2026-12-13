@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 const NOW = Date.parse("2026-11-27T10:00:00Z");
 const FAILED = (status: number) => HttpResponse.json({ type: "about:blank", title: "Error", status }, { status });
 
-/** erp-api's twelve areas, in `GET /permissions`' order. */
+/** erp-api's thirteen areas, in `GET /permissions`' order. */
 const AREAS = [
   "Settings",
   "People and roles",
@@ -33,6 +33,7 @@ const AREAS = [
   "Production",
   "Partners",
   "Orders",
+  "Chat",
   "Payments",
   "Reports",
   "AI and knowledge",
@@ -82,13 +83,13 @@ describe("RolesTab", () => {
     expect(people).toHaveTextContent(/^1$/);
     expect(invitations).toHaveTextContent(/^None$/);
     // How many of erp-api's permissions it has, once GET /permissions has come.
-    await waitFor(() => expect(permissions).toHaveTextContent(/^3 of 40$/));
+    await waitFor(() => expect(permissions).toHaveTextContent(/^3 of 42$/));
 
-    expect(cells("Owner")[3]).toHaveTextContent(/^All 40$/);
+    expect(cells("Owner")[3]).toHaveTextContent(/^All 42$/);
     const [member, memberPeople, memberInvitations, memberPermissions] = cells("Member");
     expect(memberPeople).toHaveTextContent(/^2$/);
     expect(memberInvitations).toHaveTextContent(/^1$/);
-    expect(memberPermissions).toHaveTextContent(/^15 of 40$/);
+    expect(memberPermissions).toHaveTextContent(/^15 of 42$/);
     expect(within(member!).getByText("Built in")).toBeInTheDocument();
 
     // A custom role isn't marked; nobody holds Finance and nobody is invited with it.
@@ -108,13 +109,13 @@ describe("RolesTab", () => {
     const heading = within(panel).getByRole("heading", { level: 2 });
     expect(heading).toHaveTextContent(/^Member/);
     expect(within(heading).getByText("Built in").querySelector("svg")).not.toBeNull();
-    expect(panel).toHaveTextContent("2 people and 1 invitation · 15 of 40 permissions");
+    expect(panel).toHaveTextContent("2 people and 1 invitation · 15 of 42 permissions");
     expect(within(panel).getByText("Built-in roles can't be changed, so every workspace starts the same. Copy it to make your own.")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Make a copy" })).toBeEnabled();
 
     // Every permission, ticked or not, and none can change.
     const ticks = within(panel).getAllByRole("checkbox");
-    expect(ticks).toHaveLength(40);
+    expect(ticks).toHaveLength(42);
     for (const tick of ticks) expect(tick).toBeDisabled();
     expect(within(panel).getByRole("checkbox", { name: "View orders" })).toBeChecked();
     expect(within(panel).getByRole("checkbox", { name: "Edit pricing" })).not.toBeChecked();

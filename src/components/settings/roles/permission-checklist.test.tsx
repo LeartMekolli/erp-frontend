@@ -12,7 +12,7 @@ const rowOf = (name: string) => tick(name).closest("li")!;
 const DONT_HOLD = "You don't hold this, so you can't give it.";
 
 describe("areasOf", () => {
-  it("groups the catalogue into erp-api's twelve areas, in its order", () => {
+  it("groups the catalogue into erp-api's thirteen areas, in its order", () => {
     const areas = areasOf(PERMISSION_CATALOGUE);
     expect(areas.map((area) => area.name)).toEqual([
       "Settings",
@@ -24,11 +24,12 @@ describe("areasOf", () => {
       "Production",
       "Partners",
       "Orders",
+      "Chat",
       "Payments",
       "Reports",
       "AI and knowledge",
     ]);
-    expect(areas.reduce((n, area) => n + area.permissions.length, 0)).toBe(40);
+    expect(areas.reduce((n, area) => n + area.permissions.length, 0)).toBe(42);
     expect(areas.find((area) => area.key === "orders")?.permissions.map((entry) => entry.name)).toEqual(["View orders", "Place and cancel orders", "Ship orders"]);
   });
 });
@@ -38,7 +39,7 @@ describe("PermissionChecklist", () => {
     render(<PermissionChecklist catalogue={PERMISSION_CATALOGUE} ticked={new Set(["order.read", "order.ship"])} grantable={() => false} layout="open" />);
 
     const ticks = screen.getAllByRole("checkbox");
-    expect(ticks).toHaveLength(40);
+    expect(ticks).toHaveLength(42);
     for (const one of ticks) expect(one).toBeDisabled();
     expect(tick("View orders")).toBeChecked();
     expect(tick("Ship orders")).toBeChecked();
@@ -50,7 +51,7 @@ describe("PermissionChecklist", () => {
   it("gives every area a heading with how many of its permissions are ticked", () => {
     render(<PermissionChecklist catalogue={PERMISSION_CATALOGUE} ticked={new Set(["order.read", "order.ship", "payment.read"])} grantable={everything} layout="open" />);
 
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(12);
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(13);
     const orders = screen.getByRole("region", { name: "Orders" });
     expect(within(orders).getByText("2 of 3")).toBeInTheDocument();
     expect(within(orders).getAllByRole("checkbox")).toHaveLength(3);

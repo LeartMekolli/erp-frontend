@@ -93,7 +93,7 @@ describe("people reads", () => {
     const { result } = renderHookAs(STAFF, () => ({ roles: useRoles(true), permissions: usePermissions(true), skills: useUserSkills(DREN_ID) }));
     await waitFor(() => expect(result.current.roles.isSuccess && result.current.permissions.isSuccess && result.current.skills.isSuccess).toBe(true));
     expect(result.current.roles.data!.map((role) => role.id)).toContain(OWNER_ROLE_ID);
-    expect(result.current.permissions.data).toHaveLength(40);
+    expect(result.current.permissions.data).toHaveLength(42);
     expect(result.current.skills.data!.map((held) => held.skill.name)).toEqual(expect.arrayContaining(["Casting", "Final QC", "Polishing"]));
   });
 

@@ -2,53 +2,11 @@ import { HttpResponse, http as rawHttp, type HttpHandler } from "msw";
 import { createOpenApiHttp } from "openapi-msw";
 
 import type { PartnerRole, paths, Permission } from "../../src/lib/api/schema-types";
-import type { Answer } from "./orders";
+import { chatHandlers } from "./chat-handlers";
+import { bearer, partnerPerson, problem, refusal, validation } from "./handler-helpers";
 import { PARTNER_NAMES, type FakeUser } from "./seed";
 import { search } from "./search";
 import { fakeState } from "./state";
-
-const TITLES: Record<number, string> = {
-  400: "Bad Request",
-  401: "Unauthorized",
-  403: "Forbidden",
-  404: "Not Found",
-  409: "Conflict",
-  429: "Too Many Requests",
-  503: "Service Unavailable",
-};
-
-/**
- * erp-api's error body for a Nest exception (`api-error.ts`, `toApiError`): a `code` brings its
- * extension members, and `errors` names what it refuses with or without one.
- */
-function problem(
-  status: number,
-  detail: string,
-  code?: string,
-  extensions?: Record<string, unknown>,
-  errors?: { path: string; message: string }[],
-) {
-  return HttpResponse.json(
-    {
-      ...(code ? extensions : {}),
-      type: "about:blank",
-      title: TITLES[status] ?? "Error",
-      status,
-      detail,
-      ...(code ? { code } : {}),
-      ...(errors ? { errors } : {}),
-    },
-    { status, headers: { "content-type": "application/problem+json" } },
-  );
-}
-
-/** erp-api's error body for a failed Zod check (`api-error.ts:95-104`). */
-function validation(errors: { path: string; message: string }[]) {
-  return HttpResponse.json(
-    { type: "urn:problem:validation", title: "Validation failed", status: 400, errors },
-    { status: 400, headers: { "content-type": "application/problem+json" } },
-  );
-}
 
 /** The password rule from erp-api `src/modules/identity/passwords.ts:20`. */
 function passwordErrors(password: unknown): { path: string; message: string }[] {
@@ -57,10 +15,6 @@ function passwordErrors(password: unknown): { path: string; message: string }[] 
   if (password.length > 128)
     return [{ path: "password", message: "Too big: expected string to have <=128 characters" }];
   return [];
-}
-
-function bearer(request: Request): string {
-  return request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
 }
 
 /** The photo types a partner may upload (erp-api `files.controller.ts:31`). */
@@ -90,19 +44,6 @@ function partnerCaller(request: Request, partnerId: string, write = false, role:
   return caller instanceof Response ? caller : null;
 }
 
-/** erp-api's order of partner roles (`src/modules/partners/partner-roles.ts:2-7`). */
-const PARTNER_ROLES: readonly PartnerRole[] = ["member", "admin", "owner"];
-
-/** As `partnerCaller`, but gives the person when the call may go on. */
-function partnerPerson(request: Request, partnerId: string, write = false, role: PartnerRole = "member"): FakeUser | Response {
-  const user = fakeState().authenticate(bearer(request));
-  if (!user) return problem(401, "Unauthorized");
-  if (user.kind !== "partner" || !user.organisations.includes(partnerId)) return problem(404, "Partner not found");
-  if (PARTNER_ROLES.indexOf(user.partnerRole ?? "owner") < PARTNER_ROLES.indexOf(role)) return problem(403, "Your role can't do this");
-  if (write && fakeState().isPartnerSuspended(partnerId)) return problem(403, "The partner is suspended");
-  return user;
-}
-
 function refused(status: 401 | 404) {
   return status === 401 ? problem(401, "Unauthorized") : problem(404, "File not found");
 }
@@ -124,15 +65,6 @@ function briefingCaller(request: Request, permission: Permission): FakeUser | Re
   if (caller instanceof Response) return caller;
   const all = (["report.read", "payment.read", "partner.read"] as const).every((one) => caller.permissions.includes(one));
   return all ? caller : problem(403, "Forbidden");
-}
-
-/** A store's refusal as erp-api would send it. */
-function refusal(answer: Exclude<Answer<unknown>, { ok: true }>): Response {
-  if (answer.status === 400)
-    return answer.detail === undefined
-      ? validation(answer.errors)
-      : problem(400, answer.detail, answer.code, answer.extensions, answer.errors.length > 0 ? answer.errors : undefined);
-  return problem(answer.status, answer.detail, answer.code, answer.extensions, answer.errors);
 }
 
 /** The bucket's CORS rules: browsers may PUT with `content-type` (erp-api `README.md`, "File storage"). */
@@ -1546,6 +1478,8 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const answer = fakeState().people.updateSkill(caller, params.id, await request.json());
       return answer.ok ? response(200).json(answer.body) : response.untyped(refusal(answer));
     }),
+
+    ...chatHandlers(baseUrl),
 
     // Object storage, where a signed upload link points: not erp-api, so not typed from its document.
     rawHttp.options(
