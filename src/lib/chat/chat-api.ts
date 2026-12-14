@@ -67,10 +67,10 @@ export interface ChatApi {
   canAttach: boolean;
   /**
    * Where one file uploads. Staff: `{ area: "staff", kind }` with kind `image` for `image/*`, `document` for
-   * `application/pdf`, `other` otherwise (erp-api `files.service.ts:21`). Partners: `{ area: "partner", partnerId }`.
+   * `application/pdf`, `other` otherwise (erp-api `files.service.ts:21`). Partners: `{ area: "partner", partnerId, anyType: true }`.
    */
   uploadTargetFor(file: File): UploadTarget;
-  /** Only photos for partners (PHOTO_CONTENT_TYPES); null means any. */
+  /** The types the file picker offers; null means any, for staff and partners alike. */
   acceptedFileTypes: readonly string[] | null;
   can: { inbox: boolean; moderate: boolean; groups: boolean; follow: boolean; orderLinks: boolean };
   /** Staff only: orders for the composer's `#` menu, from `GET /orders` with `q`. */

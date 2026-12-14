@@ -2658,8 +2658,8 @@ export interface paths {
         get: operations["PartnerFilesController_list"];
         put?: never;
         /**
-         * Start an upload of a photo the partner owns, and get a signed upload link.
-         * @description Only images: `image/jpeg`, `image/png`, `image/webp`; the file's kind is always `image`. PUT the bytes to `upload.url` with exactly `upload.headers`, before `upload.expires_at`, then call complete. Attach the completed version to a move with `photo_file_version_ids`. A suspended partner can still upload, so it can finish its jobs.
+         * Start an upload of a file the partner owns, and get a signed upload link.
+         * @description Any content type the staff upload route accepts, up to the same size limit. The file's kind follows the content type: `image` for `image/jpeg`, `image/png`, `image/webp`, `document` for PDF, text, Word and `application/vnd.*` types, `other` for the rest. PUT the bytes to `upload.url` with exactly `upload.headers`, before `upload.expires_at`, then call complete. Attach the completed version to a chat message as an attachment. A move takes only images: attach those with `photo_file_version_ids`; a document is refused there as not found. A suspended partner can still upload, so it can finish its jobs.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -2683,7 +2683,7 @@ export interface paths {
         put?: never;
         /**
          * Add a new version to one of the partner's files, and get a signed upload link for it.
-         * @description Only images: `image/jpeg`, `image/png`, `image/webp`.
+         * @description The new version's content type must give the file the same kind as its first one, or it is a 400.
          *
          *     Accepts an `Idempotency-Key` header (1–255 visible ASCII characters): a repeat with the same key and request replays the first response; the same key with a different request is a 409.
          *
@@ -9410,6 +9410,23 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ChatReady: {
+            /** Format: uuid */
+            user_id: string;
+        };
+        ChatRefusal: {
+            /** @enum {string} */
+            code: "unauthorized" | "forbidden" | "token_expired" | "revoked" | "unavailable";
+        };
+        ChatAck: {
+            /** @enum {boolean} */
+            ok: true;
+        } | {
+            /** @enum {boolean} */
+            ok: false;
+            /** @enum {string} */
+            code: "invalid" | "forbidden" | "unauthorized" | "unavailable";
+        };
         ChatEvent: {
             /** @enum {string} */
             type: "message.created";
@@ -9875,6 +9892,8 @@ export interface components {
             /** Format: uuid */
             conversation_id: string | null;
             data: {
+                /** Format: uuid */
+                organisation_id: string | null;
                 totals: {
                     conversations: number;
                     messages: number;
@@ -10381,6 +10400,8 @@ export interface components {
             /** Format: uuid */
             conversation_id: string | null;
             data: {
+                /** Format: uuid */
+                organisation_id: string | null;
                 totals: {
                     conversations: number;
                     messages: number;

@@ -83,6 +83,14 @@ describe("startUpload", () => {
     await expect(upload).rejects.toThrow("Choose a JPEG, PNG or WebP photo.");
     expect(requests.filter((r) => new URL(r.url).pathname.includes("/files"))).toEqual([]);
   });
+
+  it("lets a partner upload any file when the target says so, and files it by its type", async () => {
+    const pdf = new File(["%PDF"], "report.pdf", { type: "application/pdf" });
+    const started = await startUpload(signedInClients(PARTNER), { area: "partner", partnerId: NORTHCAST_ID, anyType: true }, pdf);
+    expect(started.fileId).toBeTruthy();
+    const start = requests.find((r) => r.method === "POST" && new URL(r.url).pathname === `/partner-portal/partners/${NORTHCAST_ID}/files`);
+    expect(start).toBeDefined();
+  });
 });
 
 describe("putToStorage", () => {

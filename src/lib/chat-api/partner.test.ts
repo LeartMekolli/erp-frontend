@@ -6,7 +6,6 @@ import { NORTHCAST_ID, PARTNER } from "../../../test/fake-erp-api/seed";
 import { fakeState } from "../../../test/fake-erp-api/state";
 import { server } from "../../../test/msw";
 import { renderHookAs } from "../../../test/render";
-import { PHOTO_CONTENT_TYPES } from "../upload/upload";
 
 import { useJobConversation, usePartnerChatApi } from "./partner";
 
@@ -37,12 +36,14 @@ describe("the partner chat API", () => {
     expect(result.current.workspaceName).not.toBe("");
   });
 
-  it("accepts only photos", () => {
+  it("accepts any file, not only photos", () => {
     const { result } = renderHookAs(PARTNER, () => usePartnerChatApi(NORTHCAST_ID));
 
     expect(result.current.canAttach).toBe(true);
-    expect(result.current.acceptedFileTypes).toEqual(PHOTO_CONTENT_TYPES);
-    expect(result.current.uploadTargetFor(new File(["x"], "ring.png", { type: "image/png" }))).toEqual({ area: "partner", partnerId: NORTHCAST_ID });
+    expect(result.current.acceptedFileTypes).toBeNull();
+    const target = { area: "partner", partnerId: NORTHCAST_ID, anyType: true };
+    expect(result.current.uploadTargetFor(new File(["x"], "ring.png", { type: "image/png" }))).toEqual(target);
+    expect(result.current.uploadTargetFor(new File(["x"], "spec.pdf", { type: "application/pdf" }))).toEqual(target);
   });
 
   it("never asks for the Unanswered filter", async () => {

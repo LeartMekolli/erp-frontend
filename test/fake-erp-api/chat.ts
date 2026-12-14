@@ -613,11 +613,21 @@ export function createChatStore(now: () => number, deps: ChatDeps) {
   }
 
   /**
-   * Totals for each person's sockets. Like erp-api, a partner person gets the totals of their oldest membership,
-   * not of the workshop this conversation belongs to (`chat-viewers.ts:106-113` `forUsers`, `chat-unread-events.ts:64-75`).
+   * Totals for each person's sockets, as erp-api sends them (`chat-unread-events.ts` `sendTo`, `chat-viewers.ts`
+   * `allForUsers`): staff get one event with a null `organisation_id`; a partner person gets one per workshop they
+   * belong to, each with that workshop's totals.
    */
   function emitUnread(c: Conv, ids: string[] = readerIds(c)) {
-    for (const id of ids) emit([id], { type: "unread.changed", conversation_id: null, data: { totals: totals(viewerFor(id)) } });
+    for (const id of ids) {
+      const user = people.get(id);
+      if (user?.kind === "partner") {
+        for (const partnerId of user.organisations) {
+          emit([id], { type: "unread.changed", conversation_id: null, data: { organisation_id: partnerId, totals: totals(viewerFor(id, partnerId)) } });
+        }
+      } else {
+        emit([id], { type: "unread.changed", conversation_id: null, data: { organisation_id: null, totals: totals(viewerFor(id)) } });
+      }
+    }
   }
 
   /**

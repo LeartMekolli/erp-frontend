@@ -17,8 +17,21 @@ function passwordErrors(password: unknown): { path: string; message: string }[] 
   return [];
 }
 
-/** The photo types a partner may upload (erp-api `files.controller.ts:31`). */
+/** The photo types erp-api files as images (`files.controller.ts` `PHOTO_CONTENT_TYPES`). */
 const PHOTO_CONTENT_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** The kind of a partner's upload, which it can't choose: by content type (`files.controller.ts` `kindForContentType`). */
+function kindForContentType(contentType: string): "image" | "document" | "other" {
+  if (PHOTO_CONTENT_TYPES.includes(contentType)) return "image";
+  if (
+    contentType === "application/pdf" ||
+    contentType.startsWith("text/") ||
+    contentType === "application/msword" ||
+    contentType.startsWith("application/vnd.")
+  )
+    return "document";
+  return "other";
+}
 
 /**
  * Who may call a file route: staff on `/files`, a person acting for that
@@ -386,12 +399,9 @@ export function createHandlers(baseUrl: string): HttpHandler[] {
       const caller = fileCaller(request, params.partnerId);
       if (caller !== 200) return response.untyped(refused(caller));
       const body = await request.json();
-      if (!PHOTO_CONTENT_TYPES.includes(body.content_type))
-        return response.untyped(
-          validation([{ path: "content_type", message: `must be one of ${PHOTO_CONTENT_TYPES.join(", ")}` }]),
-        );
+      // Any content type, filed by what it is (`partner-files.controller.ts`, `files.controller.ts` `kindForContentType`).
       const started = fakeState().startFile(
-        { ...body, kind: "image" },
+        { ...body, kind: kindForContentType(body.content_type) },
         { origin: new URL(request.url).origin, partnerId: params.partnerId },
       );
       return response(201).json(started);
