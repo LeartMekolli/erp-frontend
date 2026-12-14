@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { CHAT_CONVERSATION_IDS } from "../test/fake-erp-api/chat-seed";
 import { CUSTOMERS } from "../test/fake-erp-api/orders-seed";
 import { LONG_NAME_JOB_ID, LONG_PRODUCT_NAME, RING_BAND_JOB_ID, RING_OFFER_ID } from "../test/fake-erp-api/partner-jobs";
 import { NORTHCAST_ADMIN, NORTHCAST_ID, NORTHCAST_MEMBER, PARTNER, PARTNER_TWO_SHOPS, RESET_TOKEN, STAFF, STAFF_INVITE_TOKEN } from "../test/fake-erp-api/seed";
@@ -810,6 +811,47 @@ test("a product page: accessible and fits the screen, at rest and while a sectio
   await expect(page.getByRole("region", { name: "Options", exact: true }).getByRole("button", { name: "Save", exact: true })).toBeVisible();
   // Edit scrolled the form into view and the Products link part-way under the sticky top bar, which axe counts as a target too small.
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expectAccessibleAndFits(page);
+});
+
+test("the chat page and panel pass axe", async ({ page }) => {
+  await signIn(page, STAFF.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+
+  // The page: the list with its tiles, then one conversation open.
+  await page.goto("/chat");
+  await expect(page.getByRole("heading", { level: 1, name: "Chat" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Conversations" }).getByRole("link").first()).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  await page.goto(`/chat/${CHAT_CONVERSATION_IDS.northcast}`);
+  await expect(page.getByRole("region", { name: "Messages", exact: true }).getByText("The casting tree is done. Polishing starts tomorrow morning.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  // The panel over another page: its list, then a conversation in it.
+  await page.goto("/orders");
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await page.getByRole("button", { name: /^Chat(,|$)/ }).click();
+  const panel = page.getByRole("dialog", { name: "Chat", exact: true });
+  await expect(panel.getByRole("link", { name: /^Northcast Foundry/ })).toBeVisible();
+  await expectAccessibleAndFits(page);
+  await panel.getByRole("link", { name: /^Northcast Foundry/ }).click();
+  await expect(panel.getByText("The casting tree is done. Polishing starts tomorrow morning.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+});
+
+test("the partner chat page and panel pass axe", async ({ page }) => {
+  await signIn(page, PARTNER.email);
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+
+  await page.goto(`/partner-portal/${NORTHCAST_ID}/chat/${CHAT_CONVERSATION_IDS.northcast}`);
+  await expect(page.getByRole("region", { name: "Messages", exact: true }).getByText("The casting tree is done. Polishing starts tomorrow morning.")).toBeVisible();
+  await expectAccessibleAndFits(page);
+
+  await page.goto(`/partner-portal/${NORTHCAST_ID}/jobs/${RING_BAND_JOB_ID}`);
+  await page.getByRole("button", { name: /^Message / }).click();
+  const panel = page.getByRole("dialog", { name: "Chat", exact: true });
+  await expect(panel.getByText("The casting tree is done. Polishing starts tomorrow morning.")).toBeVisible();
   await expectAccessibleAndFits(page);
 });
 
