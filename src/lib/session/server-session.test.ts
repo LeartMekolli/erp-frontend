@@ -35,7 +35,11 @@ describe("server session", () => {
 
   it("rejects a tampered cookie", async () => {
     const sealed = await sealSession(session);
-    expect(await openSession(sealed.slice(0, -2) + "xx")).toBeNull();
+    // Change a character of the tag that carries all six bits: the last one has unused bits, so swapping it
+    // (or writing a fixed suffix) sometimes decodes to the same bytes and the test fails about 1 run in 256.
+    const at = sealed.length - 3;
+    const tampered = sealed.slice(0, at) + (sealed[at] === "A" ? "B" : "A") + sealed.slice(at + 1);
+    expect(await openSession(tampered)).toBeNull();
   });
 
   it("rejects a missing or malformed cookie", async () => {
