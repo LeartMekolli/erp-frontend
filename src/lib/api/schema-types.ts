@@ -1,4 +1,4 @@
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
 
 export type { paths };
 
@@ -522,3 +522,42 @@ export type UserSkill = JsonOk<"/users/{id}/skills", "get">["data"][number];
 
 /** `PUT /users/{id}/skills`: every skill the person should hold, each with an optional last day. */
 export type SetSkillsBody = JsonBody<"/users/{id}/skills", "put">;
+
+// Chat. The staff routes and the partner routes (`/partner-portal/partners/{partnerId}/chat/...`) answer with the
+// same shapes (erp-api `chat-response.ts`), so every type below is read from the staff route.
+
+/** One conversation from `GET /chat/conversations`: kind, title, last message, unread counts and read-only state. */
+export type ChatConversation = JsonOk<"/chat/conversations", "get">["data"][number];
+
+/** A person in a conversation: staff, partner or customer, with their presence. */
+export type ChatPerson = JsonOk<"/chat/people", "get">["data"][number];
+
+/** `GET /chat/unread`: the unread totals the badge, the tiles and `unread.changed` carry. */
+export type ChatUnreadTotals = JsonOk<"/chat/unread", "get">;
+
+/** `GET /chat/conversations/{id}/messages`: a page of messages, with the first unread one. */
+export type ChatHistoryPage = JsonOk<"/chat/conversations/{id}/messages", "get">;
+
+/** One message, in the timeline, a thread or an event. */
+export type ChatMessage = ChatHistoryPage["data"][number];
+
+/** One followed thread from `GET /chat/threads`: its root, conversation, latest replies and unread count. */
+export type ChatThreadItem = JsonOk<"/chat/threads", "get">["data"][number];
+
+/** One message that mentions the caller, from `GET /chat/mentions`. */
+export type ChatMentionItem = JsonOk<"/chat/mentions", "get">["data"][number];
+
+/** One hit from `GET /chat/search`: the message, its conversation and a snippet marked with `<<` and `>>`. */
+export type ChatSearchHit = JsonOk<"/chat/search", "get">["data"][number];
+
+/** One emoji and the people who used it, from `GET /chat/messages/{id}/reactions`. */
+export type ChatReactionPeople = JsonOk<"/chat/messages/{id}/reactions", "get">[number];
+
+/** `POST /chat/conversations/{id}/messages`: the text, attachments, reply or thread, and the client's own id. */
+export type ChatSendBody = JsonBody<"/chat/conversations/{id}/messages", "post">;
+
+/** One live event on the chat socket's `event` channel. */
+export type ChatEvent = components["schemas"]["ChatEvent"];
+
+/** The 409 a write gets in a conversation the caller may read but no longer write in. */
+export type ChatReadOnlyProblem = CodedProblem<"/chat/conversations/{id}/messages", "post", 409, "conversation_read_only">;

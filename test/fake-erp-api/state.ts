@@ -16,6 +16,7 @@ import {
 } from "./seed";
 import { createAiStore } from "./ai";
 import { createCatalogStore } from "./catalog";
+import { createChatStore } from "./chat";
 import { SEEDED_DESIGN_NAMES, createCatalogItems, designFile } from "./catalog-items";
 import { createCommentsStore } from "./comments";
 import { createJobsStore } from "./jobs";
@@ -103,6 +104,11 @@ export function createFakeState(now: () => number = Date.now) {
   const notifications = createNotificationsStore(now);
   const ai = createAiStore(now);
   const partnerJobs = createPartnerJobsStore(now, production);
+  const chat = createChatStore(now, {
+    users: USERS.map(({ id, name, kind, permissions, organisations }) => ({ id, name, kind, permissions, organisations })),
+    orders,
+    partnerJobs,
+  });
   const earnings = createEarningsStore(now);
   const reports = createReportsStore(now, orders.all);
   const partnerDashboard = createPartnerDashboardStore(now);
@@ -311,6 +317,7 @@ export function createFakeState(now: () => number = Date.now) {
     notifications,
     ai,
     partnerJobs,
+    chat,
     earnings,
     reports,
     partnerDashboard,

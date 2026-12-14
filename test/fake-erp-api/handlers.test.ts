@@ -173,7 +173,7 @@ describe("fake erp-api people routes", () => {
   it("answers /me with the roles and whether the person is an owner", async () => {
     const owner = await (await (await signedIn(STAFF.email))("GET", "/me")).json();
     expect(owner).toMatchObject({ roles: [{ id: OWNER_ROLE_ID, name: "owner", is_system: true }], is_owner: true });
-    expect(owner.permissions).toHaveLength(40);
+    expect(owner.permissions).toHaveLength(42);
     const admin = await (await (await signedIn(PEOPLE_ADMIN.email))("GET", "/me")).json();
     expect(admin).toMatchObject({ roles: [{ id: LEAD_ROLE_ID, name: "Production lead", is_system: false }], is_owner: false });
     expect(admin.permissions).not.toContain("payment.read");
@@ -205,7 +205,7 @@ describe("fake erp-api people routes", () => {
     const { data: roles } = (await (await call("GET", "/roles")).json()) as { data: { name: string }[] };
     expect(roles.map((role) => role.name)).toContain("Finance");
     const { data: permissions } = (await (await call("GET", "/permissions")).json()) as { data: unknown[] };
-    expect(permissions).toHaveLength(40);
+    expect(permissions).toHaveLength(42);
     const { data: skills } = (await (await call("GET", "/skills?include_archived=true")).json()) as { data: { name: string }[] };
     expect(skills.map((skill) => skill.name)).toContain("Engraving");
     expect(((await (await call("GET", "/skills")).json()) as { data: { name: string }[] }).data.map((skill) => skill.name)).not.toContain("Engraving");

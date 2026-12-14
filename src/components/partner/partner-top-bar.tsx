@@ -2,6 +2,7 @@
 
 import { Menu } from "lucide-react";
 
+import { ChatEntry } from "@/components/chat/chat-button";
 import { usePartnerMe } from "@/components/session/use-partner-me";
 import { Bell } from "@/components/shell/notifications/bell";
 import { UserMenu } from "@/components/shell/user-menu";
@@ -25,6 +26,7 @@ export function PartnerTopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <span className="sr-only">Open menu</span>
       </button>
       <div className="flex-1" />
+      <ChatEntry />
       <Bell
         hrefFor={(entry) => {
           const href = partnerSubjectHref(entry, partnerId, roleAt);

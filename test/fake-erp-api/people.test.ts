@@ -449,7 +449,7 @@ describe("fake erp-api people", () => {
       const list = roles(store());
       expect(list.map((role) => role.name)).toEqual(["accountant", "Finance", "member", "owner", "Production lead", "Sales desk"]);
       expect(list.filter((role) => role.is_system).map((role) => role.name)).toEqual(["accountant", "member", "owner"]);
-      expect(named(list, "owner").permissions).toHaveLength(40);
+      expect(named(list, "owner").permissions).toHaveLength(42);
       expect(named(list, "member").permissions).toHaveLength(15);
       expect(named(list, "accountant").permissions).toEqual(["payment.read", "report.export", "report.read"]);
       expect(named(list, "Production lead").permissions).toHaveLength(16);
@@ -472,12 +472,12 @@ describe("fake erp-api people", () => {
       });
     });
 
-    it("describes the 40 permissions in 12 areas, Settings first", () => {
+    it("describes the 42 permissions in 13 areas, Settings first", () => {
       const { data } = ok(store().permissions());
-      expect(data).toHaveLength(40);
+      expect(data).toHaveLength(42);
       expect(data).toEqual(PERMISSION_CATALOGUE);
       expect(data[0]).toMatchObject({ key: "settings.read", area: { key: "settings", name: "Settings" } });
-      expect(new Set(data.map((permission) => permission.area.key)).size).toBe(12);
+      expect(new Set(data.map((permission) => permission.area.key)).size).toBe(13);
       expect(data.find((permission) => permission.key === "user.invite")).toMatchObject({ requires: ["user.read", "role.read"], sensitive: false });
       // Every role's permissions are in the catalogue.
       const known = new Set(data.map((permission) => permission.key));

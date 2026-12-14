@@ -108,7 +108,7 @@ export function roleRefusal(error: unknown, catalogue: readonly PermissionInfo[]
 
 /**
  * How much a role allows, from erp-api's counts: its `permissions` against `GET /permissions`' length.
- * "All 40" when it has every one, "3 of 40" otherwise, and "3 permissions" while the catalogue isn't there.
+ * "All 42" when it has every one, "3 of 42" otherwise, and "3 permissions" while the catalogue isn't there.
  */
 export function permissionsShare(role: Pick<Role, "permissions">, total: number | undefined): string {
   const held = role.permissions.length;
@@ -116,7 +116,7 @@ export function permissionsShare(role: Pick<Role, "permissions">, total: number 
   return held >= total ? `All ${total}` : `${held} of ${total}`;
 }
 
-/** The panel's line under the role's name: "15 of 40 permissions", "All 40 permissions", or "15 permissions". */
+/** The panel's line under the role's name: "15 of 42 permissions", "All 42 permissions", or "15 permissions". */
 export function permissionsLine(role: Pick<Role, "permissions">, total: number | undefined): string {
   return total === undefined ? permissionsShare(role, total) : `${permissionsShare(role, total)} permissions`;
 }

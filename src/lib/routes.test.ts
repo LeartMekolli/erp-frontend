@@ -31,6 +31,14 @@ describe("splitWorkspacePrefix", () => {
     expect(splitWorkspacePrefix("/demo/accept-invitation")).toEqual({ workspace: "demo", path: "/accept-invitation" });
   });
 
+  it("reads /demo/chat/<id> from an email as workspace demo, page /chat/<id>", () => {
+    expect(splitWorkspacePrefix("/demo/chat/0190")).toEqual({ workspace: "demo", path: "/chat/0190" });
+  });
+
+  it("keeps /chat/<id> as AMI's own page", () => {
+    expect(splitWorkspacePrefix("/chat/0190")).toEqual({ workspace: null, path: "/chat/0190" });
+  });
+
   it("strips a workspace from a deep link", () => {
     expect(splitWorkspacePrefix("/demo/partner-portal/abc/jobs")).toEqual({
       workspace: "demo",

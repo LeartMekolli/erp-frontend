@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
 
 import { FAKE_API_URL } from "./fake-erp-api/seed";
 import { resetFakeState } from "./fake-erp-api/state";
@@ -8,6 +8,13 @@ import { server } from "./msw";
 import { installWebLocks } from "./web-locks";
 
 if (typeof navigator !== "undefined") installWebLocks();
+
+// The chat provider's default socket is socket.io-client's; in tests it is the in-memory one, wired to the fake store,
+// so a shell that mounts the provider never opens a real connection.
+vi.mock("socket.io-client", async () => {
+  const { memoryChatSocket } = await import("./chat-socket");
+  return { io: (_url: string, options: { auth: { token: string } }) => memoryChatSocket(options.auth.token) };
+});
 
 // jsdom has no layout: cmdk scrolls the chosen option into view and measures its list.
 if (typeof Element !== "undefined") Element.prototype.scrollIntoView ??= () => {};

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { useUnreadMessages } from "@/components/chat/use-unread-messages";
 import { SidebarFrame, type SidebarItem } from "@/components/shell/sidebar-frame";
 import { partnerRoleAtLeast, usePartnerRole } from "@/lib/auth/permissions";
 import { initials } from "@/lib/format/initials";
@@ -26,6 +27,7 @@ export function PartnerSidebar({
 }) {
   const { partnerId, name, several } = useWorkshop();
   const role = usePartnerRole(partnerId);
+  const unreadMessages = useUnreadMessages();
   // A link for some roles only waits for the role, so it never shows to someone it would turn away.
   const visible = (link: PartnerNavLink) => !link.role || (role !== undefined && partnerRoleAtLeast(role, link.role));
   const items = (group: "work" | "setup"): SidebarItem[] =>
@@ -34,6 +36,7 @@ export function PartnerSidebar({
       label: link.label,
       href: partnerHref(partnerId, link.section),
       icon: link.icon,
+      ...(link.section === "chat" ? { count: { value: unreadMessages, label: `${unreadMessages} unread` } } : {}),
     }));
 
   return (

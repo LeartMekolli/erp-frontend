@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, Gauge, House, Tag, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, Gauge, House, MessagesSquare, Tag, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 
 import type { PartnerRole } from "@/lib/api/schema-types";
 
@@ -15,6 +15,7 @@ export interface PartnerNavLink {
 export const PARTNER_NAV: readonly PartnerNavLink[] = [
   { section: "dashboard", label: "Dashboard", icon: House, group: "work" },
   { section: "jobs", label: "Jobs", icon: BriefcaseBusiness, group: "work" },
+  { section: "chat", label: "Chat", icon: MessagesSquare, group: "work" },
   { section: "earnings", label: "Earnings", icon: Wallet, group: "work", role: "admin" },
   { section: "performance", label: "Performance", icon: Gauge, group: "work" },
   { section: "setup", label: "Setup", icon: Wrench, group: "setup" },

@@ -100,6 +100,8 @@ export const TENANT_PERMISSIONS: readonly Permission[] = [
   "report.export",
   "ai.use",
   "knowledge.write",
+  "chat.moderate",
+  "chat.inbox",
 ];
 
 /** What each fake role allows. The first two copy `SYSTEM_ROLES` (`identity/permissions.ts:88-109`); the others are the fake workspace's own. */
