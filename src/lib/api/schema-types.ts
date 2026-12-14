@@ -559,5 +559,10 @@ export type ChatSendBody = JsonBody<"/chat/conversations/{id}/messages", "post">
 /** One live event on the chat socket's `event` channel. */
 export type ChatEvent = components["schemas"]["ChatEvent"];
 
+// The socket's handshake messages: the body of `ready`, of `error`, and the answer to a client message.
+export type ChatReady = components["schemas"]["ChatReady"];
+export type ChatRefusal = components["schemas"]["ChatRefusal"];
+export type ChatAck = components["schemas"]["ChatAck"];
+
 /** The 409 a write gets in a conversation the caller may read but no longer write in. */
 export type ChatReadOnlyProblem = CodedProblem<"/chat/conversations/{id}/messages", "post", 409, "conversation_read_only">;

@@ -21,6 +21,8 @@ export function chatKeys(scope: ChatScope) {
     saved: [...root, "saved"] as const,
     search: (query: SearchQuery) => [...root, "search", query] as const,
     people: (q: string | undefined) => [...root, "people", q ?? ""] as const,
+    /** Staff: the composer's `#` menu. */
+    orderSearch: (q: string) => [...root, "order-search", q] as const,
     seenBy: (messageId: string) => [...root, "seen-by", messageId] as const,
     threads: (unread: boolean) => [...root, "threads", unread] as const,
     mentions: (unread: boolean) => [...root, "mentions", unread] as const,

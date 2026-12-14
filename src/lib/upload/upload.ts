@@ -23,7 +23,15 @@ export type UploadTarget =
       declaredUnit?: NonNullable<StartFileBody["declared_unit"]>;
       customerId?: string;
     }
-  | { area: "partner"; partnerId: string }
+  | {
+      area: "partner";
+      partnerId: string;
+      /**
+       * Any file type, as chat attachments are. Without it the upload is photo-only, as a move's QC photos must be:
+       * erp-api files a partner upload by its content type, and a move refuses any file that isn't an image.
+       */
+      anyType?: true;
+    }
   /** A step's how-to document for a workflow. Any `type/subtype`; it is ready once completed (nothing is measured). */
   | { area: "sop"; workflowId: string }
   /** A step type's how-to document, the same upload owned by the step type. Ready once completed, nothing is measured. */
@@ -37,7 +45,7 @@ export interface UploadClients {
 
 export const APP_CLIENTS: UploadClients = { api, partnerApi };
 
-/** What a partner may upload (erp-api `files.controller.ts:31`). */
+/** The photos a move's QC evidence takes: erp-api's `PHOTO_CONTENT_TYPES` (`files.controller.ts`), and `kind: 'image'` there. */
 export const PHOTO_CONTENT_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /**
@@ -141,7 +149,7 @@ export async function startUpload(clients: UploadClients, target: UploadTarget, 
   const declared = { name: file.name, content_type: file.type || "application/octet-stream", size: file.size };
 
   if (target.area === "partner") {
-    if (!(PHOTO_CONTENT_TYPES as readonly string[]).includes(file.type))
+    if (!target.anyType && !(PHOTO_CONTENT_TYPES as readonly string[]).includes(file.type))
       throw new UploadRefusedError("Choose a JPEG, PNG or WebP photo.");
     const { data, error, response } = await clients.partnerApi.POST("/partner-portal/partners/{partnerId}/files", {
       params: { path: { partnerId: target.partnerId }, header: idempotencyHeader(key) },

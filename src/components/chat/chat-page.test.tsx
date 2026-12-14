@@ -48,9 +48,11 @@ describe("ChatPage", () => {
     const northcast = await within(list).findByRole("link", { name: /Northcast Foundry/ });
     expect(northcast).toHaveAccessibleName(/2 unread/);
     expect(northcast).toHaveAttribute("href", expect.stringMatching(/^\/chat\/[0-9a-f-]+$/));
-    expect(within(list).getByRole("link", { name: "Team" })).toBeInTheDocument();
-    // erp-api lists only the order conversations a staff member follows (conversations.controller.ts:47); only Ana follows this one.
-    expect(within(list).queryByRole("link", { name: /Luna Jewels/ })).not.toBeInTheDocument();
+    // A row's name now carries what it is about ("Team, #1042 · Luna Jewels"), so these match its start.
+    expect(within(list).getByRole("link", { name: /^Team/ })).toBeInTheDocument();
+    // erp-api lists only the order conversations a staff member follows (conversations.controller.ts:47); only Ana follows
+    // this one, so no row is named after the customer (the Team row only mentions it in its about line).
+    expect(within(list).queryByRole("link", { name: /^Luna Jewels/ })).not.toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /Ana Ruiz/ })).toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /Casting floor/ })).toBeInTheDocument();
   });

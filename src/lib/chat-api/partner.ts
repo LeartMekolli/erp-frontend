@@ -8,7 +8,6 @@ import type { MeResponse } from "@/lib/api/schema-types";
 import { answer, CHAT_PAGE_SIZE, conversationFilters, historyParams, succeeded, type ChatApi } from "@/lib/chat/chat-api";
 import { chatKeys } from "@/lib/chat/keys";
 import type { ChatConversation } from "@/lib/chat/types";
-import { PHOTO_CONTENT_TYPES } from "@/lib/upload/upload";
 
 const cursorOf = (cursor: string | undefined) => (cursor ? { cursor } : {});
 
@@ -26,8 +25,8 @@ function usePartnerChatMe() {
 /**
  * One workshop's chat over erp-api's `/partner-portal/partners/{partnerId}/chat/...` routes. They have no groups,
  * follow, `unanswered` or `order_id` (`partner-chat.controller.ts:56`), and a partner never reads an order number, a
- * customer or another partner: erp-api leaves them out of what it sends, and AMI adds none. A partner attaches only
- * photos (`partner-files.controller.ts:47`).
+ * customer or another partner: erp-api leaves them out of what it sends, and AMI adds none. A partner attaches any
+ * file, as staff do: erp-api files a partner's upload by its content type (`partner-files.controller.ts`).
  */
 export function partnerChatApi(partnerId: string, me: MeResponse | undefined): ChatApi {
   const base = { path: { partnerId } };
@@ -38,8 +37,8 @@ export function partnerChatApi(partnerId: string, me: MeResponse | undefined): C
     meId: me?.user.id ?? "",
     workspaceName: me?.workspace.name ?? "",
     canAttach: true,
-    uploadTargetFor: () => ({ area: "partner", partnerId }),
-    acceptedFileTypes: PHOTO_CONTENT_TYPES,
+    uploadTargetFor: () => ({ area: "partner", partnerId, anyType: true }),
+    acceptedFileTypes: null,
     can: { inbox: false, moderate: false, groups: false, follow: false, orderLinks: false },
 
     async conversations(query, cursor) {

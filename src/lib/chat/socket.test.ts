@@ -146,7 +146,7 @@ describe("connectChat", () => {
     expect(socket.connects).toBe(1);
   });
 
-  it("refreshes once on unauthorized, then backs off with forced tokens and never signs out", async () => {
+  it("refreshes once on unauthorized, then ends chat without signing out", async () => {
     const sockets: StubSocket[] = [];
     const getToken = vi.fn<(options?: { force?: boolean }) => Promise<string>>(async () => "token");
     const { connection, onSignedOut } = setupStub(() => {
@@ -162,23 +162,79 @@ describe("connectChat", () => {
     await settle();
     expect(sockets).toHaveLength(2);
 
-    // A server fault (Redis, the database) answers `unauthorized` too: wait, don't sign out.
+    // A fresh token didn't help: the token or the person is bad. The session layer decides about signing out.
     sockets[1]!.fire("error", { code: "unauthorized" });
+    expect(connection.status()).toBe("closed");
     expect(onSignedOut).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it("allows another forced refresh after an unauthorized once the socket has been ready", async () => {
+    const sockets: StubSocket[] = [];
+    const { connection } = setupStub(() => {
+      const socket = stubSocket((current) => {
+        // The first socket is refused; the second is accepted.
+        if (sockets.length === 2) current.fire("ready", { user_id: "u" });
+      });
+      sockets.push(socket);
+      return socket;
+    });
+    await settle();
+    sockets[0]!.fire("error", { code: "unauthorized" });
+    await settle();
+    expect(connection.status()).toBe("live");
+    sockets[1]!.fire("error", { code: "unauthorized" });
+    await settle();
+    // The `ready` in between cleared the count, so this one is a first again: it reconnects instead of ending chat.
+    expect(connection.status()).toBe("reconnecting");
+    expect(sockets).toHaveLength(3);
+    connection.close();
+  });
+
+  it("backs off without a forced token or a sign-out on unavailable", async () => {
+    const sockets: StubSocket[] = [];
+    const getToken = vi.fn<(options?: { force?: boolean }) => Promise<string>>(async () => "token");
+    const { connection, onSignedOut } = setupStub(() => {
+      const socket = stubSocket();
+      sockets.push(socket);
+      return socket;
+    }, vi.fn(), getToken);
+    await settle();
+
+    sockets[0]!.fire("error", { code: "unavailable" });
     expect(connection.status()).toBe("reconnecting");
     await vi.advanceTimersByTimeAsync(999);
+    expect(sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(sockets).toHaveLength(2);
+    expect(getToken).toHaveBeenLastCalledWith(undefined);
+
+    sockets[1]!.fire("error", { code: "unavailable" });
+    await vi.advanceTimersByTimeAsync(1_999);
     expect(sockets).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     await settle();
     expect(sockets).toHaveLength(3);
-    expect(getToken).toHaveBeenLastCalledWith({ force: true });
+    expect(getToken).not.toHaveBeenCalledWith({ force: true });
+    expect(onSignedOut).not.toHaveBeenCalled();
+    connection.close();
+  });
 
-    sockets[2]!.fire("error", { code: "unauthorized" });
-    await vi.advanceTimersByTimeAsync(1_999);
-    expect(sockets).toHaveLength(3);
-    await vi.advanceTimersByTimeAsync(1);
+  it("treats an unknown error code as a lost connection", async () => {
+    const sockets: StubSocket[] = [];
+    const { connection, onSignedOut } = setupStub(() => {
+      const socket = stubSocket();
+      sockets.push(socket);
+      return socket;
+    });
     await settle();
-    expect(sockets).toHaveLength(4);
+    sockets[0]!.fire("error", { code: "something_new" });
+    expect(connection.status()).toBe("reconnecting");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settle();
+    expect(sockets).toHaveLength(2);
     expect(onSignedOut).not.toHaveBeenCalled();
     connection.close();
   });
@@ -401,6 +457,46 @@ describe("connectChat", () => {
     await settle();
     expect(sockets).toHaveLength(2);
     expect(getToken).toHaveBeenLastCalledWith({ force: true });
+    connection.close();
+  });
+
+  it("tries the renewal again on the same socket when auth.refresh is answered unavailable", async () => {
+    const sockets: StubSocket[] = [];
+    const getToken = vi.fn<(options?: { force?: boolean }) => Promise<string>>(async () => "token");
+    let answers: unknown[] = [{ ok: false, code: "unavailable" }, { ok: true }];
+    let refreshes = 0;
+    const connection = connectChat({
+      open: () => {
+        const socket = stubSocket((current) => current.fire("ready", { user_id: "u" }));
+        // Only renewals are counted and answered: the presence ping goes out every 30 s on the same socket.
+        socket.emit = (event, _body, ack) => {
+          if (event !== "auth.refresh") return;
+          refreshes += 1;
+          ack?.(answers.shift());
+        };
+        sockets.push(socket);
+        return socket;
+      },
+      getToken,
+      expiresAt: () => Date.now() + TOKEN_LIFETIME_MS,
+      onSignedOut: vi.fn(),
+    });
+    await settle();
+    await vi.advanceTimersByTimeAsync(TOKEN_LIFETIME_MS - 60_000);
+    await settle();
+    expect(refreshes).toBe(1);
+    // Not a reconnect: the same socket stays, still live.
+    expect(sockets).toHaveLength(1);
+    expect(connection.status()).toBe("live");
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(refreshes).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(refreshes).toBe(2);
+    expect(sockets).toHaveLength(1);
+    expect(connection.status()).toBe("live");
+    answers = [];
     connection.close();
   });
 

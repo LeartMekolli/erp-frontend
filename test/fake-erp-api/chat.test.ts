@@ -6,7 +6,7 @@ import type { Answer } from "./orders";
 import type { ChatViewer } from "./chat";
 import { ANA, CHAT_CONVERSATION_IDS } from "./chat-seed";
 import { uuid } from "./orders-seed";
-import { CLERK, FLOOR_WORKER, LAYERLINE_OWNER, NORTHCAST_ID, PARTNER, PARTNER_TWO_SHOPS, STAFF } from "./seed";
+import { CLERK, FLOOR_WORKER, LAYERLINE_ID, LAYERLINE_OWNER,NORTHCAST_ID, PARTNER, PARTNER_TWO_SHOPS, STAFF } from "./seed";
 import { createFakeState } from "./state";
 
 const owner: ChatViewer = { userId: STAFF.id, kind: "staff", permissions: STAFF.permissions };
@@ -117,14 +117,20 @@ describe("fake chat store", () => {
     expect(received.some(({ event, userIds }) => event.type === "unread.changed" && userIds.includes(STAFF.id))).toBe(true);
   });
 
-  it("sends a partner person the totals of their oldest membership in unread.changed", () => {
+  it("sends unread.changed with a null organisation to staff and one event per workshop to a partner person", () => {
     const { chat } = createFakeState();
     const received: { userIds: string[]; event: ChatEvent }[] = [];
     chat.subscribe((userIds, event) => received.push({ userIds, event }));
     must(chat.send(owner, CHAT_CONVERSATION_IDS.northcast, { body: "Ready to cast?" }));
-    const totalsFor = (id: string) => received.find(({ event, userIds }) => event.type === "unread.changed" && userIds.includes(id))!.event as Extract<ChatEvent, { type: "unread.changed" }>;
-    // Sam acts for both workshops; the event holds the first one's totals (Northcast), never Layerline's.
-    expect(totalsFor(PARTNER_TWO_SHOPS.id).data.totals).toEqual(chat.totals({ userId: PARTNER_TWO_SHOPS.id, kind: "partner", partnerId: NORTHCAST_ID, permissions: [] }));
+    const eventsFor = (id: string) =>
+      received.filter(({ event, userIds }) => event.type === "unread.changed" && userIds.includes(id)).map(({ event }) => event as Extract<ChatEvent, { type: "unread.changed" }>);
+    // Sam acts for both workshops: one event each, with that workshop's totals.
+    const sam = eventsFor(PARTNER_TWO_SHOPS.id);
+    expect(sam.map((event) => event.data.organisation_id)).toEqual([NORTHCAST_ID, LAYERLINE_ID]);
+    for (const event of sam) {
+      expect(event.data.totals).toEqual(chat.totals({ userId: PARTNER_TWO_SHOPS.id, kind: "partner", partnerId: event.data.organisation_id!, permissions: [] }));
+    }
+    expect(eventsFor(STAFF.id).map((event) => event.data.organisation_id)).toEqual([null]);
   });
 
   it("gives staff without order.read an order's id but no number in a live message", () => {

@@ -114,7 +114,7 @@ export const PERMISSION_CATALOGUE: PermissionInfo[] = [
   entry("order.read", "orders", "View orders", "Lets someone see orders and their progress.", false, []),
   entry("order.write", "orders", "Place and cancel orders", "Lets someone place and cancel orders.", false, ["order.read"]),
   entry("order.ship", "orders", "Ship orders", "Lets someone mark orders as shipped.", false, ["order.read"]),
-  entry("chat.moderate", "chat", "Moderate chat", "Lets someone delete other people's messages and remove people from groups.", false, []),
+  entry("chat.moderate", "chat", "Moderate chat", "Lets someone delete other people's messages and remove people from groups.", true, []),
   entry(
     "chat.inbox",
     "chat",

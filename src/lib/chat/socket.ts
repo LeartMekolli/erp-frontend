@@ -1,6 +1,6 @@
 import { decodeJwt } from "jose";
 
-import type { ChatEvent } from "@/lib/api/schema-types";
+import type { ChatAck, ChatEvent, ChatReady, ChatRefusal } from "@/lib/api/schema-types";
 import { SessionEndedError } from "@/lib/session/client-session";
 
 /**
@@ -44,15 +44,11 @@ export interface ConnectChatOptions {
 }
 
 /**
- * `error { code }` is `unauthorized | forbidden | token_expired | revoked` (`chat.gateway.ts:159`). Neither it nor
- * `ready` is in OpenAPI, so they are read by hand below; an unknown code is treated as a lost connection.
+ * The socket's own messages are in OpenAPI: `ready` is `ChatReady`, `error` is `ChatRefusal` (`unauthorized |
+ * forbidden | token_expired | revoked | unavailable`) and the answer to `auth.refresh` is `ChatAck`. The server
+ * could send a newer code than the generated types know, so `onError` takes a plain string and treats an unknown
+ * code as a lost connection.
  */
-
-/** The answer to `auth.refresh` (`chat.gateway.ts:164`). */
-interface RefreshAck {
-  ok: boolean;
-  code?: string;
-}
 
 /** The server forgets someone's presence after 90 s (`presence.service.ts:9`), so ping well within that. */
 const PING_EVERY_MS = 30_000;
@@ -85,10 +81,13 @@ export function tokenExpiresAt(token: string): number {
  * `ready`. Every way the connection can end is handled here, so screens only see `status`, events and `onResume`:
  * - the token is renewed on the open socket 60 s before it runs out (`auth.refresh`); a refused renewal, or a
  *   `token_expired` error (a background tab's timers are throttled, so the renewal can come late), reconnects
- *   quietly with a forced token, never a sign-out;
- * - `unauthorized` gets one forced refresh, then backs off (the session layer alone decides to sign out); `revoked`
- *   signs out; `forbidden` closes chat without signing out, and so does a `ready` for someone other than `userId`;
- * - any other loss of the connection retries with a growing wait, and tells `onResume` listeners when it is back.
+ *   quietly with a forced token, never a sign-out; a renewal answered `unavailable` (the server failed, not the
+ *   token) is tried again on the same socket after a short wait;
+ * - `unauthorized` means the token or the person is bad: the first one reconnects with a forced token, a second one
+ *   since the last `ready` ends chat without signing out (the session layer alone decides that); `revoked` signs
+ *   out; `forbidden` closes chat without signing out, and so does a `ready` for someone other than `userId`;
+ * - `unavailable` (the server failed) and any other loss of the connection, an unknown code included, retry with a
+ *   growing wait and no forced token, and tell `onResume` listeners when the connection is back.
  */
 export function connectChat(options: ConnectChatOptions): ChatConnection {
   const now = options.now ?? Date.now;
@@ -173,9 +172,7 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
     attempts += 1;
     retryTimer = setTimeout(() => {
       retryTimer = null;
-      // After an `unauthorized` every try asks the session layer for a forced token, so a session that is really over
-      // ends there, and a server fault just keeps backing off.
-      void start(unauthorizedOnce);
+      void start(false);
     }, wait);
   }
 
@@ -218,10 +215,14 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
     const current = socket;
     current.emit("auth.refresh", { token: next }, (reply) => {
       if (mine !== generation || closed) return;
-      if ((reply as RefreshAck | null)?.ok) {
+      const ack = reply as ChatAck | null;
+      if (ack?.ok) {
         token = next;
         current.auth.token = next;
         scheduleRefresh(mine, nextRefreshDelay());
+      } else if (ack?.code === "unavailable") {
+        // The server failed, not the token: the socket is still good, so ask again shortly.
+        scheduleRefresh(mine, REFRESH_RETRY_MS);
       } else {
         reconnectNow();
       }
@@ -246,11 +247,11 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
     if (code === "token_expired") {
       reconnectNow();
     } else if (code === "unauthorized") {
-      // The gateway answers every handshake failure but a wrong kind of account with `unauthorized`, Redis or database
-      // trouble included (`chat.gateway.ts:115-117`, `token-authenticator.ts:21-39`), so it never signs anyone out
-      // here. The first one reconnects with a forced token; after that the session layer decides (a forced token fetch
-      // that finds the session over ends it), and until then we back off.
-      if (unauthorizedOnce) retryLater();
+      // The token or the person is bad (a server failure is `unavailable`). The first one reconnects with a forced
+      // token, which may be all it takes; a second one since the last `ready` means a fresh token didn't help, so chat
+      // ends. It doesn't sign out: the session layer decides that (a forced token fetch that finds the session over
+      // ends it).
+      if (unauthorizedOnce) end();
       else {
         unauthorizedOnce = true;
         reconnectNow();
@@ -258,10 +259,11 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
     } else if (code === "revoked") {
       signOut();
     } else if (code === "forbidden") {
-      // A suspended workspace, or an account kind with no chat (`chat.gateway.ts:285-288`). Not a revoked session, so
-      // no sign-out: chat stops, and the rest of AMI shows why through its own answers.
+      // A suspended workspace, or an account kind with no chat. Not a revoked session, so no sign-out: chat stops, and
+      // the rest of AMI shows why through its own answers.
       end();
     } else {
+      // `unavailable` (the server failed, Redis or the database) and any code this build doesn't know.
       retryLater();
     }
   }
@@ -287,7 +289,7 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
     const handlers: Record<string, (...args: unknown[]) => void> = {
       ready: (body) => {
         if (mine !== generation) return;
-        const readyFor = (body as { user_id?: string } | null)?.user_id;
+        const readyFor = (body as Partial<ChatReady> | null)?.user_id;
         if (options.userId && readyFor && readyFor !== options.userId) {
           end();
           return;
@@ -299,7 +301,7 @@ export function connectChat(options: ConnectChatOptions): ChatConnection {
         for (const listener of [...eventListeners]) listener(event as ChatEvent);
       },
       error: (body) => {
-        if (mine === generation) onError((body as { code?: string } | null)?.code ?? "");
+        if (mine === generation) onError((body as Partial<ChatRefusal> | null)?.code ?? "");
       },
       // The server refused or dropped us, or the network failed: socket.io-client won't retry, we do.
       disconnect: () => {
