@@ -13,6 +13,8 @@ import type { ChatConversation, ChatMessage } from "@/lib/chat/types";
 
 import { Composer } from "./composer";
 import { ConversationHeader } from "./conversation-header";
+import { GroupSettings, type GroupSettingsMode } from "./group-settings";
+import { PinsSheet } from "./pins-sheet";
 import { Timeline } from "./timeline";
 
 /** How long the connection may be down before the line says so: a blink of the network shouldn't flash a banner. */
@@ -23,9 +25,18 @@ export interface ConversationViewProps {
   mode: "panel" | "page";
   /** Opens at this message instead of the first unread one. */
   messageId?: string;
+  /**
+   * Grows each time the same message is picked again (a pin opened twice), so the timeline goes back to it after the
+   * person scrolled away. The anchored window stays cached under the message, so the second jump is instant.
+   */
+  jumpKey?: number;
   /** Staff only: what sits between the header and the messages (the order strip). */
   renderStrip?: (conversation: ChatConversation) => ReactNode;
   onBack?: () => void;
+  /** The page opens a thread beside the conversation; the panel has none (its messages send a person to the page). */
+  onOpenThread?: (rootId: string) => void;
+  /** The page's pins sheet hands over a pinned message in this conversation (a reply opens its thread). */
+  onOpenMessage?: (message: ChatMessage) => void;
   /** Where the panel puts its close button. */
   trailing?: ReactNode;
 }
@@ -40,12 +51,15 @@ export function ConversationView(props: ConversationViewProps) {
   return <ViewOf key={props.id} {...props} />;
 }
 
-function ViewOf({ id, mode, messageId, renderStrip, onBack, trailing }: ConversationViewProps) {
+function ViewOf({ id, mode, messageId, jumpKey = 0, renderStrip, onBack, onOpenThread, onOpenMessage, trailing }: ConversationViewProps) {
   const { api, status } = useChat();
   const client = useQueryClient();
   const removed = useRemoved(id);
   const conversation = useConversation(api, id, !removed);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  // The group's settings, opened from the header's More menu (the page only: the panel's header has none).
+  const [groupMode, setGroupMode] = useState<GroupSettingsMode | null>(null);
+  const [pinsOpen, setPinsOpen] = useState(false);
   const reconnecting = useReconnecting(status === "reconnecting");
 
   if (removed) {
@@ -101,14 +115,27 @@ function ViewOf({ id, mode, messageId, renderStrip, onBack, trailing }: Conversa
   const open = conversation.data;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ConversationHeader conversation={open} mode={mode} onBack={onBack} trailing={trailing} />
+      <ConversationHeader
+        conversation={open}
+        mode={mode}
+        onBack={onBack}
+        trailing={trailing}
+        onOpenPins={() => setPinsOpen(true)}
+        onRenameGroup={() => setGroupMode("rename")}
+        onGroupPeople={() => setGroupMode("people")}
+        onLeaveGroup={() => setGroupMode("leave")}
+      />
+      {open.kind === "group" && <GroupSettings conversation={open} mode={groupMode} onMode={setGroupMode} />}
+      {mode === "page" && (
+        <PinsSheet open={pinsOpen} conversationId={id} onClose={() => setPinsOpen(false)} onOpenMessage={(message) => onOpenMessage?.(message)} />
+      )}
       {renderStrip?.(open)}
       {reconnecting && (
         <p role="status" className="mx-3 mb-1 rounded-lg bg-ground px-3 py-1.5 text-caption text-ink-2">
           Reconnecting…
         </p>
       )}
-      <Timeline key={messageId ?? ""} conversation={open} mode={mode} anchorId={messageId} onReply={setReplyTo} />
+      <Timeline key={`${messageId ?? ""}:${jumpKey}`} conversation={open} mode={mode} anchorId={messageId} onReply={setReplyTo} onOpenThread={onOpenThread} />
       <Typing id={id} />
       <Composer conversation={open} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} />
     </div>

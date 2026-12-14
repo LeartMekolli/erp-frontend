@@ -178,6 +178,43 @@ describe("applyChatEvent", () => {
     expect(listRefetches()).toBe(1);
   });
 
+  it("re-reads the order card, the job card and the Threads list once, 500 ms after a burst of unread.changed", () => {
+    vi.useFakeTimers();
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const calls = (key: readonly unknown[]) => invalidate.mock.calls.filter(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(key)).length;
+    const totals: ChatUnreadTotals = { conversations: 1, messages: 2, mentions: 0, threads: 0, unanswered: 0, waiting: 0 };
+    const changed = (scope: "staff" | "partner:northcast", organisationId: string | null) =>
+      applyChatEvent(client, scope, ME, { type: "unread.changed", conversation_id: null, data: { organisation_id: organisationId, totals } } as ChatEvent);
+
+    changed("staff", null);
+    changed("staff", null);
+    expect(calls([...keys.all, "order"])).toBe(0);
+
+    vi.advanceTimersByTime(500);
+    for (const kind of ["order", "job", "threads"]) expect(calls([...keys.all, kind])).toBe(1);
+
+    // A workshop's tab: its own scope's job card and threads.
+    const partner = chatKeys("partner:northcast");
+    changed("partner:northcast", "northcast");
+    vi.advanceTimersByTime(500);
+    expect(calls([...partner.all, "job"])).toBe(1);
+    expect(calls([...partner.all, "threads"])).toBe(1);
+    // Staff's were not read again for it.
+    expect(calls([...keys.all, "job"])).toBe(1);
+  });
+
+  it("re-reads the order and job cards on conversation.updated", () => {
+    const client = testQueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const conversation = { id: CONVERSATION, following: true } as unknown as ChatConversation;
+
+    applyChatEvent(client, "staff", ME, { type: "conversation.updated", conversation_id: CONVERSATION, data: { conversation } } as ChatEvent);
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [...keys.all, "order"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [...keys.all, "job"] });
+  });
+
   it("moves the conversation's row to the top of a cached list on message.created", () => {
     const client = testQueryClient();
     const row = (id: string, preview: string) =>

@@ -38,6 +38,7 @@ export function MessageItem({
   onReply,
   onOpenThread,
   isLastOwn,
+  inThread = false,
 }: {
   message: ChatMessage;
   joined: boolean;
@@ -45,6 +46,11 @@ export function MessageItem({
   onReply: (message: ChatMessage) => void;
   onOpenThread: (rootId: string) => void;
   isLastOwn: boolean;
+  /**
+   * Shown inside its open thread (the root and every reply), where a "3 replies" link and "Reply in thread" would lead
+   * nowhere: the pane's own box replies in it.
+   */
+  inThread?: boolean;
 }) {
   const { api, closePanel } = useChat();
   const { timeZone } = useFormat();
@@ -170,7 +176,8 @@ export function MessageItem({
           shown={shown}
           onReact={toggleReaction}
           onQuote={() => onReply(message)}
-          onThread={() => openThread(rootId)}
+          // Inside the open thread "Reply in thread" would lead to where the person already is: it isn't offered.
+          onThread={inThread ? undefined : () => openThread(rootId)}
           onEdit={startEdit}
           onDelete={() => setConfirming(true)}
           onError={setError}
@@ -224,15 +231,17 @@ export function MessageItem({
       {!deleted && <AttachmentList message={message} />}
       {!deleted && <Reactions message={message} onToggle={toggleReaction} />}
 
-      {!deleted && message.thread && message.thread.reply_count > 0 && message.thread_root_id === null && (
-        <Button type="button" variant="link" onClick={() => openThread(message.id)} className="min-h-0 text-caption">
+      {!inThread && !deleted && message.thread && message.thread.reply_count > 0 && message.thread_root_id === null && (
+        // `data-replies-link`: where the Chat page puts focus back when the thread it opened closes.
+        // `min-h-6`: small text, but still the 24px target WCAG 2.5.8 asks for, wherever its neighbours land.
+        <Button type="button" variant="link" data-replies-link onClick={() => openThread(message.id)} className="min-h-6 text-caption">
           {message.thread.reply_count === 1 ? "1 reply" : `${message.thread.reply_count} replies`}
         </Button>
       )}
 
       {isLastOwn && !deleted && message.seen_count > 0 && (
         <div className="text-caption text-ink-2">
-          <Button type="button" variant="link" aria-expanded={seenOpen} onClick={() => setSeenOpen((open) => !open)} className="min-h-0 text-caption">
+          <Button type="button" variant="link" aria-expanded={seenOpen} onClick={() => setSeenOpen((open) => !open)} className="min-h-6 text-caption">
             Seen by {message.seen_count}
           </Button>
           {seenOpen && (
