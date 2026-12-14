@@ -110,6 +110,7 @@ function staffEntries(now: number): StoredEntry[] {
 
 export function createNotificationsStore(now: () => number) {
   const entries = seedEntries(now());
+  let chatNotices = 0;
 
   return {
     list(userId: string, params: URLSearchParams): Answer<Page<FeedEntry>> {
@@ -139,6 +140,40 @@ export function createNotificationsStore(now: () => number) {
     readAll(userId: string): void {
       const readAt = new Date(now()).toISOString();
       for (const e of entries) if (e.userId === userId) e.entry.read_at ??= readAt;
+    },
+
+    /**
+     * A `chat.mentioned` notice (erp-api `chat-notifier.ts`), unread, at the top of that person's feed: it names the
+     * conversation and the message, so the bell opens the chat panel there. A test control, for `/__chat/mention`.
+     */
+    addChatNotice(
+      userId: string,
+      notice: { conversationId: string; messageId: string; threadRootId?: string | null; partnerId?: string | null; title: string; body: string },
+    ): void {
+      chatNotices += 1;
+      entries.unshift({
+        userId,
+        entry: {
+          // Above every seeded id (the feed lists newest first by id).
+          id: uuid(1000 + chatNotices),
+          event_key: "chat.mentioned",
+          subject: { type: "chat_message", id: notice.messageId },
+          title: notice.title,
+          body: notice.body,
+          job: null,
+          payout: null,
+          // `thread_root_id` is the thread's root when the message is a reply, null otherwise; `partner_id` the workshop a
+          // partner person reads it as, null for staff (`feed.controller.ts:28-35`).
+          chat: {
+            conversation_id: notice.conversationId,
+            message_id: notice.messageId,
+            thread_root_id: notice.threadRootId ?? null,
+            partner_id: notice.partnerId ?? null,
+          },
+          created_at: new Date(now()).toISOString(),
+          read_at: null,
+        },
+      });
     },
 
     unread(userId: string): number {

@@ -1,8 +1,11 @@
 import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useStaffChatApi } from "@/lib/chat-api/staff";
+import { ChatProvider, useChat } from "@/lib/chat/provider";
 import { resetArrivalNotes, useArrivalNote } from "@/lib/navigation/arrival-note";
 
 import { CLERK, FAKE_API_URL, STAFF } from "../../../../test/fake-erp-api/seed";
@@ -20,6 +23,22 @@ afterEach(() => resetArrivalNotes());
 
 /** Orders open their page; everything else has nowhere to go. */
 const hrefFor = ({ subject }: { subject: { type: string; id: string } }) => (subject.type === "order" ? { href: `/orders/${subject.id}` } : null);
+
+/** The staff chat around the bell, with the panel's state on screen. */
+function ChatHarness({ children }: { children: ReactNode }) {
+  return (
+    <ChatProvider api={useStaffChatApi()}>
+      {children}
+      <PanelState />
+    </ChatProvider>
+  );
+}
+
+function PanelState() {
+  const { panel } = useChat();
+  const { open, target } = panel;
+  return <p data-testid="chat-panel">{open ? `open ${target?.conversationId} ${target?.messageId}` : "closed"}</p>;
+}
 
 async function openPanel() {
   await userEvent.click(await screen.findByRole("button", { name: /^Notifications/ }));
@@ -81,6 +100,50 @@ describe("Bell", () => {
     const arrived = vi.fn();
     renderHook(() => useArrivalNote("/partners/p1", arrived));
     expect(arrived).toHaveBeenCalledWith({ partnerTab: "payouts" });
+  });
+
+  it("opens the chat panel at the message for a chat notice", async () => {
+    renderAs(
+      STAFF,
+      <ChatHarness>
+        <Bell hrefFor={() => ({ href: "/chat/c1", chat: { conversationId: "c1", messageId: "m1" } })} />
+      </ChatHarness>,
+    );
+    const panel = await openPanel();
+    await userEvent.click(await within(panel).findByRole("button", { name: /Order #1041 is 2 days late/ }));
+    expect(await screen.findByTestId("chat-panel")).toHaveTextContent("open c1 m1");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("opens a thread reply's thread on the chat page, not the panel", async () => {
+    renderAs(
+      STAFF,
+      <ChatHarness>
+        <Bell hrefFor={() => ({ href: "/chat/c1", note: { chatThread: "m1" } })} />
+      </ChatHarness>,
+    );
+    const panel = await openPanel();
+    await userEvent.click(await within(panel).findByRole("button", { name: /Order #1041 is 2 days late/ }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/chat/c1"));
+    expect(screen.getByTestId("chat-panel")).toHaveTextContent("closed");
+
+    // The Chat page finds the thread waiting.
+    const arrived = vi.fn();
+    renderHook(() => useArrivalNote("/chat/c1", arrived));
+    expect(arrived).toHaveBeenCalledWith({ chatThread: "m1" });
+  });
+
+  it("marks it read first", async () => {
+    renderAs(
+      STAFF,
+      <ChatHarness>
+        <Bell hrefFor={() => ({ href: "/chat/c1", chat: { conversationId: "c1", messageId: "m1" } })} />
+      </ChatHarness>,
+    );
+    const panel = await openPanel();
+    await userEvent.click(await within(panel).findByRole("button", { name: /Order #1041 is 2 days late/ }));
+    await waitFor(() => expect(screen.getByTestId("chat-panel")).toHaveTextContent("open c1 m1"));
+    expect(fakeState().notifications.unread(STAFF.id)).toBe(2);
   });
 
   it("a notification with nowhere to go is marked read and the panel stays", async () => {

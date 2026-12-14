@@ -30,6 +30,7 @@ function conversation(over: Partial<ChatConversation>): ChatConversation {
     read_only: false,
     read_only_reason: null,
     unanswered: false,
+    can_remove_members: false,
     last_activity_at: "2026-12-13T10:00:00.000Z",
     ...over,
   };
