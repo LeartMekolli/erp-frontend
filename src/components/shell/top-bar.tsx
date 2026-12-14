@@ -20,7 +20,7 @@ export function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const canCreate = useCanPlaceOrders();
   const { data: me } = useMe();
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-2 bg-ground/90 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur sm:px-5">
+    <header className="sticky top-0 z-30 flex items-center gap-1 bg-ground/90 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur sm:gap-2 sm:px-5">
       <button type="button" onClick={onOpenMenu} className={`${iconButton} lg:hidden`}>
         <Menu aria-hidden className="size-5" />
         <span className="sr-only">Open menu</span>
