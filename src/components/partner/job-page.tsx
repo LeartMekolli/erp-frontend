@@ -15,6 +15,7 @@ import { useNow } from "@/lib/use-now";
 
 import { JobBrief } from "./job-brief";
 import { BackToJobs, DesignFileButton, JobHeader } from "./job-header";
+import { JobChatCard } from "./job-chat-card";
 import { JobCommentsPanel, JobPayPanel } from "./job-side";
 import { JobTabs } from "./job-tabs";
 import { partnerHref } from "./nav";
@@ -94,6 +95,7 @@ export function JobPage() {
           <div className="flex min-w-0 flex-col gap-3.5">
             <JobPayPanel job={job} />
             <JobBrief summary={job.summary} />
+            <JobChatCard groupId={job.id} />
             <JobCommentsPanel job={job} />
           </div>
         </div>
