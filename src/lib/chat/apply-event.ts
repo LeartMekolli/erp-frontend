@@ -1,6 +1,7 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 
 import { chatKeys } from "./keys";
+import { plainText } from "./words";
 import type { ChatConversation, ChatEvent, ChatMessage, ChatScope, ChatSearchHit, ChatUnreadTotals } from "./types";
 
 /** A page of any chat list: erp-api's `{ data, next_cursor }`. */
@@ -15,11 +16,17 @@ type MessagePages = InfiniteData<ListPage<ChatMessage>>;
  * What an `anchored(id, messageId)` window keeps in each page param. A window opened with `around` pages forward with
  * `after`; `reachedLatest` turns true once an `after` page comes back with `next_cursor: null`. Only then does a live
  * message belong at its end: before that, gluing it on would hide the messages in between ("Jump to latest" shows
- * instead).
+ * instead). `after` and `before` name the message a page started from, going forward or back (a window's pages all run
+ * oldest first once stored). A refetch walks the pages from the first one, asking each next page `after` the newest
+ * message of the one before, so it rebuilds the same contiguous window whatever was added in front; `reachedStart`
+ * marks the opening page when nothing older exists.
  */
 export interface AnchoredPageParam {
+  after?: string;
+  before?: string;
   cursor?: string;
   reachedLatest?: boolean;
+  reachedStart?: boolean;
 }
 
 /** Reactions keep at most this many people each (`ChatMessage.reactions[].user_ids`, erp-api `chat-response.ts`). */
@@ -78,14 +85,10 @@ export function applyChatEvent(client: QueryClient, area: ChatScope, meId: strin
       return;
 
     case "unread.changed":
-      if (area === "staff") {
-        setTotals(client, keys.totals, event.data.totals);
-      } else {
-        // erp-api builds the totals for the person's oldest membership and sends them to the person's room
-        // (`chat-unread-events.ts:64-75`, `chat-viewers.ts:106-113`), whichever workshop the open tab acts for. So a
-        // workshop reads its own `/unread` again instead of taking another workshop's numbers.
-        void client.invalidateQueries({ queryKey: keys.totals, exact: true });
-      }
+      // A person in several workshops gets one event per workshop, each with that workshop's totals and its id in
+      // `organisation_id` (null for staff; `chat-unread-events.ts` `sendTo`). A workshop's tab takes only its own.
+      if (event.data.organisation_id !== partnerIdOf(area)) return;
+      setTotals(client, keys.totals, event.data.totals);
       scheduleListsRefetch(client, area);
       return;
 
@@ -204,7 +207,12 @@ function setLive<T>(client: QueryClient, key: readonly unknown[], updater: (old:
   }
 }
 
-/** The totals of the staff scope: take the event's numbers, after cancelling a fetch that would overwrite them. */
+/** The workshop a scope belongs to (`partner:<id>`), or null for staff: what `unread.changed` carries as `organisation_id`. */
+function partnerIdOf(scope: ChatScope): string | null {
+  return scope === "staff" ? null : scope.slice("partner:".length);
+}
+
+/** The totals of a scope: take the event's numbers, after cancelling a fetch that would overwrite them. */
 function setTotals(client: QueryClient, key: readonly unknown[], totals: ChatUnreadTotals): void {
   if (client.isFetching({ queryKey: key, exact: true }) === 0) {
     client.setQueryData(key, totals);
@@ -219,8 +227,11 @@ function replaceInQuery(client: QueryClient, key: readonly unknown[], incoming: 
   setLive<MessagePages>(client, key, (old) => (old ? replaceMessage(old, incoming, meId) : old));
 }
 
-/** Applies `patch` to the message `id` in every cached list of this area that holds it. */
-function patchMessages(client: QueryClient, area: ChatScope, id: string, patch: (old: ChatMessage) => ChatMessage): void {
+/**
+ * Applies `patch` to the message `id` in every cached list of this area that holds it. Also what a mutation's answer
+ * uses for a change no live event carries (a message saved), so one writer serves both.
+ */
+export function patchMessages(client: QueryClient, area: ChatScope, id: string, patch: (old: ChatMessage) => ChatMessage): void {
   for (const query of client.getQueryCache().findAll({ queryKey: chatKeys(area).all })) {
     const kind = (query.queryKey as readonly unknown[])[2];
     if (kind === "search") {
@@ -280,40 +291,11 @@ function withLastMessage(row: ChatConversation, message: ChatMessage): ChatConve
 }
 
 /**
- * A row's preview, worded as erp-api words it (`conversations.service.ts` `previewOf`), so a row reads the same after
- * a live event as after a refetch: empty for a deleted message, the sentence of a system line, else the body as one
- * line with names for mentions and "an order" for every order (a preview never shows a number), cut at 140
- * characters with no ellipsis.
+ * A row's preview, worded as erp-api words it (`conversations.service.ts` `previewOf`, through `plainText`), so a row
+ * reads the same after a live event as after a refetch, cut at 140 characters with no ellipsis.
  */
 function previewOf(message: ChatMessage): string {
-  if (message.deleted_at) return "";
-  if (message.system) return cut(systemSentence(message.system));
-  const names = new Map(message.mentions.map((mention) => [mention.user_id.toLowerCase(), mention.name]));
-  const text = message.body
-    .replace(/<@([0-9a-f-]{36})>/gi, (_, id: string) => `@${names.get(id.toLowerCase()) ?? "someone"}`)
-    .replace(/<!everyone>/g, "@everyone")
-    .replace(/<#order(:[0-9a-f-]{36})?>/gi, "an order")
-    .replace(/\s+/g, " ")
-    .trim();
-  return cut(text);
-}
-
-/** erp-api's `systemText` (`system-messages.ts`): the one plain sentence a system line has as a preview. */
-function systemSentence(line: NonNullable<ChatMessage["system"]>): string {
-  const actor = line.actor_name ?? "Someone";
-  const subject = line.subject_name ?? "someone";
-  switch (line.event) {
-    case "group_created":
-      return `${actor} created the group`;
-    case "renamed":
-      return `${actor} renamed the group to ${line.new_title ?? ""}`.trim();
-    case "member_added":
-      return `${actor} added ${subject}`;
-    case "member_removed":
-      return `${actor} removed ${subject}`;
-    case "member_left":
-      return `${line.subject_name ?? actor} left the group`;
-  }
+  return cut(plainText(message));
 }
 
 /** At most 140 characters, counted by code point so an emoji is never split. */

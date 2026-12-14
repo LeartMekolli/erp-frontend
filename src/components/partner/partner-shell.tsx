@@ -3,6 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ChatPanel } from "@/components/chat/chat-panel";
 import { AppShell } from "@/components/shell/app-shell";
 import { ChatProvider } from "@/lib/chat/provider";
 import { usePartnerChatApi } from "@/lib/chat-api/partner";
@@ -51,6 +52,8 @@ export function PartnerShell({ children }: { children: ReactNode }) {
         >
           {children}
         </AppShell>
+        {/* No order strip: a partner never sees an order number, the customer or a price. */}
+        <ChatPanel />
       </ChatProvider>
     </PartnerNoticeProvider>
   );

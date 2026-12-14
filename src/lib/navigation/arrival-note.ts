@@ -26,6 +26,10 @@ export type ArrivalNote = {
   catalogCategory?: string;
   /** The payment provider's answer after payout setup. */
   onboarding?: "done" | "expired";
+  /** A message's "Reply in thread" from the chat panel opened the full page: it opens this thread (the root message id). */
+  chatThread?: string;
+  /** A chat link opened the page at this message (a message id). */
+  chatMessage?: string;
   /** Sign-in: why this tab was signed out. */
   reason?: SignOutReason;
   /** Sign-in: the page to go back to, checked with `safeNext` before use. */

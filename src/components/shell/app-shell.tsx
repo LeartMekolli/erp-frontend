@@ -25,7 +25,8 @@ export function AppShell({
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="flex min-h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    // `data-app-shell`: the page the chat panel makes inert while it covers the whole screen on a phone.
+    <div data-app-shell="" className="flex min-h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <a
         href="#main"
         className="sr-only z-50 rounded-lg bg-ink px-4 py-3 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

@@ -161,7 +161,7 @@ describe("applyChatEvent", () => {
         type: "unread.changed",
         // erp-api always sends null here (`chat-events.ts`).
         conversation_id: null,
-        data: { totals: totals(conversations) },
+        data: { organisation_id: null, totals: totals(conversations) },
       } as ChatEvent);
 
     changed(1);
@@ -271,7 +271,7 @@ describe("applyChatEvent", () => {
       .fetchQuery({ queryKey: keys.totals, queryFn: () => new Promise<ChatUnreadTotals>((resolve) => (finish = () => resolve(old))), staleTime: 0 })
       .catch(() => undefined);
 
-    applyChatEvent(client, "staff", ME, { type: "unread.changed", conversation_id: null, data: { totals: live } } as ChatEvent);
+    applyChatEvent(client, "staff", ME, { type: "unread.changed", conversation_id: null, data: { organisation_id: null, totals: live } } as ChatEvent);
     finish();
 
     await vi.waitFor(() => expect(client.getQueryData(keys.totals)).toEqual(live));
@@ -280,22 +280,37 @@ describe("applyChatEvent", () => {
     expect(client.getQueryData(keys.totals)).toEqual(live);
   });
 
-  it("reads a workshop's own totals again instead of taking the event's", () => {
+  it("takes a workshop's own totals from unread.changed and ignores another workshop's", () => {
     const client = testQueryClient();
     const partnerKeys = chatKeys("partner:northcast");
     const own: ChatUnreadTotals = { conversations: 1, messages: 1, mentions: 0, threads: 0, unanswered: 0, waiting: 0 };
     client.setQueryData(partnerKeys.totals, own);
-    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const changed = (organisationId: string | null, conversations: number) =>
+      applyChatEvent(client, "partner:northcast", ME, {
+        type: "unread.changed",
+        conversation_id: null,
+        data: { organisation_id: organisationId, totals: { ...own, conversations, messages: conversations } },
+      } as ChatEvent);
 
-    // erp-api built this for the person's oldest membership, another workshop.
-    applyChatEvent(client, "partner:northcast", ME, {
+    // One event per workshop the person belongs to: Layerline's, then staff's, change nothing here.
+    changed("layerline", 9);
+    changed(null, 8);
+    expect(client.getQueryData(partnerKeys.totals)).toEqual(own);
+
+    changed("northcast", 4);
+    expect(client.getQueryData(partnerKeys.totals)).toEqual({ ...own, conversations: 4, messages: 4 });
+  });
+
+  it("ignores a workshop's totals in the staff scope", () => {
+    const client = testQueryClient();
+    const own: ChatUnreadTotals = { conversations: 1, messages: 1, mentions: 0, threads: 0, unanswered: 0, waiting: 0 };
+    client.setQueryData(keys.totals, own);
+    applyChatEvent(client, "staff", ME, {
       type: "unread.changed",
       conversation_id: null,
-      data: { totals: { ...own, conversations: 9, messages: 9 } },
+      data: { organisation_id: "northcast", totals: { ...own, conversations: 9 } },
     } as ChatEvent);
-
-    expect(client.getQueryData(partnerKeys.totals)).toEqual(own);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: partnerKeys.totals, exact: true });
+    expect(client.getQueryData(keys.totals)).toEqual(own);
   });
 
   it("doesn't write another workshop's conversation into a partner scope", () => {
