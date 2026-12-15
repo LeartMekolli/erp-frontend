@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { errorMessage } from "@/lib/api/error-message";
 import type { FeedEntry } from "@/lib/api/schema-types";
 import { useFormat } from "@/lib/format/use-format";
+import { useOptionalChat, type ChatPanelTarget } from "@/lib/chat/provider";
 import { leaveArrivalNote, type ArrivalNote } from "@/lib/navigation/arrival-note";
 import { useMediaQuery } from "@/lib/use-media-query";
 
@@ -20,7 +21,12 @@ import { useFeed, useMarkAllRead, useMarkRead, useUnreadCount } from "./queries"
 const TITLE = "Notifications";
 
 /** Where a notification opens: a plain address, and what that page should open on. */
-export type Destination = { href: string; note?: ArrivalNote };
+export type Destination = {
+  href: string;
+  note?: ArrivalNote;
+  /** A chat notice: opens the chat panel at this message instead of going to `href` (which is where it goes without a panel). */
+  chat?: ChatPanelTarget;
+};
 
 /**
  * The bell in the top bar: how many are unread, and the panel of
@@ -34,6 +40,7 @@ export function Bell({ hrefFor }: { hrefFor: (entry: FeedEntry) => Destination |
   const [open, setOpen] = useState(false);
   const markRead = useMarkRead();
   const router = useRouter();
+  const chat = useOptionalChat();
   const titleId = useId();
   // The panel's dates need /me (useFormat), so wait for it.
   if (!me) return null;
@@ -49,6 +56,10 @@ export function Bell({ hrefFor }: { hrefFor: (entry: FeedEntry) => Destination |
     const destination = hrefFor(entry);
     if (!destination) return;
     setOpen(false);
+    if (destination.chat && chat) {
+      chat.openPanel(destination.chat);
+      return;
+    }
     if (destination.note) leaveArrivalNote(destination.href, destination.note);
     router.push(destination.href);
   }

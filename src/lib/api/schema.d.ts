@@ -9773,6 +9773,7 @@ export interface components {
                         online: boolean;
                         last_seen_at: string | null;
                     }[];
+                    can_remove_members: boolean;
                     last_message: {
                         /** Format: uuid */
                         id: string;
@@ -9859,6 +9860,7 @@ export interface components {
                         online: boolean;
                         last_seen_at: string | null;
                     }[];
+                    can_remove_members: boolean;
                     last_message: {
                         /** Format: uuid */
                         id: string;
@@ -10278,6 +10280,7 @@ export interface components {
                         online: boolean;
                         last_seen_at: string | null;
                     }[];
+                    can_remove_members: boolean;
                     last_message: {
                         /** Format: uuid */
                         id: string;
@@ -10365,6 +10368,7 @@ export interface components {
                         online: boolean;
                         last_seen_at: string | null;
                     }[];
+                    can_remove_members: boolean;
                     last_message: {
                         /** Format: uuid */
                         id: string;
@@ -11200,6 +11204,10 @@ export interface operations {
                                 conversation_id: string;
                                 /** Format: uuid */
                                 message_id: string;
+                                /** Format: uuid */
+                                thread_root_id: string | null;
+                                /** Format: uuid */
+                                partner_id: string | null;
                             } | null;
                             title: string;
                             body: string;
@@ -49683,6 +49691,7 @@ export interface operations {
                                 online: boolean;
                                 last_seen_at: string | null;
                             }[];
+                            can_remove_members: boolean;
                             last_message: {
                                 /** Format: uuid */
                                 id: string;
@@ -49812,6 +49821,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50018,6 +50028,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50105,6 +50116,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50257,6 +50269,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50401,6 +50414,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50564,6 +50578,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50720,6 +50735,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -50858,6 +50874,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51015,6 +51032,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51162,6 +51180,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51316,6 +51335,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51463,6 +51483,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51610,6 +51631,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51755,6 +51777,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -51976,6 +51999,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -54080,6 +54104,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -54365,6 +54390,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -54505,6 +54531,7 @@ export interface operations {
                                 online: boolean;
                                 last_seen_at: string | null;
                             }[];
+                            can_remove_members: boolean;
                             last_message: {
                                 /** Format: uuid */
                                 id: string;
@@ -54644,6 +54671,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -54863,6 +54891,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -54950,6 +54979,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -55105,6 +55135,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -55253,6 +55284,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -55401,6 +55433,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -55633,6 +55666,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -57025,6 +57059,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -57321,6 +57356,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -58225,6 +58261,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -58371,6 +58408,7 @@ export interface operations {
                                 online: boolean;
                                 last_seen_at: string | null;
                             }[];
+                            can_remove_members: boolean;
                             last_message: {
                                 /** Format: uuid */
                                 id: string;
@@ -58510,6 +58548,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -58656,6 +58695,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -58804,6 +58844,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -58952,6 +58993,7 @@ export interface operations {
                             online: boolean;
                             last_seen_at: string | null;
                         }[];
+                        can_remove_members: boolean;
                         last_message: {
                             /** Format: uuid */
                             id: string;
@@ -59184,6 +59226,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -60576,6 +60619,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;
@@ -60872,6 +60916,7 @@ export interface operations {
                                     online: boolean;
                                     last_seen_at: string | null;
                                 }[];
+                                can_remove_members: boolean;
                                 last_message: {
                                     /** Format: uuid */
                                     id: string;

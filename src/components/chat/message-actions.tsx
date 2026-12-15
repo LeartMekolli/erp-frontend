@@ -36,7 +36,8 @@ export function MessageActions({
   shown: boolean;
   onReact: (emoji: string) => void;
   onQuote: () => void;
-  onThread: () => void;
+  /** Opens the message's thread; left out inside an open thread, where the pane's own box already replies in it. */
+  onThread?: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onError: (text: string) => void;
@@ -75,9 +76,11 @@ export function MessageActions({
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Quote reply" onClick={onQuote}>
         <QuoteIcon aria-hidden />
       </Button>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Reply in thread" onClick={onThread}>
-        <MessageSquareReplyIcon aria-hidden />
-      </Button>
+      {onThread && (
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Reply in thread" onClick={onThread}>
+          <MessageSquareReplyIcon aria-hidden />
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"

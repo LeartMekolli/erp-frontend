@@ -393,6 +393,21 @@ export function createChatStore(now: () => number, deps: ChatDeps) {
       .replace(/\s+/g, " ")
       .trim();
   }
+  /** A message as one reader sees it, as one line for a search snippet (`message-tokens.ts` `readableBody`). */
+  function readableBody(view: ChatMessage): string {
+    const names = new Map(view.mentions.map((mention) => [mention.user_id.toLowerCase(), mention.name]));
+    const numbers = new Map(view.references.map((reference) => [reference.id.toLowerCase(), reference.number]));
+    return view.body
+      .replace(new RegExp(`<@(${UUID_PATTERN})>`, "g"), (_, id: string) => `@${names.get(id.toLowerCase()) ?? "someone"}`)
+      .replace(/<!everyone>/g, "@everyone")
+      .replace(new RegExp(`<#order:(${UUID_PATTERN})>`, "g"), (_, id: string) => {
+        const number = numbers.get(id.toLowerCase());
+        return number == null ? "an order" : `#${number}`;
+      })
+      .replace(/<#order>/g, "an order")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
   const cut = (text: string) => (Array.from(text).length > PREVIEW_MAX ? Array.from(text).slice(0, PREVIEW_MAX).join("") : text);
 
   function systemText(line: SystemLine): string {
@@ -585,6 +600,8 @@ export function createChatStore(now: () => number, deps: ChatDeps) {
       read_only: write.read_only,
       read_only_reason: write.reason,
       unanswered: staff && c.unansweredSince !== null,
+      // Who may remove someone: a group's creator or a `chat.moderate` holder; false outside groups (`chat-response.ts:38-39`).
+      can_remove_members: c.kind === "group" && (c.creatorId === v.userId || v.permissions.includes("chat.moderate")),
       last_activity_at: last?.createdAt ?? c.createdAt,
     };
   }
@@ -1032,11 +1049,15 @@ export function createChatStore(now: () => number, deps: ChatDeps) {
           if (has === "file" && m.attachments.length === 0) continue;
           if (has === "mention" && m.mentions.length === 0 && !m.everyone) continue;
           if (has === "pin" && !m.pinned) continue;
-          const text = plain(m.body);
-          const at = text.toLowerCase().indexOf(needle);
-          if (at < 0) continue;
-          const snippet = `${text.slice(0, at)}<<${text.slice(at, at + needle.length)}>>${text.slice(at + needle.length)}`;
-          hits.push({ message: messageView(v, m), conversation: conversationView(v, c), snippet });
+          // erp-api matches the body and cuts the snippet from the text this reader sees (`chat-search.service.ts`
+          // `readableBody`): a name for a mention, "@everyone", `#number` for an order whose number they have, else "an order".
+          const text = v.kind === "partner" ? m.body.replace(new RegExp(`<#order:${UUID_PATTERN}>`, "g"), "<#order>") : m.body;
+          if (!text.toLowerCase().includes(needle)) continue;
+          const message = messageView(v, m);
+          const readable = readableBody(message);
+          const at = readable.toLowerCase().indexOf(needle);
+          const snippet = at < 0 ? readable : `${readable.slice(0, at)}<<${readable.slice(at, at + needle.length)}>>${readable.slice(at + needle.length)}`;
+          hits.push({ message, conversation: conversationView(v, c), snippet });
         }
       }
       return ok(slicePage(hits.toSorted((a, b) => b.message.id.localeCompare(a.message.id)), page));
@@ -1341,6 +1362,17 @@ export function createChatStore(now: () => number, deps: ChatDeps) {
 
     /** A message from someone else, as if they had sent it through the API. */
     sendAs,
+
+    /**
+     * The workshop a chat notice names for its recipient (erp-api `chat-notifier.ts` `partner_id`): the conversation's
+     * workshop for a partner person of it, null for staff.
+     */
+    noticeWorkshop(userId: string, conversationId: string): string | null {
+      const c = convs.get(conversationId);
+      const user = people.get(userId);
+      if (!c?.partnerId || user?.kind !== "partner" || !user.organisations.includes(c.partnerId)) return null;
+      return c.partnerId;
+    },
 
     /** The job behind a partner room ended: the room turns read-only for its partner, `job_ended`. */
     endJob(groupId: string): void {

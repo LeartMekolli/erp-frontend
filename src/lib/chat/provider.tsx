@@ -8,7 +8,7 @@ import { browserApiUrl } from "@/lib/api/config";
 import { clientSession } from "@/lib/session/client-session";
 
 import { applyChatEvent } from "./apply-event";
-import type { ChatApi } from "./chat-api";
+import type { ChatApi, ConversationQuery } from "./chat-api";
 import { chatKeys } from "./keys";
 import { createOutbox, type Outbox } from "./outbox";
 import { connectChat, tokenExpiresAt, type ChatConnection, type ChatStatus, type SocketLike } from "./socket";
@@ -17,6 +17,12 @@ import type { ChatPerson } from "./types";
 export interface ChatPanelTarget {
   conversationId: string;
   messageId?: string;
+}
+
+/** The Chat page's list: a conversation tab, or the threads list (which stands in for the tabs while it is open). */
+export interface ChatPageList {
+  tab: ConversationQuery["tab"];
+  threads: boolean;
 }
 
 export interface ChatContextValue {
@@ -30,6 +36,12 @@ export interface ChatContextValue {
   panel: { open: boolean; target: ChatPanelTarget | null };
   openPanel(target?: ChatPanelTarget): void;
   closePanel(): void;
+  /**
+   * What the Chat page's list shows. It lives here because `/chat` and `/chat/:conversationId` are two pages that
+   * remount each other: choosing a row must keep the tab it was chosen from. A reload starts on All.
+   */
+  pageList: ChatPageList;
+  setPageList(next: ChatPageList): void;
   /** Who is typing in a conversation now, without me. */
   typingIn(conversationId: string): { userId: string; name: string }[];
   sendTyping(conversationId: string): void;
@@ -91,6 +103,7 @@ export function ChatProvider({
   const { scope, meId } = api;
   const [status, setStatus] = useState<ChatStatus>("connecting");
   const [panel, setPanel] = useState<ChatContextValue["panel"]>({ open: false, target: null });
+  const [pageList, setPageList] = useState<ChatPageList>({ tab: "all", threads: false });
   const [typing, setTyping] = useState<Record<string, Typist[]>>({});
   const [presence, setPresence] = useState<Record<string, { online: boolean; lastSeenAt: string | null }>>({});
   const [outbox] = useState(createOutbox);
@@ -193,8 +206,8 @@ export function ChatProvider({
   );
 
   const value = useMemo<ChatContextValue>(
-    () => ({ api, status, panel, openPanel, closePanel, typingIn, sendTyping, presenceOf, outbox }),
-    [api, status, panel, openPanel, closePanel, typingIn, sendTyping, presenceOf, outbox],
+    () => ({ api, status, panel, openPanel, closePanel, pageList, setPageList, typingIn, sendTyping, presenceOf, outbox }),
+    [api, status, panel, openPanel, closePanel, pageList, typingIn, sendTyping, presenceOf, outbox],
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

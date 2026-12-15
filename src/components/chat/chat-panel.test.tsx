@@ -137,6 +137,29 @@ describe("ChatPanel", () => {
     expect(button).toHaveFocus();
   });
 
+  it("starts a conversation from New message without leaving the panel", async () => {
+    const user = userEvent.setup();
+    renderAs(
+      STAFF,
+      <WithMe>
+        <Staff>
+          <OpenAtMessage />
+          <ChatPanel />
+        </Staff>
+      </WithMe>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Open at message" }));
+    const dialog = await screen.findByRole("dialog", { name: "Chat" });
+    await user.click(await within(dialog).findByRole("button", { name: "Back to conversations" }));
+
+    await user.click(await within(dialog).findByRole("button", { name: "New message" }));
+    await user.click(await screen.findByRole("button", { name: /^Ana Ruiz/ }));
+    await user.click(await screen.findByRole("button", { name: "Message Ana Ruiz" }));
+
+    // The panel now shows the conversation with her, in place.
+    expect(await within(dialog).findByRole("heading", { name: "Ana Ruiz" })).toBeInTheDocument();
+  });
+
   it("opens straight on a conversation at a message", async () => {
     const user = userEvent.setup();
     const history = vi.fn<ChatApi["history"]>();

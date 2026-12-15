@@ -6,15 +6,24 @@ import { useCallback, useMemo } from "react";
 import { noAnswer } from "@/components/auth/copy";
 import { errorMessage } from "@/lib/api/error-message";
 import { isApiProblem } from "@/lib/api/problem";
-import { useCursorList } from "@/lib/query/use-cursor-list";
+import { useCursorList, type Page } from "@/lib/query/use-cursor-list";
 import { useOnline } from "@/lib/query/use-online";
 
 import { applyChatEvent, patchMessages, type AnchoredPageParam } from "./apply-event";
-import { CHAT_PAGE_SIZE, type ChatApi, type ConversationQuery } from "./chat-api";
+import { CHAT_PAGE_SIZE, type ChatApi, type ConversationQuery, type SearchQuery } from "./chat-api";
 import { chatKeys } from "./keys";
 import type { PendingMessage } from "./outbox";
 import { useChat } from "./provider";
-import type { ChatConversation, ChatHistoryPage, ChatMessage, ChatReadOnlyProblem, ChatUnreadTotals } from "./types";
+import type {
+  ChatConversation,
+  ChatHistoryPage,
+  ChatMessage,
+  ChatPerson,
+  ChatReadOnlyProblem,
+  ChatSearchHit,
+  ChatThreadItem,
+  ChatUnreadTotals,
+} from "./types";
 
 /**
  * The unread numbers of the badge, the tiles and the list tabs, as the server counts them. AMI never counts unread
@@ -38,6 +47,41 @@ export function useConversations(api: ChatApi, query: ConversationQuery, enabled
     fetchPage: (cursor) => api.conversations(query, cursor),
     enabled,
     keepPrevious: true,
+  });
+}
+
+/** The threads the person follows, newest reply first, a page at a time. `unread` keeps those with something new. */
+export function useThreads(api: ChatApi, unread: boolean, enabled = true) {
+  return useCursorList<ChatThreadItem>({
+    queryKey: chatKeys(api.scope).threads(unread),
+    fetchPage: (cursor) => api.threads(unread, cursor),
+    enabled,
+  });
+}
+
+/**
+ * What the search finds, newest first, a page at a time. The key holds the whole query, so each box and filter
+ * combination has its own cache; `applyChatEvent` keeps the hits it holds live (edits, deletes, a removed conversation).
+ */
+export function useSearch(api: ChatApi, query: SearchQuery, enabled = true) {
+  return useCursorList<ChatSearchHit>({
+    queryKey: chatKeys(api.scope).search(query),
+    fetchPage: (cursor) => api.search(query, cursor),
+    enabled: enabled && query.q.trim().length > 0,
+    keepPrevious: true,
+  });
+}
+
+/**
+ * The people one can talk to whose name holds `q` (the search's "From", New message, a group's people). One page:
+ * erp-api orders people by id, not name (`conversations.service.ts:262-271`), so paging on would only add more names
+ * in no order a person can follow. With `next_cursor` set, the views say to type to find more.
+ */
+export function usePeople(api: ChatApi, q?: string, enabled = true) {
+  return useQuery({
+    queryKey: chatKeys(api.scope).people(q),
+    queryFn: (): Promise<Page<ChatPerson>> => api.people(q),
+    enabled,
   });
 }
 
@@ -128,6 +172,41 @@ export function useAnchoredHistory(api: ChatApi, id: string, messageId: string, 
   const messages = useMemo<ChatMessage[]>(() => (data ? data.pages.flatMap((page) => page.data) : []), [data]);
   const reachedLatest = !!data?.pageParams.some((param) => (param as AnchoredPageParam).reachedLatest === true);
   return { ...query, messages, reachedLatest, firstUnreadId: data?.pages[0]?.first_unread_message_id ?? null };
+}
+
+/**
+ * One thread, oldest first, a page at a time: the first page starts with the root message and then the replies, later
+ * pages hold replies only (erp-api `messages.controller.ts` `messages/:id/thread`). `applyChatEvent` adds a live reply
+ * to the end once the last page has been read (`next_cursor: null`); a reply that arrives before that comes with its page.
+ */
+export function useThread(api: ChatApi, rootId: string, enabled = true) {
+  const query = useInfiniteQuery({
+    queryKey: chatKeys(api.scope).thread(rootId),
+    queryFn: ({ pageParam }) => api.thread(rootId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    enabled,
+    ...LIVE_ONLY,
+  });
+  const data = query.data;
+  const messages = useMemo<ChatMessage[]>(() => (data ? data.pages.flatMap((page) => page.data) : []), [data]);
+  return { ...query, messages };
+}
+
+/**
+ * Tells the server how far the person has read in a thread (`POST .../thread/read`, which also follows it). Best
+ * effort like `useMarkRead`. The root's own unread count is set to what the server now holds (none, up to the newest
+ * reply read), and the followed-threads lists are read again; the badge's totals come back with `unread.changed`.
+ */
+export function useReadThread(api: ChatApi) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rootId, messageId }: { rootId: string; messageId: string }) => api.readThread(rootId, messageId),
+    onSuccess: (_none, { rootId }) => {
+      patchMessages(client, api.scope, rootId, (root) => (root.thread ? { ...root, thread: { ...root.thread, unread_count: 0 } } : root));
+      void client.invalidateQueries({ queryKey: [...chatKeys(api.scope).all, "threads"] });
+    },
+  });
 }
 
 /**
@@ -337,6 +416,122 @@ export function useSendMessage(conversationId: string, onReadOnly?: (reason: Cha
   const retry = useCallback((pending: PendingMessage) => attempt(pending), [attempt]);
 
   return { send, retry };
+}
+
+/** The conversation's pinned messages, newest pin first, a page at a time. `pin.changed` keeps it current. */
+export function usePins(api: ChatApi, id: string, enabled = true) {
+  return useCursorList<ChatMessage>({
+    queryKey: chatKeys(api.scope).pins(id),
+    fetchPage: (cursor) => api.pins(id, cursor),
+    enabled,
+  });
+}
+
+/** What the person saved, newest first, a page at a time. `useSave` reads it again after a save or a removal. */
+export function useSaved(api: ChatApi, enabled = true) {
+  return useCursorList<ChatMessage>({
+    queryKey: chatKeys(api.scope).saved,
+    fetchPage: (cursor) => api.saved(cursor),
+    enabled,
+  });
+}
+
+/*
+ * What follow, mute and archive write: each answers with the conversation as `conversation.updated` would carry it,
+ * so it goes through the same writer, and the answer and the event that follows leave one result.
+ */
+
+function useWriteConversation(api: ChatApi) {
+  const client = useQueryClient();
+  return (conversation: ChatConversation) =>
+    applyChatEvent(client, api.scope, api.meId, { type: "conversation.updated", conversation_id: conversation.id, data: { conversation } });
+}
+
+/** Follows an order conversation, or stops. Staff only: a partner's api has no `follow`. */
+export function useFollow(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => {
+      if (!api.follow) throw new Error("This area can't follow conversations");
+      return api.follow(id, on);
+    },
+    onSuccess: write,
+  });
+}
+
+/** Mutes until a time (an ISO date-time), or with `null` lifts the mute. */
+export function useMute(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({
+    mutationFn: ({ id, until }: { id: string; until: string | null }) => api.mute(id, until),
+    onSuccess: write,
+  });
+}
+
+/** Archives a conversation for me, or brings it back. */
+export function useArchive(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => api.archive(id, on),
+    onSuccess: write,
+  });
+}
+
+/*
+ * Starting a conversation and changing a group. Each answers with the conversation as the event that follows it would
+ * carry it (`conversation.created` for a new one, `conversation.updated` for a change), so it goes through the same
+ * writer and the answer and the event leave one result. They POST without an `Idempotency-Key`, like every chat route:
+ * `POST /chat/direct` answers the one that exists for the pair, and the server holds no key for the others.
+ */
+
+/** The group routes of this area; a partner's api has none. */
+function groupRoutes(api: ChatApi): NonNullable<ChatApi["groups"]> {
+  if (!api.groups) throw new Error("This area has no groups");
+  return api.groups;
+}
+
+/** Opens the direct conversation with a person, or gets the one that exists (200 or 201, the same view). */
+export function useStartDirect(api: ChatApi) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => api.direct(userId),
+    onSuccess: (conversation) =>
+      applyChatEvent(client, api.scope, api.meId, { type: "conversation.created", conversation_id: conversation.id, data: { conversation } }),
+  });
+}
+
+/** Creates a group: a title and the other people in it (the creator is a member too). */
+export function useCreateGroup(api: ChatApi) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ title, memberIds }: { title: string; memberIds: string[] }) => groupRoutes(api).create(title, memberIds),
+    onSuccess: (conversation) =>
+      applyChatEvent(client, api.scope, api.meId, { type: "conversation.created", conversation_id: conversation.id, data: { conversation } }),
+  });
+}
+
+/** Renames a group. */
+export function useRenameGroup(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({ mutationFn: ({ id, title }: { id: string; title: string }) => groupRoutes(api).rename(id, title), onSuccess: write });
+}
+
+/** Adds people to a group; those already in it are skipped by the server. */
+export function useAddMembers(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({ mutationFn: ({ id, userIds }: { id: string; userIds: string[] }) => groupRoutes(api).add(id, userIds), onSuccess: write });
+}
+
+/** Takes someone out of a group (its creator, or `chat.moderate`: the server decides). */
+export function useRemoveMember(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({ mutationFn: ({ id, userId }: { id: string; userId: string }) => groupRoutes(api).remove(id, userId), onSuccess: write });
+}
+
+/** Leaves a group: the answer is the group as I read it now, read-only (`left_group`). */
+export function useLeaveGroup(api: ChatApi) {
+  const write = useWriteConversation(api);
+  return useMutation({ mutationFn: ({ id }: { id: string }) => groupRoutes(api).leave(id), onSuccess: write });
 }
 
 /** Who has read up to a message of mine, read when the person asks. */

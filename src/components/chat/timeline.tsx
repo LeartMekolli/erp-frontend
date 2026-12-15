@@ -18,7 +18,7 @@ import { MessageItem } from "./message-item";
 /** Within this many pixels of the end counts as being at the bottom. */
 const BOTTOM_SLACK = 24;
 /** The server is told how far the person has read at most this often. */
-const READ_EVERY_MS = 1_000;
+export const READ_EVERY_MS = 1_000;
 
 /**
  * A conversation's messages, oldest at the top. It opens at the New line (the first message the person hasn't read)
@@ -292,12 +292,12 @@ function TimelineOf({ conversation, mode, anchorId, onReply = noop, onOpenThread
 }
 
 /** Whether the end of the list is in view (within `BOTTOM_SLACK`). */
-function isAtBottom(element: HTMLElement): boolean {
+export function isAtBottom(element: HTMLElement): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK;
 }
 
 /** True while the tab is on screen; read marks and the announcements only matter then. */
-function useTabVisible(): boolean {
+export function useTabVisible(): boolean {
   return useSyncExternalStore(
     (onChange) => {
       document.addEventListener("visibilitychange", onChange);
@@ -376,7 +376,7 @@ function TimelineRow({
 }
 
 /** A message of mine the server hasn't confirmed: sending, or it didn't go through. */
-function PendingLine({ pending, timeZone }: { pending: PendingMessage; timeZone: string }) {
+export function PendingLine({ pending, timeZone }: { pending: PendingMessage; timeZone: string }) {
   const { outbox } = useChat();
   const { retry } = useSendMessage(pending.conversationId);
   return (

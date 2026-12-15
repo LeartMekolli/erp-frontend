@@ -39,6 +39,19 @@ const PREVIEW_LENGTH = 140;
 /** The kinds of cached lists that hold plain messages (the key's third part, after `chat` and the area). */
 const MESSAGE_LISTS = new Set(["history", "thread", "pins", "saved"]);
 
+/**
+ * The cached views that show a conversation outside the lists: the order page's Conversations card (`order`) and a
+ * partner's job card (`job`). Each is a plain query the events can't patch row by row, so they are read again.
+ */
+const ROOM_CARDS = ["order", "job"] as const;
+
+/**
+ * What `unread.changed` re-reads besides the conversation lists. erp-api sends it on every new message and every read
+ * (`chat-unread-events.ts`), so it is how these hear of a message or a count: the two cards above, and the Threads
+ * list ("N new replies"), whose rows a reply event can't place (the event has no thread's unread count).
+ */
+const UNREAD_FOLLOWERS = [...ROOM_CARDS, "threads"] as const;
+
 /** The pending list refetches of each client and area, so a burst of `unread.changed` refetches once. */
 const pendingListRefetch = new WeakMap<QueryClient, Partial<Record<ChatScope, ReturnType<typeof setTimeout>>>>();
 
@@ -103,6 +116,8 @@ export function applyChatEvent(client: QueryClient, area: ChatScope, meId: strin
         void client.invalidateQueries({ queryKey: keys.conversation(conversation.id), exact: true });
       }
       void client.invalidateQueries({ queryKey: keys.lists });
+      // The order page's card and a job's card hold their own copy of the conversation (following, muted, its title).
+      for (const kind of ROOM_CARDS) void client.invalidateQueries({ queryKey: [...keys.all, kind] });
       return;
     }
 
@@ -389,13 +404,15 @@ function mapPages<P extends ListPage<unknown>>(old: InfiniteData<P>, change: (it
   return changed ? { ...old, pages } : old;
 }
 
-/** One refetch of the lists, 500 ms after the first of a burst of unread changes. */
+/** One refetch of the lists (and the cards and threads that follow unread), 500 ms after the first of a burst of unread changes. */
 function scheduleListsRefetch(client: QueryClient, area: ChatScope): void {
   const timers = pendingListRefetch.get(client) ?? {};
   pendingListRefetch.set(client, timers);
   if (timers[area]) return;
   timers[area] = setTimeout(() => {
     delete timers[area];
-    void client.invalidateQueries({ queryKey: chatKeys(area).lists });
+    const keys = chatKeys(area);
+    void client.invalidateQueries({ queryKey: keys.lists });
+    for (const kind of UNREAD_FOLLOWERS) void client.invalidateQueries({ queryKey: [...keys.all, kind] });
   }, LISTS_REFETCH_MS);
 }

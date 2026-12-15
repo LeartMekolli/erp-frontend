@@ -94,7 +94,7 @@ describe("ConversationList", () => {
 
     const row = await screen.findByRole("link", { name: /Northcast Foundry/ });
     expect(within(row).getByText("Read only")).toBeInTheDocument();
-    expect(row).toHaveAccessibleName(/read only/);
+    expect(row).toHaveAccessibleName(/Read only/);
   });
 
   it("shows the empty state with New message on All", async () => {

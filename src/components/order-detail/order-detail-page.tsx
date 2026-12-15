@@ -5,6 +5,7 @@ import { notFound, useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { noAnswer } from "@/components/auth/copy";
+import { OrderConversationsPanel } from "@/components/chat-staff/order-conversations-panel";
 import { Freshness } from "@/components/data/freshness";
 import { RecordPaymentDialog } from "@/components/orders/record-payment-dialog";
 import { OpenPieceProvider, useOpenPiece } from "@/components/production/open-piece";
@@ -173,6 +174,7 @@ function OrderDetail({ id, justPlaced }: { id: string; justPlaced: boolean }) {
             <ShippingPanel order={order} onNotice={setNotice} />
             {order.note && <NotePanel note={order.note} />}
             <ClaimsNote orderId={order.id} />
+            <OrderConversationsPanel orderId={order.id} />
             <CommentsPanel order={order} now={query.dataUpdatedAt} />
           </div>
         </div>

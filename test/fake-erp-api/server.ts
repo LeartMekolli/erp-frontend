@@ -34,6 +34,10 @@ import { fakeState, resetFakeState } from "./state";
  * - `POST /__chat/send-as/<userId>/<conversationId>` with `{ body }` has that
  *   person write a message in the conversation, so everyone reading it gets
  *   `message.created` and new unread counts over the chat socket.
+ * - `POST /__chat/mention/<conversationId>` with `{ from, to, body, thread? }` has `from`
+ *   write `body` with a mention of `to` (as a reply in the thread of message
+ *   `thread`, if given), who also gets a `chat.mentioned` notice in the bell
+ *   that names the message and its thread.
  * - `POST /__chat/drop` has the server drop every chat socket, as a restart
  *   would; the clients reconnect on their own.
  * - `POST /__chat/end-job/<groupId>` ends the job behind a partner's order
@@ -100,6 +104,28 @@ const httpServer = createServer(async (req, res) => {
     const { body } = (await (await toRequest(req, url)).json()) as { body?: string };
     const sent = fakeState().chat.sendAs(decodeURIComponent(sendAs[1]!), decodeURIComponent(sendAs[2]!), { body: body ?? "" });
     res.writeHead(sent.ok ? 204 : 422).end();
+    return;
+  }
+
+  const mention = /^\/__chat\/mention\/([^/]+)$/.exec(url.pathname);
+  if (req.method === "POST" && mention) {
+    const { from, to, body, thread } = (await (await toRequest(req, url)).json()) as { from: string; to: string; body?: string; thread?: string };
+    const conversationId = decodeURIComponent(mention[1]!);
+    const state = fakeState();
+    const sent = state.chat.sendAs(from, conversationId, { body: `<@${to}> ${body ?? ""}`.trim(), ...(thread ? { thread_root_id: thread } : {}) });
+    if (!sent.ok) {
+      res.writeHead(422).end();
+      return;
+    }
+    state.notifications.addChatNotice(to, {
+      conversationId,
+      messageId: sent.body.message.id,
+      threadRootId: sent.body.message.thread_root_id,
+      partnerId: state.chat.noticeWorkshop(to, conversationId),
+      title: "You were mentioned",
+      body: body ?? "",
+    });
+    res.writeHead(204).end();
     return;
   }
 

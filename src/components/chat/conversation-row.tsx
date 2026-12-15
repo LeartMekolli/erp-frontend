@@ -28,8 +28,8 @@ function isMuted(conversation: ChatConversation, now: Date): boolean {
 /**
  * One conversation of the list, a real link to its page. A plain click calls `onSelect` instead of leaving (the panel
  * opens it in place); a click with a modifier key, or a middle click, keeps the link's own behaviour. The accessible
- * name is the name, what it is about and the unread count, so the marks and the preview don't make a screen reader
- * read a long row.
+ * name is the row's own content, in the order it is shown (WCAG 2.5.3, Label in Name): the name, the unread count said
+ * in words after it, the time, what it is about, the last message and the marks. A bare count badge is hidden.
  */
 export function ConversationRow({
   conversation,
@@ -53,18 +53,6 @@ export function ConversationRow({
   const unread = conversation.unread_count;
   const mentioned = conversation.mention_count > 0;
   const muted = isMuted(conversation, now);
-  // The marks are pictures, so the label carries what they mean after the three parts the name is made of.
-  const label = [
-    name,
-    about,
-    unread > 0 ? `${unread} unread` : null,
-    mentioned ? "you were mentioned" : null,
-    muted ? "muted" : null,
-    conversation.read_only ? "read only" : null,
-    conversation.following === false ? "not followed" : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
   const time = conversation.last_message?.created_at ?? conversation.last_activity_at;
 
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -76,7 +64,6 @@ export function ConversationRow({
   return (
     <Link
       href={href}
-      aria-label={label}
       aria-current={selected ? "page" : undefined}
       onClick={open}
       className="flex min-h-14 items-center gap-3 rounded-xl px-3 py-2 hover:bg-ground focus-visible:outline-2 focus-visible:outline-violet aria-[current=page]:bg-ground"
@@ -86,9 +73,10 @@ export function ConversationRow({
         round={conversation.kind === "direct"}
         tone={conversation.kind === "order_team" ? "dark" : conversation.kind === "order_customer" ? "soft" : "lilac"}
       />
-      <span className="flex min-w-0 flex-1 flex-col" aria-hidden>
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-baseline gap-2">
           <span className={cn("truncate text-sm", unread > 0 ? "font-semibold" : "font-medium")}>{name}</span>
+          {unread > 0 && <span className="sr-only">, {unread} unread</span>}
           <span className="ml-auto shrink-0 text-caption text-ink-2">{timeAgo(time, now)}</span>
         </span>
         {about && <span className="truncate text-caption text-ink-2">{about}</span>}
@@ -105,11 +93,22 @@ export function ConversationRow({
           </span>
         )}
       </span>
-      <span aria-hidden className="flex shrink-0 items-center gap-1.5">
-        {muted && <BellOff className="size-3.5 text-ink-2" />}
-        {mentioned && <AtSign className="size-3.5 text-violet-ink" />}
+      {/* The marks are pictures, so each says what it means to a screen reader; the count is already said after the name. */}
+      <span className="flex shrink-0 items-center gap-1.5">
+        {muted && (
+          <>
+            <BellOff aria-hidden className="size-3.5 text-ink-2" />
+            <span className="sr-only">muted</span>
+          </>
+        )}
+        {mentioned && (
+          <>
+            <AtSign aria-hidden className="size-3.5 text-violet-ink" />
+            <span className="sr-only">you were mentioned</span>
+          </>
+        )}
         {unread > 0 && (
-          <span className="rounded-md bg-lilac px-1.5 text-caption font-medium text-violet-ink tabular-nums">{unread}</span>
+          <span aria-hidden className="rounded-md bg-lilac px-1.5 text-caption font-medium text-violet-ink tabular-nums">{unread}</span>
         )}
       </span>
     </Link>

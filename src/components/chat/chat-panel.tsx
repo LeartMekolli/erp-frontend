@@ -2,20 +2,20 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { TAB, TAB_ROW } from "@/components/production/tab-classes";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ConversationQuery } from "@/lib/chat/chat-api";
 import { useChat } from "@/lib/chat/provider";
 import { useUnreadTotals } from "@/lib/chat/queries";
 import type { ChatConversation, ChatUnreadTotals } from "@/lib/chat/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 
+import { PARTNER_TABS, STAFF_TABS, type TabValue } from "./chat-tabs";
 import { ConversationList } from "./conversation-list";
 import { ConversationView } from "./conversation-view";
+import { NewMessageSheet } from "./new-message-sheet";
 
 /** The selector of the top bar's chat button (it carries `data-chat-button`), where focus goes when the panel closes. */
 const CHAT_BUTTON = "[data-chat-button]";
@@ -23,22 +23,6 @@ const CHAT_BUTTON = "[data-chat-button]";
 const APP_SHELL = "[data-app-shell]";
 /** From here up the panel leaves part of the page in view; below it covers the whole screen (Tailwind's `sm`). */
 const SM_UP = "(min-width: 640px)";
-
-type TabValue = Extract<ConversationQuery["tab"], "all" | "orders" | "people" | "groups">;
-
-const STAFF_TABS: { value: TabValue; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "orders", label: "Orders" },
-  { value: "people", label: "People" },
-  { value: "groups", label: "Groups" },
-];
-
-// A partner's orders are its jobs, and it has no groups.
-const PARTNER_TABS: { value: TabValue; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "orders", label: "Jobs" },
-  { value: "people", label: "People" },
-];
 
 /**
  * The chat over the page, from the right: a non-modal dialog (the page behind it stays usable), 420 px wide on a
@@ -131,34 +115,37 @@ function PanelBody({
   tab: TabValue;
   onTab: (tab: TabValue) => void;
 }) {
-  const { api, panel, openPanel, closePanel } = useChat();
-  const router = useRouter();
+  const { panel, openPanel } = useChat();
+  // The New message panel opens over this one, from the list's button and from the empty All tab; the conversation it
+  // starts is shown here, in place.
+  const [newMessage, setNewMessage] = useState(false);
   const target = panel.target;
 
-  if (target) {
-    return (
-      <ConversationView
-        id={target.conversationId}
-        mode="panel"
-        messageId={target.messageId}
-        renderStrip={renderStrip}
-        onBack={() => openPanel()}
-        trailing={<CloseButton />}
-      />
-    );
-  }
-
   return (
-    <ConversationBrowser
-      tab={tab}
-      onTab={onTab}
-      onSelect={(conversation) => openPanel({ conversationId: conversation.id })}
-      onNewMessage={() => {
-        // The sheet that starts a conversation lives on the Chat page.
-        closePanel();
-        router.push(api.pageHref());
-      }}
-    />
+    <>
+      {target ? (
+        <ConversationView
+          id={target.conversationId}
+          mode="panel"
+          messageId={target.messageId}
+          renderStrip={renderStrip}
+          onBack={() => openPanel()}
+          trailing={<CloseButton />}
+        />
+      ) : (
+        <ConversationBrowser
+          tab={tab}
+          onTab={onTab}
+          onSelect={(conversation) => openPanel({ conversationId: conversation.id })}
+          onNewMessage={() => setNewMessage(true)}
+        />
+      )}
+      <NewMessageSheet
+        open={newMessage}
+        onClose={() => setNewMessage(false)}
+        onOpen={(conversation) => openPanel({ conversationId: conversation.id })}
+      />
+    </>
   );
 }
 

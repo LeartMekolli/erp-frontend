@@ -7,7 +7,7 @@ import { usePartnerMe } from "@/components/session/use-partner-me";
 import { Bell } from "@/components/shell/notifications/bell";
 import { UserMenu } from "@/components/shell/user-menu";
 
-import { partnerSubjectHref } from "./subject-href";
+import { partnerDestination } from "./subject-href";
 import { useWorkshop } from "./use-workshop";
 
 /** Above every partner page: the menu (below 1024 px), notifications and the user menu. No search. */
@@ -27,12 +27,7 @@ export function PartnerTopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </button>
       <div className="flex-1" />
       <ChatEntry />
-      <Bell
-        hrefFor={(entry) => {
-          const href = partnerSubjectHref(entry, partnerId, roleAt);
-          return href ? { href } : null;
-        }}
-      />
+      <Bell hrefFor={(entry) => partnerDestination(entry, partnerId, roleAt)} />
       <UserMenu />
     </header>
   );
